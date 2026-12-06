@@ -32,6 +32,7 @@ namespace OCP\DB\QueryBuilder {
     if (!interface_exists(IFunctionBuilder::class)) {
         interface IFunctionBuilder {
             public function count($count = '', $alias = ''): IQueryFunction;
+            public function max($column): IQueryFunction;
         }
     }
 
@@ -1123,6 +1124,9 @@ namespace OCP\AppFramework\Db {
             public static function fromRow(array $row): static {
                 $entity = new static();
                 foreach ($row as $key => $value) {
+                    if ($key === 'id') {
+                        continue;
+                    }
                     $prop = lcfirst(implode('', array_map('ucfirst', explode('_', $key))));
                     $entity->$prop = $value;
                 }

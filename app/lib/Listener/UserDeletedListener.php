@@ -63,6 +63,9 @@ class UserDeletedListener implements IEventListener {
             'learning_epoch_progress',
             'learning_campaign_state',
             'learning_support_tickets',
+            'learning_tutor_sessions',
+            'learning_tutor_events',
+            'learning_tutor_miscon',
             // NOTE: learning_audit_events is intentionally NOT in this bulk-delete list.
             // Compliance rows (seq_num IS NOT NULL) have Art.17(3)(b) retention basis
             // and are pseudonymized below instead of deleted.

@@ -9,6 +9,7 @@ use OCA\Learning\Db\Answer;
 use OCA\Learning\Db\AnswerMapper;
 use OCA\Learning\Db\PoolShareMapper;
 use OCA\Learning\Db\PoolMapper;
+use OCA\Learning\Db\QuestionTagMapper;
 use OCA\Learning\Service\TranslationService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
@@ -51,6 +52,7 @@ class QuestionService {
     private LoggerInterface $logger;
     /** GitHub #66: removes the question's media on delete; null only in hand-built tests. */
     private ?QuestionMediaStorage $mediaStorage;
+    private ?QuestionTagMapper $questionTagMapper;
 
     public function __construct(
         QuestionMapper $questionMapper,
@@ -60,9 +62,11 @@ class QuestionService {
         IDBConnection $db,
         TranslationService $translationService,
         LoggerInterface $logger,
-        ?QuestionMediaStorage $mediaStorage = null
+        ?QuestionMediaStorage $mediaStorage = null,
+        ?QuestionTagMapper $questionTagMapper = null
     ) {
         $this->mediaStorage = $mediaStorage;
+        $this->questionTagMapper = $questionTagMapper;
         $this->questionMapper = $questionMapper;
         $this->answerMapper = $answerMapper;
         $this->shareMapper = $shareMapper;
@@ -851,6 +855,14 @@ class QuestionService {
         $this->db->beginTransaction();
         try {
             $this->answerMapper->deleteByQuestion($id);
+            if ($this->questionTagMapper !== null) {
+                $this->questionTagMapper->deleteByQuestion($id);
+            } else {
+                $qb = $this->db->getQueryBuilder();
+                $qb->delete('learning_question_tags')
+                   ->where($qb->expr()->eq('question_id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+                $qb->executeStatement();
+            }
             $this->questionMapper->delete($question);
             $this->db->commit();
         } catch (\Throwable $e) {

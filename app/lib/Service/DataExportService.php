@@ -85,6 +85,9 @@ class DataExportService {
             'pools' => $this->exportPools($userId),
             'courses' => $this->exportCourses($userId),
             'campaign_progress' => $this->exportCampaignProgress($userId),
+            'tutor_sessions' => $this->exportTutorSessions($userId),
+            'tutor_events' => $this->exportTutorEvents($userId),
+            'tutor_misconceptions' => $this->exportTutorMisconceptions($userId),
             'kudos_received' => $this->exportKudos($userId, 'to_user'),
             'kudos_given' => $this->exportKudos($userId, 'from_user'),
             // GitHub #86: when the user opened required documents (version of the served file).
@@ -410,6 +413,168 @@ class DataExportService {
                 ];
             }, $rows);
         } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportTutorSessions(string $userId): array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select(
+                'id',
+                'course_id',
+                'pool_id',
+                'mode',
+                'focus_key',
+                'channel',
+                'status',
+                'phase',
+                'current_question_id',
+                'current_item_id',
+                'current_format',
+                'option_order',
+                'item_issued_at',
+                'attempts_on_item',
+                'hints_used',
+                'confidence',
+                'cards_done',
+                'cards_first_try',
+                'sure_total',
+                'sure_correct',
+                'new_in_session',
+                'recent_json',
+                'consent_epoch',
+                'goal_json',
+                'summary_json',
+                'locked_reason',
+                'started_at',
+                'last_activity_at',
+                'ended_at'
+            )
+                ->from('learning_tutor_sessions')
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->orderBy('started_at', 'DESC');
+
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            return array_map(static function (array $row): array {
+                return [
+                    'id' => (int)$row['id'],
+                    'course_id' => $row['course_id'] !== null ? (int)$row['course_id'] : null,
+                    'pool_id' => $row['pool_id'] !== null ? (int)$row['pool_id'] : null,
+                    'mode' => (string)$row['mode'],
+                    'focus_key' => $row['focus_key'] !== null ? (string)$row['focus_key'] : null,
+                    'channel' => (string)$row['channel'],
+                    'status' => (string)$row['status'],
+                    'phase' => (string)$row['phase'],
+                    'current_question_id' => $row['current_question_id'] !== null ? (int)$row['current_question_id'] : null,
+                    'current_item_id' => $row['current_item_id'] !== null ? (int)$row['current_item_id'] : null,
+                    'current_format' => $row['current_format'] !== null ? (string)$row['current_format'] : null,
+                    'option_order' => $row['option_order'] !== null ? (string)$row['option_order'] : null,
+                    'item_issued_at' => $row['item_issued_at'] !== null ? (int)$row['item_issued_at'] : null,
+                    'attempts_on_item' => (int)$row['attempts_on_item'],
+                    'hints_used' => (int)$row['hints_used'],
+                    'confidence' => $row['confidence'] !== null ? (string)$row['confidence'] : null,
+                    'cards_done' => (int)$row['cards_done'],
+                    'cards_first_try' => (int)$row['cards_first_try'],
+                    'sure_total' => (int)$row['sure_total'],
+                    'sure_correct' => (int)$row['sure_correct'],
+                    'new_in_session' => (int)$row['new_in_session'],
+                    'recent_json' => (string)($row['recent_json'] ?? '[]'),
+                    'consent_epoch' => (int)$row['consent_epoch'],
+                    'goal_json' => $row['goal_json'] !== null ? (string)$row['goal_json'] : null,
+                    'summary_json' => $row['summary_json'] !== null ? (string)$row['summary_json'] : null,
+                    'locked_reason' => $row['locked_reason'] !== null ? (string)$row['locked_reason'] : null,
+                    'started_at' => (int)$row['started_at'],
+                    'last_activity_at' => (int)$row['last_activity_at'],
+                    'ended_at' => $row['ended_at'] !== null ? (int)$row['ended_at'] : null,
+                ];
+            }, $rows);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportTutorEvents(string $userId): array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('type', 'seq', 'question_id', 'created_at')
+                ->from('learning_tutor_events')
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->orderBy('created_at', 'ASC');
+
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            return array_map(static function (array $row): array {
+                return [
+                    'type' => (string)$row['type'],
+                    'seq' => (int)$row['seq'],
+                    'question_id' => $row['question_id'] !== null ? (int)$row['question_id'] : null,
+                    'created_at' => (int)$row['created_at'],
+                ];
+            }, $rows);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportTutorMisconceptions(string $userId): array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select(
+                'id',
+                'course_id',
+                'concept_key',
+                'concept_hash',
+                'question_id',
+                'option_position',
+                'source',
+                'note',
+                'seen_count',
+                'first_seen',
+                'last_seen',
+                'resolved_at',
+                'correct_streak'
+            )
+                ->from('learning_tutor_miscon')
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->orderBy('first_seen', 'DESC');
+
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            return array_map(static function (array $row): array {
+                return [
+                    'id' => (int)$row['id'],
+                    'course_id' => $row['course_id'] !== null ? (int)$row['course_id'] : null,
+                    'concept_key' => (string)$row['concept_key'],
+                    'concept_hash' => (string)$row['concept_hash'],
+                    'question_id' => (int)$row['question_id'],
+                    'option_position' => $row['option_position'] !== null ? (int)$row['option_position'] : null,
+                    'source' => (string)$row['source'],
+                    'note' => $row['note'] !== null ? (string)$row['note'] : null,
+                    'seen_count' => (int)$row['seen_count'],
+                    'first_seen' => (int)$row['first_seen'],
+                    'last_seen' => (int)$row['last_seen'],
+                    'resolved_at' => $row['resolved_at'] !== null ? (int)$row['resolved_at'] : null,
+                    'correct_streak' => (int)$row['correct_streak'],
+                ];
+            }, $rows);
+        } catch (\Throwable) {
             return [];
         }
     }

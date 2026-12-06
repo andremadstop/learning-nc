@@ -5,6 +5,7 @@ namespace OCA\Learning\Service;
 use OCA\Learning\Db\Pool;
 use OCA\Learning\Db\PoolMapper;
 use OCA\Learning\Db\PoolShareMapper;
+use OCA\Learning\Db\QuestionTagMapper;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\MultipleObjectsReturnedException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -15,16 +16,24 @@ class PoolService {
     private PoolShareMapper $shareMapper;
     private IDBConnection $db;
     private ?QuestionMediaStorage $mediaStorage;
+    private ?QuestionTagMapper $questionTagMapper;
 
     /**
      * @param QuestionMediaStorage|null $mediaStorage removes the pool's question media on delete
      *        (GitHub #66); null only in tests that construct the service by hand
      */
-    public function __construct(PoolMapper $mapper, PoolShareMapper $shareMapper, IDBConnection $db, ?QuestionMediaStorage $mediaStorage = null) {
+    public function __construct(
+        PoolMapper $mapper,
+        PoolShareMapper $shareMapper,
+        IDBConnection $db,
+        ?QuestionMediaStorage $mediaStorage = null,
+        ?QuestionTagMapper $questionTagMapper = null
+    ) {
         $this->mapper = $mapper;
         $this->shareMapper = $shareMapper;
         $this->db = $db;
         $this->mediaStorage = $mediaStorage;
+        $this->questionTagMapper = $questionTagMapper;
     }
 
     public function findAll(string $userId): array {
@@ -335,6 +344,26 @@ class PoolService {
             $qb->delete('learning_course_pools')
                ->where($qb->expr()->eq('pool_id', $qb->createNamedParameter($id)));
             $qb->executeStatement();
+
+            if ($this->questionTagMapper !== null) {
+                $this->questionTagMapper->deleteByPool($id);
+            } else {
+                $qQb = $this->db->getQueryBuilder();
+                $qQb->select('id')
+                    ->from('learning_questions')
+                    ->where($qQb->expr()->eq('pool_id', $qQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+                $res = $qQb->executeQuery();
+                $qIds = array_map('intval', array_column($res->fetchAll(), 'id'));
+                $res->closeCursor();
+                if ($qIds !== []) {
+                    foreach (array_chunk($qIds, 999) as $chunk) {
+                        $tQb = $this->db->getQueryBuilder();
+                        $tQb->delete('learning_question_tags')
+                            ->where($tQb->expr()->in('question_id', $tQb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+                        $tQb->executeStatement();
+                    }
+                }
+            }
 
             $this->mapper->delete($pool);
         } catch (DoesNotExistException | MultipleObjectsReturnedException $e) {

@@ -127,6 +127,67 @@ final class UserDeletedListenerTest extends TestCase {
         $this->assertSame(1, $this->countRows('learning_assignments', 'subject_id', self::NEIGHBOUR));
     }
 
+    /**
+     * S4: Deleting an account removes its tutor sessions, events, and misconceptions; neighbour rows stay.
+     */
+    public function testDeletingAnAccountRemovesTutorSessionsEventsAndMisconceptions(): void {
+        foreach ([self::GONE, self::NEIGHBOUR] as $uid) {
+            $this->insert('learning_tutor_sessions', [
+                'user_id' => $uid,
+                'mode' => 'walk',
+                'channel' => 'text',
+                'status' => 'open',
+                'phase' => 'recall',
+                'attempts_on_item' => 0,
+                'hints_used' => 0,
+                'cards_done' => 0,
+                'cards_first_try' => 0,
+                'sure_total' => 0,
+                'sure_correct' => 0,
+                'new_in_session' => 0,
+                'recent_json' => '[]',
+                'consent_epoch' => 0,
+                'started_at' => time(),
+                'last_activity_at' => time(),
+            ]);
+            $sessId = (int)$this->db->lastInsertId('learning_tutor_sessions');
+
+            $this->insert('learning_tutor_events', [
+                'session_id' => $sessId,
+                'user_id' => $uid,
+                'seq' => 1,
+                'type' => 'session_started',
+                'created_at' => time(),
+            ]);
+
+            $this->insert('learning_tutor_miscon', [
+                'user_id' => $uid,
+                'concept_key' => 'test_concept_' . $uid,
+                'concept_hash' => sha1('test_concept_' . $uid),
+                'question_id' => 1,
+                'source' => 'model',
+                'seen_count' => 1,
+                'first_seen' => time(),
+                'last_seen' => time(),
+                'correct_streak' => 0,
+            ]);
+        }
+
+        $this->assertSame(1, $this->rows('learning_tutor_sessions', self::GONE));
+        $this->assertSame(1, $this->rows('learning_tutor_events', self::GONE));
+        $this->assertSame(1, $this->rows('learning_tutor_miscon', self::GONE));
+
+        (new UserDeletedListener($this->db))->handle(new UserDeletedEvent($this->user(self::GONE)));
+
+        $this->assertSame(0, $this->rows('learning_tutor_sessions', self::GONE), 'tutor sessions of deleted user must be removed');
+        $this->assertSame(0, $this->rows('learning_tutor_events', self::GONE), 'tutor events of deleted user must be removed');
+        $this->assertSame(0, $this->rows('learning_tutor_miscon', self::GONE), 'tutor misconceptions of deleted user must be removed');
+
+        $this->assertSame(1, $this->rows('learning_tutor_sessions', self::NEIGHBOUR), 'neighbour tutor sessions must stay');
+        $this->assertSame(1, $this->rows('learning_tutor_events', self::NEIGHBOUR), 'neighbour tutor events must stay');
+        $this->assertSame(1, $this->rows('learning_tutor_miscon', self::NEIGHBOUR), 'neighbour tutor misconceptions must stay');
+    }
+
     private function seedPersonalRows(string $uid): void {
         $other = $uid === self::GONE ? self::NEIGHBOUR : self::GONE;
         $this->insert('learning_kudos', ['course_id' => $this->courseId, 'from_user' => $uid, 'to_user' => 'd6-third', 'message' => 'Danke', 'created_at' => 1]);
@@ -246,7 +307,7 @@ final class UserDeletedListenerTest extends TestCase {
         $qb = $this->db->getQueryBuilder();
         $qb->delete('learning_analytics')->where($qb->expr()->eq('metric_type', $qb->createNamedParameter('d6')))->executeStatement();
         foreach ([self::GONE, $this->goneLong, self::NEIGHBOUR] as $uid) {
-            foreach (['learning_user_telos', 'learning_ai_chat_memory'] as $table) {
+            foreach (['learning_user_telos', 'learning_ai_chat_memory', 'learning_tutor_sessions', 'learning_tutor_events', 'learning_tutor_miscon'] as $table) {
                 $qb = $this->db->getQueryBuilder();
                 $qb->delete($table)->where($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))->executeStatement();
             }

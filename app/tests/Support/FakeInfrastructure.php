@@ -22,7 +22,7 @@ final class FakeResult {
     }
 
     public static function fromFetchAll(array $rows): self {
-        return new self([], $rows);
+        return new self($rows, $rows);
     }
 
     public static function fromFetchOne(mixed $value): self {
@@ -124,6 +124,26 @@ final class FakeExpressionBuilder {
     }
 }
 
+final class FakeQueryFunction implements \OCP\DB\QueryBuilder\IQueryFunction {
+    public function __construct(private string $expression) {
+    }
+
+    public function __toString(): string {
+        return $this->expression;
+    }
+}
+
+final class FakeFunctionBuilder implements \OCP\DB\QueryBuilder\IFunctionBuilder {
+    public function count($count = '', $alias = ''): \OCP\DB\QueryBuilder\IQueryFunction {
+        $expr = 'COUNT(' . (string)$count . ')' . ($alias !== '' ? ' AS ' . (string)$alias : '');
+        return new FakeQueryFunction($expr);
+    }
+
+    public function max($column): \OCP\DB\QueryBuilder\IQueryFunction {
+        return new FakeQueryFunction('MAX(' . (string)$column . ')');
+    }
+}
+
 class FakeQueryBuilder {
     public array $selects = [];
     public array $from = [];
@@ -156,6 +176,10 @@ class FakeQueryBuilder {
 
     public function expr(): FakeExpressionBuilder {
         return $this->expressionBuilder;
+    }
+
+    public function func(): FakeFunctionBuilder {
+        return new FakeFunctionBuilder();
     }
 
     public function createFunction(string $expression): string {

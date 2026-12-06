@@ -277,4 +277,95 @@ class DataExportServiceTest extends TestCase {
             ['course_id' => 7, 'document_id' => null, 'content_id' => 12, 'document_version' => null, 'confirmed_at' => 1700000000],
         ], $result['document_confirmations'] ?? null);
     }
+
+    /**
+     * S4: Tutor sessions, events, and misconceptions are included in the export (fallback to []).
+     */
+    public function testExportIncludesTutorKeysWithEmptyFallback(): void {
+        $result = $this->makeService([])->exportForUser(self::USER);
+
+        $this->assertArrayHasKey('tutor_sessions', $result);
+        $this->assertArrayHasKey('tutor_events', $result);
+        $this->assertArrayHasKey('tutor_misconceptions', $result);
+        $this->assertSame([], $result['tutor_sessions']);
+        $this->assertSame([], $result['tutor_events']);
+        $this->assertSame([], $result['tutor_misconceptions']);
+    }
+
+    /**
+     * S4: Tutor data is mapped properly and tutor_sessions excludes last_check_json.
+     */
+    public function testExportTutorDataMapped(): void {
+        $probe = new FakeDbConnection();
+        $this->makeService([], db: $probe)->exportForUser(self::USER);
+
+        $indices = [];
+        foreach ($probe->issuedBuilders as $i => $builder) {
+            $table = $builder->from['table'] ?? null;
+            if (in_array($table, ['learning_tutor_sessions', 'learning_tutor_events', 'learning_tutor_miscon'], true)) {
+                $indices[$table] = $i;
+            }
+        }
+
+        $this->assertArrayHasKey('learning_tutor_sessions', $indices);
+        $this->assertArrayHasKey('learning_tutor_events', $indices);
+        $this->assertArrayHasKey('learning_tutor_miscon', $indices);
+
+        $maxIndex = max($indices);
+        $queued = [];
+        for ($i = 0; $i <= $maxIndex; $i++) {
+            if ($i === $indices['learning_tutor_sessions']) {
+                $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
+                    [
+                        'id' => '10', 'course_id' => '42', 'pool_id' => '5', 'mode' => 'walk',
+                        'focus_key' => null, 'channel' => 'text', 'status' => 'closed', 'phase' => 'completed',
+                        'current_question_id' => '101', 'current_item_id' => '201', 'current_format' => 'recall',
+                        'option_order' => '["1","2"]', 'item_issued_at' => '1700000010', 'attempts_on_item' => '1',
+                        'hints_used' => '0', 'confidence' => 'sure', 'last_check_json' => '{"correct":true}',
+                        'cards_done' => '5', 'cards_first_try' => '4', 'sure_total' => '3', 'sure_correct' => '3',
+                        'new_in_session' => '2', 'recent_json' => '[]', 'consent_epoch' => '1',
+                        'goal_json' => null, 'summary_json' => null, 'locked_reason' => null,
+                        'started_at' => '1700000000', 'last_activity_at' => '1700000050', 'ended_at' => '1700000060',
+                    ],
+                ]));
+            } elseif ($i === $indices['learning_tutor_events']) {
+                $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
+                    [
+                        'type' => 'card_issued', 'seq' => '1', 'question_id' => '101', 'created_at' => '1700000010',
+                    ],
+                ]));
+            } elseif ($i === $indices['learning_tutor_miscon']) {
+                $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
+                    [
+                        'id' => '1', 'course_id' => '42', 'concept_key' => 'dns_tcp', 'concept_hash' => 'abc123hash',
+                        'question_id' => '101', 'option_position' => '2', 'source' => 'option_feedback',
+                        'note' => 'DNS uses TCP for zone transfers', 'seen_count' => '1',
+                        'first_seen' => '1700000020', 'last_seen' => '1700000020', 'resolved_at' => null,
+                        'correct_streak' => '0',
+                    ],
+                ]));
+            } else {
+                $queued[] = new FakeQueryBuilder();
+            }
+        }
+
+        $result = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER);
+
+        $this->assertCount(1, $result['tutor_sessions']);
+        $this->assertSame(10, $result['tutor_sessions'][0]['id']);
+        $this->assertSame('walk', $result['tutor_sessions'][0]['mode']);
+        $this->assertArrayNotHasKey('last_check_json', $result['tutor_sessions'][0], 'last_check_json must be omitted from session export');
+
+        $this->assertCount(1, $result['tutor_events']);
+        $this->assertSame([
+            'type' => 'card_issued',
+            'seq' => 1,
+            'question_id' => 101,
+            'created_at' => 1700000010,
+        ], $result['tutor_events'][0]);
+
+        $this->assertCount(1, $result['tutor_misconceptions']);
+        $this->assertSame('dns_tcp', $result['tutor_misconceptions'][0]['concept_key']);
+        $this->assertSame(101, $result['tutor_misconceptions'][0]['question_id']);
+    }
 }
