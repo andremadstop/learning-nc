@@ -264,6 +264,9 @@ namespace OCP {
     // gate image (sha256:df735d59…).
     if (!interface_exists(IAppConfig::class)) {
         interface IAppConfig {
+            /** @return list<string> NC 33 lib/public/IAppConfig.php */
+            public function getKeys(string $app): array;
+
             public function hasKey(string $app, string $key, ?bool $lazy = false): bool;
 
             public function getValueString(string $app, string $key, string $default = '', bool $lazy = false): string;

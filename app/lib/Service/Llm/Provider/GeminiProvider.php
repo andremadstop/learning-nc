@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Learning\Service\Llm\Provider;
 
 use OCA\Learning\Service\Llm\ApiKeyStore;
+use OCA\Learning\Service\Llm\ConnectionStore;
 use OCA\Learning\Service\Llm\LlmConnection;
 use OCA\Learning\Service\Llm\LlmHttpClient;
 use OCA\Learning\Service\Llm\LlmOutputNormalizer;
@@ -24,7 +25,7 @@ use OCA\Learning\Service\Llm\LlmResult;
  */
 final class GeminiProvider implements LlmProviderInterface {
     public const TIMEOUT_SEC = 45;
-    private const DEFAULT_MODEL = 'gemini-2.5-flash';
+    private const DEFAULT_MODEL = ConnectionStore::GEMINI_MODEL;
     private const DEFAULT_TEMPERATURE = 0.7;
 
     public function __construct(

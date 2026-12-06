@@ -6,7 +6,7 @@
       "name": "explicit",
       "input": {"systemPrompt": "  Du bist ein Tutor.  ", "userPrompt": "  Erkläre die Größe „Ω“.\n", "temperature": 0.4, "maxOutputTokens": 600},
       "request": {
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "timeoutSec": 45,
         "headers": {"Content-Type": "application/json", "x-goog-api-key": "test-key"},
         "body": {
@@ -20,7 +20,7 @@
       "name": "defaults",
       "input": {"systemPrompt": "", "userPrompt": "Hallo", "temperature": null, "maxOutputTokens": null},
       "request": {
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "timeoutSec": 45,
         "headers": {"Content-Type": "application/json", "x-goog-api-key": "test-key"},
         "body": {
@@ -34,7 +34,7 @@
       "name": "clamped-high",
       "input": {"systemPrompt": "S", "userPrompt": "U", "temperature": 3.0, "maxOutputTokens": 99999},
       "request": {
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "timeoutSec": 45,
         "headers": {"Content-Type": "application/json", "x-goog-api-key": "test-key"},
         "body": {
@@ -48,7 +48,7 @@
       "name": "clamped-low",
       "input": {"systemPrompt": "S", "userPrompt": "U", "temperature": -1.0, "maxOutputTokens": 50},
       "request": {
-        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         "timeoutSec": 45,
         "headers": {"Content-Type": "application/json", "x-goog-api-key": "test-key"},
         "body": {
@@ -63,7 +63,7 @@
     "body": {
       "candidates": [{"content": {"role": "model", "parts": [{"text": "  Antwort: Pr\\u00fcfung bestanden, Größe Ω.\n"}, {"text": "zweiter Teil"}]}, "finishReason": "STOP"}],
       "usageMetadata": {"promptTokenCount": 12, "candidatesTokenCount": 7, "totalTokenCount": 19},
-      "modelVersion": "gemini-2.5-flash"
+      "modelVersion": "gemini-3.5-flash-lite"
     },
     "text": "Antwort: Prüfung bestanden, Größe Ω.",
     "tokensIn": 12,

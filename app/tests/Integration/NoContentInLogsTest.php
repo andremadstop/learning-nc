@@ -166,7 +166,7 @@ final class NoContentInLogsTest extends TestCase {
     private static function geminiOnMock(): LlmConnection {
         return LlmConnection::fromArray([
             'enabled' => true, 'provider' => 'gemini', 'baseUrl' => MockLlmServer::ollamaBaseUrl() . '/v1beta',
-            'model' => 'gemini-2.5-flash', 'allowInternalNetwork' => true,
+            'model' => 'gemini-3.5-flash-lite', 'allowInternalNetwork' => true,
         ]);
     }
 

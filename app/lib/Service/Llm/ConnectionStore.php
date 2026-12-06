@@ -34,7 +34,7 @@ class ConnectionStore {
 
     /** The 5.5 GeminiProvider endpoint and model; the migrated key is bound to exactly this. */
     public const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
-    public const GEMINI_MODEL = 'gemini-2.5-flash';
+    public const GEMINI_MODEL = 'gemini-3.5-flash-lite';
     public const LEGACY_OLLAMA_URL = 'http://localhost:11434';
     public const LEGACY_OLLAMA_MODEL = 'llama3';
 

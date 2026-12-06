@@ -492,7 +492,7 @@ class LlmGatewayTest extends TestCase {
         $this->assertSame('chat', $ok['purpose']);
         $this->assertSame('Google Gemini', $ok['recipient']);
         $this->assertSame(substr(self::gemini()->recipientFingerprint(), 0, 12), $ok['recipient_fp']);
-        $this->assertSame('gemini-2.5-flash', $ok['model']);
+        $this->assertSame('gemini-3.5-flash-lite', $ok['model']);
         $this->assertSame(11, $ok['tokens_in']);
         $this->assertSame(7, $ok['tokens_out']);
         $this->assertSame('ok', $ok['status']);
@@ -533,7 +533,7 @@ class LlmGatewayTest extends TestCase {
         $result = $this->gateway([$this->geminiOk('OK')])->testConnection(self::gemini(), 'CANDIDATE-KEY-1');
 
         $this->assertTrue($result['ok']);
-        $this->assertSame('gemini-2.5-flash', $result['model']);
+        $this->assertSame('gemini-3.5-flash-lite', $result['model']);
         $this->assertIsInt($result['latencyMs']);
         $this->assertNull($result['category']);
         $this->assertCount(1, $this->calls);

@@ -34,7 +34,7 @@ class AdminAiControllerTest extends TestCase {
     }
 
     private static function ok(): array {
-        return ['ok' => true, 'model' => 'gemini-2.5-flash', 'latencyMs' => 12, 'category' => null, 'detail' => null];
+        return ['ok' => true, 'model' => 'gemini-3.5-flash-lite', 'latencyMs' => 12, 'category' => null, 'detail' => null];
     }
 
     public function testGeminiCandidateIsTestedWithTheCandidateKey(): void {
@@ -51,7 +51,7 @@ class AdminAiControllerTest extends TestCase {
 
         $this->assertSame(200, $resp->getStatus());
         $this->assertTrue($resp->getData()['ok']);
-        $this->assertSame('gemini-2.5-flash', $resp->getData()['model']);
+        $this->assertSame('gemini-3.5-flash-lite', $resp->getData()['model']);
     }
 
     public function testOllamaCandidateUsesTheGivenEndpointAndNeverAKey(): void {
