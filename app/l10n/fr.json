@@ -4234,6 +4234,8 @@
         "Das Material konnte nicht geladen werden.": "Impossible de charger le support.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "Ce fichier est trop volumineux pour la vue de lecture. Ouvre-le en texte brut.",
         "Als Text öffnen": "Ouvrir en texte brut",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "Ce fichier PDF contient l’attestation signée (JSON) en pièce jointe."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "Ce fichier PDF contient l’attestation signée (JSON) en pièce jointe.",
+        "Item %1$s: %2$s invalid tag(s) discarded": "Élément %1$s : %2$s étiquette(s) invalide(s) ignorée(s)",
+        "Q%1$s: %2$s invalid tag(s) discarded": "Q%1$s : %2$s étiquette(s) invalide(s) ignorée(s)"
     }
 }

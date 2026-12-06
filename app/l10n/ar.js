@@ -4196,5 +4196,7 @@ OC.L10N.register(
     "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text." : "هذا الملف كبير جدًا لعرض القراءة. افتحه كنص.",
     "Als Text öffnen" : "فتح كنص",
     "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang." : "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق.",
+    "Item %1$s: %2$s invalid tag(s) discarded" : "العنصر %1$s: تم تجاهل %2$s من الوسوم غير الصالحة",
+    "Q%1$s: %2$s invalid tag(s) discarded" : "س%1$s: تم تجاهل %2$s من الوسوم غير الصالحة",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

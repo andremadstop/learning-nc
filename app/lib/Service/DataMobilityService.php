@@ -41,6 +41,7 @@ class DataMobilityService {
         IUserManager $userManager,
         private ?QuestionTranslationMapper $questionTranslationMapper = null,
         private ?AnswerTranslationMapper $answerTranslationMapper = null,
+        private ?QuestionTagService $questionTagService = null,
     ) {
         $this->poolMapper = $poolMapper;
         $this->questionMapper = $questionMapper;
@@ -95,6 +96,9 @@ class DataMobilityService {
         $questionIds = array_map(fn($q) => $q->getId(), $questions);
         $answersGrouped = $this->answerMapper->findByQuestions($questionIds);
         [$questionTranslations, $answerTranslations] = $this->translationsOf($questionIds, $answersGrouped);
+        $tagsByQuestion = $this->questionTagService !== null
+            ? $this->questionTagService->tagsForQuestions($questionIds)
+            : [];
 
         $export = [];
         foreach ($questions as $question) {
@@ -134,6 +138,15 @@ class DataMobilityService {
             // Only when set: the importers store a missing note_visible as false.
             if ($question->getNoteVisible()) {
                 $item['note_visible'] = true;
+            }
+            if (isset($tagsByQuestion[$question->getId()])) {
+                $tagData = $tagsByQuestion[$question->getId()];
+                if ($tagData['objective'] !== null && $tagData['objective'] !== '') {
+                    $item['objective'] = $tagData['objective'];
+                }
+                if ($tagData['concepts'] !== []) {
+                    $item['concepts'] = $tagData['concepts'];
+                }
             }
             $answers = $answersGrouped[$question->getId()] ?? [];
             $item['answers'] = array_map(function ($a) use ($answerTranslations) {

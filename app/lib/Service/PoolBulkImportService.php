@@ -40,6 +40,7 @@ class PoolBulkImportService {
         private IDBConnection $db,
         private LoggerInterface $logger,
         private ?TranslationService $translations = null,
+        private ?QuestionTagService $questionTagService = null,
     ) {
     }
 
@@ -243,6 +244,12 @@ class PoolBulkImportService {
                         $questionErrors[] = $l->t('Q%1$s: %2$s', [$number, self::localizedReason($e->getMessage(), $l) ?? $e->getMessage()]);
                         continue;
                     }
+                    if ($this->questionTagService !== null && !empty($q['tags'])) {
+                        $createdId = (int)($created['id'] ?? 0);
+                        if ($createdId > 0) {
+                            $this->questionTagService->replaceTags($createdId, $q['tags']);
+                        }
+                    }
                     // Outside the try above: the question is stored, a refused translation must
                     // not report it as skipped.
                     $this->storeTranslations($created, $q['translations'], $number, $l, $result['warnings']);
@@ -388,6 +395,12 @@ class PoolBulkImportService {
             $l,
             $warnings
         );
+
+        $rejectedTags = 0;
+        $args['tags'] = PoolJsonFormat::tags($q, $rejectedTags);
+        if ($rejectedTags > 0) {
+            $warnings[] = $l->t('Q%1$s: %2$s invalid tag(s) discarded', [$number, $rejectedTags]);
+        }
 
         if ($rich['dropped_languages'] !== []) {
             $warnings[] = $l->t('Q%1$s: feedback texts in %2$s were not imported — one language per question', [$number, implode(', ', $rich['dropped_languages'])]);

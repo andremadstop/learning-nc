@@ -4196,5 +4196,7 @@ OC.L10N.register(
     "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text." : "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.",
     "Als Text öffnen" : "Als Text öffnen",
     "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang." : "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.",
+    "Item %1$s: %2$s invalid tag(s) discarded" : "Eintrag %1$s: %2$s ungültige Tags verworfen",
+    "Q%1$s: %2$s invalid tag(s) discarded" : "F%1$s: %2$s ungültige Tags verworfen",
 },
 "nplurals=2; plural=(n != 1);");

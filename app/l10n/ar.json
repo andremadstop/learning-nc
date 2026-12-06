@@ -4286,6 +4286,8 @@
         "Das Material konnte nicht geladen werden.": "تعذّر تحميل المادة.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "هذا الملف كبير جدًا لعرض القراءة. افتحه كنص.",
         "Als Text öffnen": "فتح كنص",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق.",
+        "Item %1$s: %2$s invalid tag(s) discarded": "العنصر %1$s: تم تجاهل %2$s من الوسوم غير الصالحة",
+        "Q%1$s: %2$s invalid tag(s) discarded": "س%1$s: تم تجاهل %2$s من الوسوم غير الصالحة"
     }
 }

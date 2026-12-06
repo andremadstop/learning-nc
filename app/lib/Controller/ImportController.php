@@ -11,6 +11,7 @@ use OCA\Learning\Db\PoolShareMapper;
 use OCA\Learning\Service\PoolBulkImportService;
 use OCA\Learning\Service\PoolJsonFormat;
 use OCA\Learning\Service\QuestionService;
+use OCA\Learning\Service\QuestionTagService;
 use OCA\Learning\Service\RichFeedbackFormat;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -57,7 +58,8 @@ class ImportController extends Controller {
         IDBConnection $db,
         ?string $userId,
         IL10N $l10n,
-        PoolBulkImportService $poolImport
+        PoolBulkImportService $poolImport,
+        private ?QuestionTagService $questionTagService = null,
     ) {
         parent::__construct($appName, $request);
         $this->questionMapper = $questionMapper;
@@ -1164,6 +1166,7 @@ class ImportController extends Controller {
                     $answer = $this->answerMapper->createOrUpdate($answer);
 
                     $this->storeTranslations($rawItem, true, $item['positions'], [$answer], $question, $num, $warnings);
+                    $this->storeQuestionTags((int)$question->getId(), $rawItem, $num, $warnings);
                     $imported++;
                     continue;
                 }
@@ -1252,6 +1255,7 @@ class ImportController extends Controller {
                 }
 
                 $this->storeTranslations($rawItem, false, $item['positions'], $storedAnswers, $question, $num, $warnings);
+                $this->storeQuestionTags((int)$question->getId(), $rawItem, $num, $warnings);
                 $imported++;
             }
 
@@ -1319,7 +1323,28 @@ class ImportController extends Controller {
         $question = $this->questionMapper->createOrUpdate($question);
         // A PBQ has no answers: text, explanation, scenario, hint, background and takeaway only.
         $this->storeTranslations($item, true, [], [], $question, $num, $warnings);
+        $this->storeQuestionTags((int)$question->getId(), $item, $num, $warnings);
         return 1;
+    }
+
+    /**
+     * Store question tags (objective, concepts) when QuestionTagService is available.
+     *
+     * @param array<mixed> $rawItem
+     * @param list<string> $warnings
+     */
+    private function storeQuestionTags(int $questionId, array $rawItem, int $num, array &$warnings): void {
+        if ($this->questionTagService === null) {
+            return;
+        }
+        $rejectedTags = 0;
+        $tags = PoolJsonFormat::tags($rawItem, $rejectedTags);
+        if ($rejectedTags > 0) {
+            $warnings[] = $this->l10n->t('Item %1$s: %2$s invalid tag(s) discarded', [$num, $rejectedTags]);
+        }
+        if (!empty($tags)) {
+            $this->questionTagService->replaceTags($questionId, $tags);
+        }
     }
 
     /**

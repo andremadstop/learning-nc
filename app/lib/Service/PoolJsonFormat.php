@@ -190,4 +190,141 @@ final class PoolJsonFormat {
         $config = $item['pbq_config'] ?? null;
         return is_array($config) ? $config : null;
     }
+
+    /** Tag key length matches column definition (learning_question_tags.tag_key). */
+    public const TAG_KEY_MAX_LENGTH = 64;
+
+    /**
+     * Normalize and validate a tag key (objective or concept).
+     *
+     * Lowercases, replaces whitespace with hyphens, and validates against ^[a-z0-9][a-z0-9.\-]{0,63}$.
+     * Returns the normalized string, or null when invalid.
+     */
+    public static function normalizeTagKey(mixed $value): ?string {
+        if (!is_string($value) && !is_int($value) && !is_float($value)) {
+            return null;
+        }
+        $trimmed = trim((string)$value);
+        if ($trimmed === '') {
+            return null;
+        }
+        $normalized = strtolower((string)preg_replace('/\s+/', '-', $trimmed));
+        if (preg_match('/^[a-z0-9][a-z0-9.\-]{0,63}$/', $normalized) !== 1) {
+            return null;
+        }
+        return $normalized;
+    }
+
+    /**
+     * Tags (objective and concepts) of a question item.
+     *
+     * Accepts optional objective (string) and concepts (string[] or list), either top-level
+     * ($item['objective'], $item['concepts']) or under enriched ($item['enriched']['objective'],
+     * $item['enriched']['concepts']), or in $item['tags'].
+     *
+     * Rules:
+     *  - Normalization: strtolower, spaces replaced with hyphens
+     *  - Validation: ^[a-z0-9][a-z0-9.\-]{0,63}$
+     *  - Discards invalid keys, duplicate concepts, excess objectives beyond 1, and excess concepts beyond 12
+     *  - $rejected optionally receives the number of discarded tag entries
+     *
+     * @param array<mixed> $item
+     * @param int|null $rejected receives count of invalid/excess tags discarded
+     * @return list<array{kind: string, tag_key: string}>
+     */
+    public static function tags(array $item, ?int &$rejected = null): array {
+        $rejectedCount = 0;
+        $result = [];
+
+        // 1. Objective: top-level, else enriched, else tags
+        $hasObjectiveInput = false;
+        $rawObjective = null;
+        if (array_key_exists('objective', $item) && $item['objective'] !== null) {
+            $hasObjectiveInput = true;
+            $rawObjective = $item['objective'];
+        } elseif (isset($item['enriched']) && is_array($item['enriched']) && array_key_exists('objective', $item['enriched']) && $item['enriched']['objective'] !== null) {
+            $hasObjectiveInput = true;
+            $rawObjective = $item['enriched']['objective'];
+        } elseif (isset($item['tags']) && is_array($item['tags'])) {
+            foreach ($item['tags'] as $t) {
+                if (is_array($t) && ($t['kind'] ?? null) === 'objective') {
+                    $hasObjectiveInput = true;
+                    $rawObjective = $t['tag_key'] ?? $t['key'] ?? null;
+                    break;
+                }
+            }
+        }
+
+        if ($hasObjectiveInput) {
+            if (is_array($rawObjective)) {
+                $first = reset($rawObjective);
+                $key = self::normalizeTagKey($first);
+                if ($key !== null) {
+                    $result[] = ['kind' => 'objective', 'tag_key' => $key];
+                } else {
+                    $rejectedCount++;
+                }
+                $rejectedCount += max(0, count($rawObjective) - 1);
+            } else {
+                $key = self::normalizeTagKey($rawObjective);
+                if ($key !== null) {
+                    $result[] = ['kind' => 'objective', 'tag_key' => $key];
+                } else {
+                    $rejectedCount++;
+                }
+            }
+        }
+
+        // 2. Concepts: top-level, else enriched, else tags
+        $rawConcepts = null;
+        if (isset($item['concepts'])) {
+            $rawConcepts = is_array($item['concepts']) ? $item['concepts'] : (is_string($item['concepts']) ? explode(',', $item['concepts']) : null);
+            if ($rawConcepts === null) {
+                $rejectedCount++;
+            }
+        } elseif (isset($item['enriched']) && is_array($item['enriched']) && isset($item['enriched']['concepts'])) {
+            $rawConcepts = is_array($item['enriched']['concepts']) ? $item['enriched']['concepts'] : (is_string($item['enriched']['concepts']) ? explode(',', $item['enriched']['concepts']) : null);
+            if ($rawConcepts === null) {
+                $rejectedCount++;
+            }
+        } elseif (isset($item['tags']) && is_array($item['tags'])) {
+            $conceptList = [];
+            foreach ($item['tags'] as $t) {
+                if (is_array($t) && ($t['kind'] ?? null) === 'concept') {
+                    $conceptList[] = $t['tag_key'] ?? $t['key'] ?? null;
+                }
+            }
+            if ($conceptList !== []) {
+                $rawConcepts = $conceptList;
+            }
+        }
+
+        if ($rawConcepts !== null) {
+            $seen = [];
+            $conceptCount = 0;
+            foreach ($rawConcepts as $rawConcept) {
+                $key = self::normalizeTagKey($rawConcept);
+                if ($key === null) {
+                    $rejectedCount++;
+                    continue;
+                }
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                if ($conceptCount >= 12) {
+                    $rejectedCount++;
+                    continue;
+                }
+                $result[] = ['kind' => 'concept', 'tag_key' => $key];
+                $conceptCount++;
+            }
+        }
+
+        if (func_num_args() > 1) {
+            $rejected = $rejectedCount;
+        }
+
+        return $result;
+    }
 }

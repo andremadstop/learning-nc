@@ -7,6 +7,7 @@ use OCA\Learning\Command\ImportPoolJsonCommand;
 use OCA\Learning\Service\PoolBulkImportService;
 use OCA\Learning\Service\PoolService;
 use OCA\Learning\Service\QuestionService;
+use OCA\Learning\Service\QuestionTagService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCP\IL10N;
 use Psr\Log\LoggerInterface;
@@ -17,8 +18,8 @@ use Psr\Log\LoggerInterface;
  * parameters — what occ prints (it always gets the English IL10N).
  */
 trait PoolImportHarness {
-    private function poolImporter(PoolService $pools, QuestionService $questions, ?FakeDbConnection $db = null): PoolBulkImportService {
-        return new PoolBulkImportService($pools, $questions, $db ?? new FakeDbConnection(), $this->createMock(LoggerInterface::class));
+    private function poolImporter(PoolService $pools, QuestionService $questions, ?FakeDbConnection $db = null, ?QuestionTagService $tags = null): PoolBulkImportService {
+        return new PoolBulkImportService($pools, $questions, $db ?? new FakeDbConnection(), $this->createMock(LoggerInterface::class), null, $tags);
     }
 
     private function englishL10n(): IL10N {
@@ -29,7 +30,7 @@ trait PoolImportHarness {
         return $l10n;
     }
 
-    private function occImportCommand(PoolService $pools, QuestionService $questions, ?FakeDbConnection $db = null): ImportPoolJsonCommand {
-        return new ImportPoolJsonCommand($this->poolImporter($pools, $questions, $db), $this->englishL10n());
+    private function occImportCommand(PoolService $pools, QuestionService $questions, ?FakeDbConnection $db = null, ?QuestionTagService $tags = null): ImportPoolJsonCommand {
+        return new ImportPoolJsonCommand($this->poolImporter($pools, $questions, $db, $tags), $this->englishL10n());
     }
 }
