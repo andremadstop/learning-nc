@@ -1,6 +1,13 @@
 OC.L10N.register(
     "learning",
     {
+    "Test connection" : "Перевірити з’єднання",
+    "Connection works · {model} · {latencyMs} ms" : "З’єднання працює · {model} · {latencyMs} мс",
+    "The provider rejected the request. Often the model is retired or the key has no access to it." : "Провайдер відхилив запит. Часто це означає, що модель виведено з експлуатації або ключ не надає до неї доступу.",
+    "The key was rejected." : "Ключ відхилено.",
+    "Limit reached, try again later." : "Ліміт досягнуто, спробуйте пізніше.",
+    "The provider could not be reached." : "Не вдалося зв’язатися з провайдером.",
+    "Too many tests, wait a minute." : "Забагато перевірок, зачекайте хвилину.",
     "\"{name}\" aus diesem Kurs entfernen?" : "Вилучити \"{name}\" з цього курсу?",
     "%n day streak" : "Серія %n днів",
     "%n day until exam" : "%n день до іспиту",

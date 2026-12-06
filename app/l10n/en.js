@@ -1,6 +1,13 @@
 OC.L10N.register(
     "learning",
     {
+    "Test connection" : "Test connection",
+    "Connection works · {model} · {latencyMs} ms" : "Connection works · {model} · {latencyMs} ms",
+    "The provider rejected the request. Often the model is retired or the key has no access to it." : "The provider rejected the request. Often the model is retired or the key has no access to it.",
+    "The key was rejected." : "The key was rejected.",
+    "Limit reached, try again later." : "Limit reached, try again later.",
+    "The provider could not be reached." : "The provider could not be reached.",
+    "Too many tests, wait a minute." : "Too many tests, wait a minute.",
     "Tage" : "days",
     "Freeze-Token: {n}" : "Freeze token: {n}",
     "Längste: {n} Tage" : "Longest: {n} days",

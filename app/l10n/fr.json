@@ -1,6 +1,13 @@
 {
     "pluralForm": "nplurals=2; plural=(n > 1);",
     "translations": {
+        "Test connection": "Tester la connexion",
+        "Connection works · {model} · {latencyMs} ms": "La connexion fonctionne · {model} · {latencyMs} ms",
+        "The provider rejected the request. Often the model is retired or the key has no access to it.": "Le fournisseur a rejeté la requête. Souvent, le modèle a été retiré ou la clé ne permet pas d’y accéder.",
+        "The key was rejected.": "La clé a été rejetée.",
+        "Limit reached, try again later.": "Limite atteinte, réessayez plus tard.",
+        "The provider could not be reached.": "Impossible de joindre le fournisseur.",
+        "Too many tests, wait a minute.": "Trop de tests, attendez une minute.",
         "Zertifikat-Verifizierung": "Vérification du certificat",
         "Verifizierung fehlgeschlagen": "Échec de la vérification",
         "Das Zertifikat konnte nicht gefunden werden. Bitte prüfen Sie den Link oder QR-Code.": "Le certificat est introuvable. Veuillez vérifier le lien ou le code QR.",

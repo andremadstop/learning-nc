@@ -1,6 +1,13 @@
 {
     "pluralForm": "nplurals=2; plural=(n != 1);",
     "translations": {
+        "Test connection": "Verbindung testen",
+        "Connection works · {model} · {latencyMs} ms": "Verbindung funktioniert · {model} · {latencyMs} ms",
+        "The provider rejected the request. Often the model is retired or the key has no access to it.": "Der Anbieter hat die Anfrage abgelehnt. Oft ist das Modell eingestellt oder der Schlüssel hat keinen Zugriff darauf.",
+        "The key was rejected.": "Der Schlüssel wurde abgelehnt.",
+        "Limit reached, try again later.": "Limit erreicht, versuche es später erneut.",
+        "The provider could not be reached.": "Der Anbieter konnte nicht erreicht werden.",
+        "Too many tests, wait a minute.": "Zu viele Tests, warte eine Minute.",
         "\"{name}\" aus diesem Kurs entfernen?": "\"{name}\" aus diesem Kurs entfernen?",
         "%n day streak": "%n-Tage-Serie",
         "%n day until exam": "%n Tag bis zur Prüfung",

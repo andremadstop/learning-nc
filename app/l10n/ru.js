@@ -1,6 +1,13 @@
 OC.L10N.register(
     "learning",
     {
+    "Test connection" : "Проверить соединение",
+    "Connection works · {model} · {latencyMs} ms" : "Соединение работает · {model} · {latencyMs} мс",
+    "The provider rejected the request. Often the model is retired or the key has no access to it." : "Провайдер отклонил запрос. Часто это означает, что модель выведена из эксплуатации или ключ не даёт к ней доступа.",
+    "The key was rejected." : "Ключ отклонён.",
+    "Limit reached, try again later." : "Лимит достигнут, попробуйте позже.",
+    "The provider could not be reached." : "Не удалось связаться с провайдером.",
+    "Too many tests, wait a minute." : "Слишком много проверок, подождите минуту.",
     "Zertifikat-Verifizierung" : "Проверка сертификата",
     "Verifizierung fehlgeschlagen" : "Проверка не пройдена",
     "Das Zertifikat konnte nicht gefunden werden. Bitte prüfen Sie den Link oder QR-Code." : "Сертификат не найден. Проверьте ссылку или QR-код.",

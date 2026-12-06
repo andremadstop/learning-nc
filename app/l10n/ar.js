@@ -1,6 +1,13 @@
 OC.L10N.register(
     "learning",
     {
+    "Test connection" : "اختبار الاتصال",
+    "Connection works · {model} · {latencyMs} ms" : "الاتصال يعمل · {model} · {latencyMs} مللي ثانية",
+    "The provider rejected the request. Often the model is retired or the key has no access to it." : "رفض مزوّد الخدمة الطلب. غالبًا ما يكون النموذج قد أُوقف أو لا يتيح المفتاح الوصول إليه.",
+    "The key was rejected." : "تم رفض المفتاح.",
+    "Limit reached, try again later." : "تم بلوغ الحد، حاول مرة أخرى لاحقًا.",
+    "The provider could not be reached." : "تعذّر الوصول إلى مزوّد الخدمة.",
+    "Too many tests, wait a minute." : "اختبارات كثيرة جدًا، انتظر دقيقة.",
     "Zertifikat-Verifizierung" : "التحقق من الشهادة",
     "Verifizierung fehlgeschlagen" : "فشل التحقق",
     "Das Zertifikat konnte nicht gefunden werden. Bitte prüfen Sie den Link oder QR-Code." : "تعذّر العثور على الشهادة. يرجى التحقق من الرابط أو رمز QR.",

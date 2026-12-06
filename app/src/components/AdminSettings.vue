@@ -403,6 +403,19 @@
             {{ t('learning', 'Endpoint is in the internal network (allow http and LAN addresses)') }}
           </NcCheckboxRadioSwitch>
         </div>
+
+        <NcButton
+          variant="secondary"
+          :disabled="aiTestRunning || isAiProviderDisabled"
+          @click="testAiConnection">
+          {{ t('learning', 'Test connection') }}
+        </NcButton>
+        <div class="ai-test-result" role="status" aria-live="polite" :aria-busy="aiTestRunning">
+          <template v-if="aiTestResult">
+            {{ aiTestMessage }}
+            <code v-if="!aiTestResult.ok && aiTestResult.detail">{{ aiTestResult.detail.slice(0, 200) }}</code>
+          </template>
+        </div>
       </div>
 
       <NcNoteCard v-if="error" type="error">{{ error }}</NcNoteCard>
@@ -530,6 +543,8 @@ export default {
       saving: false,
       error: '',
       saved: false,
+      aiTestRunning: false,
+      aiTestResult: null,
       certIssuerReady: true,
       // GitHub #60: the instructor list is only saved after it was loaded; saving an unloaded
       // (empty) list would replace the configured groups with the default group.
@@ -601,6 +616,27 @@ export default {
     this.loadTicketRecipients()
   },
   computed: {
+    aiTestMessage() {
+      if (!this.aiTestResult) return ''
+      if (this.aiTestResult.ok) {
+        return t('learning', 'Connection works · {model} · {latencyMs} ms', {
+          model: this.aiTestResult.model,
+          latencyMs: this.aiTestResult.latencyMs,
+        })
+      }
+      switch (this.aiTestResult.category) {
+        case 'too_many_tests':
+          return t('learning', 'Too many tests, wait a minute.')
+        case 'bad_request':
+          return t('learning', 'The provider rejected the request. Often the model is retired or the key has no access to it.')
+        case 'auth':
+          return t('learning', 'The key was rejected.')
+        case 'rate_limit':
+          return t('learning', 'Limit reached, try again later.')
+        default:
+          return t('learning', 'The provider could not be reached.')
+      }
+    },
     // GitHub #59: unanswered technical requests, next to the heading
     openSupportTicketCount() {
       // the server's count stays right while the archive is shown
@@ -641,6 +677,29 @@ export default {
     },
   },
   methods: {
+    async testAiConnection() {
+      if (this.aiTestRunning || this.isAiProviderDisabled) return
+      this.aiTestRunning = true
+      this.aiTestResult = null
+      try {
+        const { data } = await axios.post(generateUrl('/apps/learning/api/admin/ai/test'), {
+          provider: this.form.aiProvider,
+          ollama_url: this.form.aiOllamaUrl.trim(),
+          ollama_model: this.form.aiOllamaModel.trim(),
+          key: (this.showGeminiConfig || this.showOpenaiConfig) ? (this.form.geminiApiKey.trim() || null) : null,
+          allow_internal_network: this.showOpenaiConfig && this.form.aiAllowInternalNetwork ? 'yes' : 'no',
+        })
+        this.aiTestResult = data
+      } catch (e) {
+        // Never render or log the request error: its config can contain the API key.
+        this.aiTestResult = {
+          ok: false,
+          category: e.response?.status === 429 ? 'too_many_tests' : 'network',
+        }
+      } finally {
+        this.aiTestRunning = false
+      }
+    },
     normalizeEnabledTools(enabledTools) {
       const source = Array.isArray(enabledTools) ? enabledTools : ALL_TOOL_IDS
       return ALL_TOOL_IDS.filter((toolId) => source.includes(toolId))
@@ -1095,6 +1154,16 @@ export default {
   margin: 0 0 12px;
   font-size: 1em;
   font-weight: 700;
+}
+
+.ai-test-result {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+.ai-test-result code {
+  display: block;
+  white-space: pre-wrap;
 }
 
 .dpa-hint {

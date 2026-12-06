@@ -1,6 +1,13 @@
 OC.L10N.register(
     "learning",
     {
+    "Test connection" : "测试连接",
+    "Connection works · {model} · {latencyMs} ms" : "连接正常 · {model} · {latencyMs} 毫秒",
+    "The provider rejected the request. Often the model is retired or the key has no access to it." : "提供商拒绝了请求。通常是因为模型已停用，或密钥无权访问该模型。",
+    "The key was rejected." : "密钥被拒绝。",
+    "Limit reached, try again later." : "已达到限制，请稍后重试。",
+    "The provider could not be reached." : "无法连接到提供商。",
+    "Too many tests, wait a minute." : "测试次数过多，请等待一分钟。",
     "Tage" : "天",
     "Freeze-Token: {n}" : "冻结 Token：{n}",
     "Längste: {n} Tage" : "最长：{n} 天",
