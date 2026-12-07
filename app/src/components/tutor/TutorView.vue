@@ -4,6 +4,11 @@
     <p v-if="state && state.available" class="tutor-view__ai-note">
       {{ t('learning', 'AI tutor — answers can be wrong.') }}
     </p>
+    <p v-if="state && state.available" class="tutor-view__profile-link">
+      <button type="button" class="tutor-view__link" @click="openTutorProfile">
+        {{ t('learning', 'What the tutor knows about me') }}
+      </button>
+    </p>
 
     <AiConsentPrompt
       v-if="showConsent"
@@ -107,6 +112,7 @@ import TutorMaterialChips from './TutorMaterialChips.vue'
 import { normalizeMaterialItems, normalizeUiAction, routeForNavigate } from '../../utils/tutorUiAction.js'
 import { setTutorReturn, takeTutorReturn, clearTutorReturn } from '../../utils/tutorReturn.js'
 import { useOptionalVirtuProfStore } from '../../stores/virtuProfStore.js'
+import { TUTOR_PROFILE_SECTION } from '../../utils/telosProfile.js'
 import { createSpeaker, isTtsSupported } from '../../utils/speech.js'
 import { cardSpeechText, stripMarkdown } from '../../utils/speechText.js'
 import {
@@ -243,6 +249,9 @@ export default {
     }
   },
   methods: {
+    openTutorProfile() {
+      this.$router?.push({ name: 'settings', query: { section: TUTOR_PROFILE_SECTION } })
+    },
     t,
     async loadState() {
       try {
@@ -682,6 +691,8 @@ export default {
 .tutor-view__side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .tutor-view__title { margin: 0; }
 .tutor-view__ai-note { margin: -8px 0 0; font-size: 0.9em; color: var(--color-text-maxcontrast); }
+.tutor-view__profile-link { margin: -8px 0 0; font-size: 0.9em; }
+.tutor-view__link { background: none; border: 0; padding: 0; color: var(--color-primary-element); text-decoration: underline; cursor: pointer; }
 .tutor-view__quiet { color: var(--color-text-maxcontrast); }
 .tutor-view__btn { align-self: flex-start; }
 .tutor-view__notice { padding: 8px 12px; border-radius: var(--border-radius-large); background: var(--color-background-dark); }

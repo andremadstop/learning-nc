@@ -268,6 +268,21 @@ describe('TutorView', () => {
 		expect(w.find('.tutor-transcript__entry--tutor .tutor-transcript__who').text()).toBe('AI tutor')
 	})
 
+	it('links to "What the tutor knows about me" in the settings (S20), only while the tutor is available', async () => {
+		svc.getState.mockResolvedValue(stateOk())
+		const push = vi.fn()
+		const w = mountView({ $router: { push } })
+		await flushPromises()
+		const link = buttonByText(w, 'What the tutor knows about me')
+		expect(link).toBeTruthy()
+		await link.trigger('click')
+		expect(push).toHaveBeenCalledWith({ name: 'settings', query: { section: 'tutor-profile' } })
+		svc.getState.mockResolvedValue({ available: false, reason: 'disabled', voice: {}, courses: [] })
+		const off = mountView()
+		await flushPromises()
+		expect(buttonByText(off, 'What the tutor knows about me')).toBeUndefined()
+	})
+
 	it('no AI note while the tutor is unavailable', async () => {
 		svc.getState.mockResolvedValue({ available: false, reason: 'disabled', voice: {}, courses: [] })
 		const w = mountView()

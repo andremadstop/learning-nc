@@ -31,6 +31,10 @@ final class TutorToolCatalog {
             $tool('navigate', 'Open an allowed app view for the learner; the server checks access.', [
                 'view' => ['type' => 'string', 'enum' => ['tutor', 'skill_map', 'course_materials', 'course_training', 'course_leitner', 'course_progress']],
             ], ['view']),
+            $tool('note_learner_preference', 'Store a teaching-form preference the learner stated as a suggestion; it applies only after the learner confirms it or it recurs in three sessions. Values: explain_style analogy|example|steps, pace slow|normal|fast, brevity short|normal|detailed, language plain|technical, goal_hint short text. Evidence quotes the learner. Never health, personality or emotions.', [
+                'key' => ['type' => 'string', 'enum' => ['explain_style', 'pace', 'language', 'brevity', 'goal_hint']],
+                'value' => $string(120), 'evidence' => $string(200),
+            ], ['key', 'value', 'evidence']),
         ];
     }
 }

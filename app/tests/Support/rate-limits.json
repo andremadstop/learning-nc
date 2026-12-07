@@ -975,6 +975,12 @@
    "period": 60,
    "group": "write"
   },
+  "QuestionHintController::index": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "read"
+  },
   "QuestionMediaController::index": {
    "kind": "user",
    "limit": 300,
@@ -1394,6 +1400,48 @@
    "limit": 15,
    "period": 60,
    "group": "costly"
+  },
+  "TutorProfileController::confirm": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "write"
+  },
+  "TutorProfileController::destroy": {
+   "kind": "user",
+   "limit": 20,
+   "period": 60,
+   "group": "destructive"
+  },
+  "TutorProfileController::destroyAll": {
+   "kind": "user",
+   "limit": 5,
+   "period": 60,
+   "group": "destructive"
+  },
+  "TutorProfileController::destroyMisconception": {
+   "kind": "user",
+   "limit": 20,
+   "period": 60,
+   "group": "destructive"
+  },
+  "TutorProfileController::index": {
+   "kind": "user",
+   "limit": 120,
+   "period": 60,
+   "group": "read"
+  },
+  "TutorProfileController::reject": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "write"
+  },
+  "TutorProfileController::setPreference": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "write"
   },
   "UserStateController::answerChallenge": {
    "kind": "user",

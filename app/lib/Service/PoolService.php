@@ -365,6 +365,21 @@ class PoolService {
                 }
             }
 
+            // Anonymous tutor style counters of this pool's questions (S20).
+            $sQb = $this->db->getQueryBuilder();
+            $sQb->select('id')
+                ->from('learning_questions')
+                ->where($sQb->expr()->eq('pool_id', $sQb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+            $sRes = $sQb->executeQuery();
+            $styleQIds = array_map('intval', array_column($sRes->fetchAll(), 'id'));
+            $sRes->closeCursor();
+            foreach (array_chunk($styleQIds, 999) as $chunk) {
+                $dQb = $this->db->getQueryBuilder();
+                $dQb->delete('learning_q_style_stats')
+                    ->where($dQb->expr()->in('question_id', $dQb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+                $dQb->executeStatement();
+            }
+
             $this->mapper->delete($pool);
         } catch (DoesNotExistException | MultipleObjectsReturnedException $e) {
             throw new NotFoundException('Pool not found');

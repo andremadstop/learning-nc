@@ -34,7 +34,9 @@ use OCA\Learning\Service\Tutor\CardSelector;
 use OCA\Learning\Service\Tutor\QuestionSanitizer;
 use OCA\Learning\Service\Tutor\TutorCandidateRepository;
 use OCA\Learning\Service\Tutor\TutorDeniedException;
+use OCA\Learning\Service\Tutor\LearnerProfileService;
 use OCA\Learning\Service\Tutor\TutorGuard;
+use OCA\Learning\Service\Tutor\TutorStyleStats;
 use OCA\Learning\Service\Tutor\TutorMasteryService;
 use OCA\Learning\Service\Tutor\TutorScope;
 use OCA\Learning\Service\Tutor\TutorSessionService;
@@ -49,6 +51,8 @@ use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\TelosService;
 use OCA\Learning\Service\Llm\ConsentService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
+use OCA\Learning\Tests\Support\InMemoryTutorMisconceptionMapper;
+use OCA\Learning\Tests\Support\InMemoryTutorPreferenceMapper;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -78,6 +82,9 @@ final class TutorToolServiceTest extends TestCase {
     private array $stored = [];
     private int $calls = 0;
     private bool $failCas = false;
+    private LearnerProfileService $profile;
+    private InMemoryTutorPreferenceMapper $prefs;
+    private TutorStyleStats&MockObject $styles;
 
     protected function setUp(): void {
         $this->s = new TutorSession();
@@ -178,6 +185,10 @@ final class TutorToolServiceTest extends TestCase {
             });
         }
         $this->chunks = $this->createMock(ChunkSearchService::class);
+        $this->prefs = new InMemoryTutorPreferenceMapper();
+        $this->profile = new LearnerProfileService($this->prefs, new InMemoryTutorMisconceptionMapper(),
+            $this->createMock(CourseService::class), $this->createMock(IDBConnection::class));
+        $this->styles = $this->createMock(TutorStyleStats::class);
         $this->ai = $this->createMock(GeminiService::class);
         $this->ai->method('resolveResponseLanguage')->willReturn('en');
         $this->xp = $this->createMock(XpService::class);
@@ -197,7 +208,8 @@ final class TutorToolServiceTest extends TestCase {
         $this->service = new TutorToolService($this->db, $this->sessions, $this->guard, $events, $scope,
             $this->candidates, $this->mastery, new CardSelector(), new AnswerMatcher(), new QuestionSanitizer(),
             $questions, $tags, $translations, $this->leitner, $this->feedback, $this->misconceptions,
-            $this->ai, $this->xp, $l10n, $material, new TutorNavigator($this->courses, $videos, $this->xp, $l10n));
+            $this->ai, $this->xp, $l10n, $material, new TutorNavigator($this->courses, $videos, $this->xp, $l10n),
+            $this->profile, $this->styles);
     }
 
     private function event(string $type, ?int $qid = 10, array $payload = []): TutorEvent {
@@ -676,5 +688,74 @@ final class TutorToolServiceTest extends TestCase {
             $this->denied(423, 'exam_active', fn() => $this->call($tool, $args));
         }
         self::assertSame([], $this->history);
+    }
+
+    public function testNotePreferenceStoresASuggestionAndLogsKeyAndStatusOnly(): void {
+        $result = $this->call('note_learner_preference', ['key' => 'goal_hint', 'value' => 'Security+ im Mai bestehen', 'evidence' => 'Ich will im Mai die Pruefung machen']);
+        self::assertSame(['noted' => true, 'key' => 'goal_hint', 'status' => 'suggested'], $result);
+        $event = end($this->history);
+        self::assertSame('preference_noted', $event->getType());
+        self::assertSame('{"key":"goal_hint","status":"suggested"}', $event->getPayloadJson());
+        foreach ([$event->getPayloadJson(), $event->getResultJson()] as $stored) {
+            self::assertStringNotContainsString('Security', $stored);
+            self::assertStringNotContainsString('Mai', $stored);
+            self::assertStringNotContainsString('Pruefung', $stored);
+        }
+        self::assertCount(1, $this->prefs->rows);
+        self::assertSame('suggested', array_values($this->prefs->rows)[0]->getStatus());
+    }
+
+    public function testNotePreferenceNeverAppliesInsideOneSession(): void {
+        for ($i = 0; $i < 3; $i++) {
+            $this->call('note_learner_preference', ['key' => 'pace', 'value' => 'slow', 'evidence' => 'Bitte langsamer ' . $i]);
+        }
+        self::assertSame([], $this->profile->appliedFor('learner', null));
+    }
+
+    public function testNotePreferenceRejectsBadKeyValueAndEvidenceWithTheSameError(): void {
+        foreach ([
+            ['key' => 'mood', 'value' => 'sad', 'evidence' => 'x'],
+            ['key' => 'pace', 'value' => 'warp', 'evidence' => 'x'],
+            ['key' => 'goal_hint', 'value' => 'I have ADHD', 'evidence' => 'x'],
+            ['key' => 'pace', 'value' => 'slow', 'evidence' => 'The learner seems frustrated'],
+            ['key' => 'pace', 'value' => 'slow'],
+            ['key' => 'pace', 'value' => 'slow', 'evidence' => str_repeat('x', 201)],
+        ] as $args) {
+            $this->denied(400, 'invalid_args', fn() => $this->call('note_learner_preference', $args));
+        }
+        self::assertSame([], $this->prefs->rows);
+    }
+
+    public function testNotePreferenceReplayReturnsTheCachedResultAndAddsNoEvidence(): void {
+        $args = ['key' => 'pace', 'value' => 'slow', 'evidence' => 'Bitte langsamer'];
+        $first = $this->call('note_learner_preference', $args, 'same-call');
+        $row = array_values($this->prefs->rows)[0];
+        $evidence = $row->getEvidenceJson();
+        $again = $this->call('note_learner_preference', ['key' => 'pace', 'value' => 'slow', 'evidence' => 'Anderes Zitat'], 'same-call');
+        self::assertSame($first, $again);
+        self::assertSame($evidence, $row->getEvidenceJson());
+        self::assertCount(1, $this->history);
+    }
+
+    public function testNotePreferenceIsCappedAtFivePerSession(): void {
+        foreach (['slow', 'fast', 'normal'] as $value) {
+            $this->call('note_learner_preference', ['key' => 'pace', 'value' => $value, 'evidence' => 'Bitte ' . $value]);
+        }
+        foreach (['short', 'detailed'] as $value) {
+            $this->call('note_learner_preference', ['key' => 'brevity', 'value' => $value, 'evidence' => 'Bitte ' . $value]);
+        }
+        $this->denied(429, 'rate_limited', fn() => $this->call('note_learner_preference', ['key' => 'language', 'value' => 'plain', 'evidence' => 'einfach']));
+    }
+
+    public function testCheckAnswerAttributesTheStyledExplanationBeforeItsOwnEventExists(): void {
+        $seen = [];
+        $this->styles->expects(self::once())->method('attribute')->willReturnCallback(function (array $history, int $qid, string $obj, bool $correct) use (&$seen): void {
+            $seen = [count($history), $qid, $obj, $correct, array_map(static fn($e) => $e->getType(), $history)];
+        });
+        $this->history[] = $this->event('card_issued', 10, ['obj' => 'obj']);
+        $this->leitner->method('answerQuestion')->willReturn($this->review(true));
+        $this->answer();
+        self::assertSame([1, 10, 'obj', true, ['card_issued']], $seen, 'attribute() sees the history without this attempt');
+        self::assertSame('answer_checked', end($this->history)->getType());
     }
 }

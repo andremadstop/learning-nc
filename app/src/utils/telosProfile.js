@@ -8,6 +8,9 @@ const TELOS_VISIBILITY_OPTIONS = Object.freeze(['private', 'course', 'public'])
  */
 export const LEARNING_PROFILE_SECTION = 'learning-profile'
 
+/** Query value (?section=tutor-profile) of the settings route that opens "What the tutor knows about me". */
+export const TUTOR_PROFILE_SECTION = 'tutor-profile'
+
 export function createTelosForm() {
   return {
     telos: {

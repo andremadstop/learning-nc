@@ -41,6 +41,8 @@ class TutorToolService {
         private IL10N $l10n,
         private TutorMaterialService $material,
         private TutorNavigator $navigator,
+        private LearnerProfileService $profile,
+        private TutorStyleStats $styles,
     ) {
     }
 
@@ -91,6 +93,7 @@ class TutorToolService {
                     'show_material' => $this->material->show($uid, $s, $args['ref'], $lang),
                     'navigate' => $this->navigator->navigate($uid, $s, $args['view']),
                     'log_misconception' => $this->logMisconception($uid, $s, $args, $history),
+                    'note_learner_preference' => $this->notePreference($uid, $s, $args, $history),
                     'end_session' => [['summary' => $this->sessions->end($uid, $sessionId)], 'turn', []],
                     default => throw new TutorDeniedException('unknown_tool', 400),
                 };
@@ -287,6 +290,11 @@ class TutorToolService {
             throw $e;
         }
         $correct = (bool)$review['correct'];
+        // Before this attempt's own event exists: it consumes the last styled explanation of its objective.
+        $issuedObj = TutorStyleStats::objectiveOf($history, $this->currentId($s));
+        if ($issuedObj !== null) {
+            $this->styles->attribute($history, $this->currentId($s), $issuedObj, $correct);
+        }
         $rich = $this->feedback->forQuestion($this->currentId($s), $lang) ?? [];
         $correctIds = array_map('intval', $review['correct_answer_ids'] ?? []);
         $labels = static fn(array $ids): array => array_values(array_map(static fn(int $i): string => chr(65 + $i),
@@ -398,6 +406,12 @@ class TutorToolService {
         $m = $this->upsertMisconception($uid, $s, $concept, 'model', null, $note === '' ? null : $note);
         return [['logged' => true, 'count' => $m->getSeenCount()], 'misconception',
             ['concept' => $concept, 'source' => 'model', 'count' => $m->getSeenCount()]];
+    }
+
+    /** The result and the event carry key and status only, never the value or the evidence quote. */
+    private function notePreference(string $uid, TutorSession $s, array $args, array $history): array {
+        $r = $this->profile->noteFromTutor($uid, $s, $args['key'], $args['value'], $args['evidence'], $history);
+        return [$r, 'preference_noted', ['key' => $args['key'], 'status' => $r['status']]];
     }
 
     private function updateMisconceptions(string $uid, TutorSession $s, array $q, array $chosen, bool $correct, array $rich): void {

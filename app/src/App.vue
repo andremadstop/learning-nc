@@ -530,7 +530,7 @@ import SmartQueue from './components/SmartQueue.vue';
 import { getCurrentUser } from '@nextcloud/auth';
 import AdminSettings from './components/AdminSettings.vue';
 import PersonalSettings from './components/PersonalSettings.vue';
-import { LEARNING_PROFILE_SECTION } from './utils/telosProfile.js';
+import { LEARNING_PROFILE_SECTION, TUTOR_PROFILE_SECTION } from './utils/telosProfile.js';
 import { contentLanguageOrEmpty } from './utils/contentLanguages.js';
 import GameshowMode from './components/GameshowMode.vue';
 import DuelMode from './components/DuelMode.vue';
@@ -1783,7 +1783,7 @@ export default {
         this.mainView = 'settings';
         // GitHub #40: "Lernprofil öffnen" names the learning profile; it is part of the personal
         // settings, which an instructor or admin reaches through "Meine Einstellungen".
-        if (route.query?.section === LEARNING_PROFILE_SECTION) {
+        if (route.query?.section === LEARNING_PROFILE_SECTION || route.query?.section === TUTOR_PROFILE_SECTION) {
           this.settingsSubTab = 'personal';
         }
         return;

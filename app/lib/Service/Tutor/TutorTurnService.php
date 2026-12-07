@@ -36,6 +36,8 @@ class TutorTurnService {
         private IDBConnection $db,
         private IL10N $l10n,
         private ChunkSearchService $chunks,
+        private LearnerProfileService $profile,
+        private TutorStyleStats $styles,
     ) {
     }
 
@@ -93,6 +95,8 @@ class TutorTurnService {
         $unlocked = in_array($s->getPhase(), ['checked', 'needs_review'], true);
         $reply = ['text' => $this->template($move, $routed), 'source' => 'template'];
         $material = [];
+        $style = null;
+        $styleObjective = null;
         if ($s->getPhase() === 'checked' && ($check['correct'] ?? false) && ($check['confidence'] ?? null) === 'sure') {
             $rich = $this->feedback->forQuestion((int)$s->getCurrentQuestionId(), $this->ai->resolveResponseLanguage($uid));
             $reply['text'] = $this->l10n->t('Correct.') . ' ' . ($rich['key_takeaway'] ?? '');
@@ -114,7 +118,16 @@ class TutorTurnService {
                 if ($unlocked && in_array($move, ['explain_after_wrong', 'elaborate'], true) && $s->getCourseId() !== null) {
                     $material = $this->material($uid, $s->getCourseId(), $card['text'] ?? $message, $llm);
                 }
-                $prompt = $this->prompts->build($move, $card, $unlocked, $hints, $check, [], $material, $lang);
+                // Only applied values reach the prompt: a suggestion or a tombstone has no effect.
+                $form = $this->profile->appliedFor($uid, $s->getCourseId());
+                $appliedStyle = $form['explain_style'] ?? null;
+                unset($form['explain_style']);
+                if ($unlocked && in_array($move, ['explain_after_wrong', 'elaborate'], true)) {
+                    $style = $this->chooseStyle($s, $appliedStyle);
+                    $styleObjective = $card['objective'] ?? null;
+                    $form['explain_style'] = $style['style'];
+                }
+                $prompt = $this->prompts->build($move, $card, $unlocked, $hints, $check, [], $material, $lang, $form);
                 $this->guard->assert($uid, $this->sessions->get($uid, $sessionId), true);
                 $model = $this->ai->tutorTurn($llm, $prompt, $message, $history, $lang);
                 if ($model['fallback']) {
@@ -131,7 +144,27 @@ class TutorTurnService {
                 $reply['reason'] = in_array($e->category, ['rate_limit', 'bad_request'], true) ? $e->category : 'api_error';
             }
         }
-        return $this->finish($s, $callId, $move, $reply, $routed, $material);
+        // Style fields only when the model wrote the reply: a template reply used no style.
+        $styleEvent = $style !== null && $reply['source'] === 'model' ? $style : null;
+        return $this->finish($s, $callId, $move, $reply, $routed, $material, $styleEvent, $styleObjective);
+    }
+
+    /**
+     * Explanation style: the learner's applied preference, else the style that worked best for this
+     * question across all learners, else a rotation so that every style produces data.
+     *
+     * @return array{style: string, src: string}
+     */
+    private function chooseStyle(TutorSession $s, ?string $applied): array {
+        if (in_array($applied, TutorStyleStats::STYLES, true)) {
+            return ['style' => $applied, 'src' => 'profile'];
+        }
+        $qid = (int)$s->getCurrentQuestionId();
+        $crowd = $this->styles->bestStyle($qid);
+        if ($crowd !== null) {
+            return ['style' => $crowd, 'src' => 'crowd'];
+        }
+        return ['style' => TutorStyleStats::STYLES[crc32($s->getId() . ':' . $qid) % 3], 'src' => 'rotation'];
     }
 
     /** Same contribution rule as search_material, using THIS turn's recipient snapshot. */
@@ -159,9 +192,12 @@ class TutorTurnService {
         return ['name' => $name, 'result' => $this->tools->dispatch($uid, $id, 'turn-' . $callId, $name, $args)];
     }
 
-    private function finish(TutorSession $s, string $callId, string $move, array $reply, ?array $routed, array $material): array {
-        $this->sessions->appendEvent($s, 'turn', $s->getCurrentQuestionId(), 'msg-' . $callId,
-            ['move' => $move, 'source' => $reply['source']], null);
+    private function finish(TutorSession $s, string $callId, string $move, array $reply, ?array $routed, array $material, ?array $style = null, mixed $objective = null): array {
+        $payload = ['move' => $move, 'source' => $reply['source']];
+        if ($style !== null && is_string($objective) && preg_match('/^[a-zA-Z0-9_.:\-]{1,64}$/D', $objective) === 1) {
+            $payload += ['style' => $style['style'], 'style_src' => $style['src'], 'obj' => $objective];
+        }
+        $this->sessions->appendEvent($s, 'turn', $s->getCurrentQuestionId(), 'msg-' . $callId, $payload, null);
         $result = ['reply' => $reply, 'state' => $this->state($s), 'rag_sources' => array_map(static fn(array $m): array =>
             ['source' => $m['source'], 'chapter' => $m['chapter'] ?? ''], $material)];
         if ($routed !== null) {
@@ -271,6 +307,11 @@ class TutorTurnService {
                 throw new TutorDeniedException('already_checked', 409);
             }
             $this->guard->assert($uid, $s, false);
+            $history = $this->events->findBySession($s->getId());
+            $obj = TutorStyleStats::objectiveOf($history, (int)$s->getCurrentQuestionId());
+            if ($obj !== null) {
+                $this->styles->attribute($history, (int)$s->getCurrentQuestionId(), $obj, $rating >= 2);
+            }
             $review = $this->leitner->recordSelfRatedReview($s->getCurrentItemId(), $uid, $rating, $this->ai->resolveResponseLanguage($uid));
             $result = ['rating' => $rating, 'next_review_days' => $review['interval_days'] ?? null];
             $check = ['correct' => $rating >= 2, 'rating' => $rating];

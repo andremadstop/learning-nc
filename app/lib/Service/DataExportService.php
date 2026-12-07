@@ -88,6 +88,7 @@ class DataExportService {
             'tutor_sessions' => $this->exportTutorSessions($userId),
             'tutor_events' => $this->exportTutorEvents($userId),
             'tutor_misconceptions' => $this->exportTutorMisconceptions($userId),
+            'tutor_profile' => $this->exportTutorProfile($userId),
             // Folders the user assigned to the tutor. The indexed excerpts are not exported: they are
             // text of the user's own files, which they already hold.
             'knowledge_folders' => $this->exportKnowledgeFolders($userId),
@@ -575,6 +576,45 @@ class DataExportService {
                     'last_seen' => (int)$row['last_seen'],
                     'resolved_at' => $row['resolved_at'] !== null ? (int)$row['resolved_at'] : null,
                     'correct_streak' => (int)$row['correct_streak'],
+                ];
+            }, $rows);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * Learner profile of the tutor (S20): every preference row with its value, status, source and the
+     * quotes that led to it. Observed misconceptions are exported as tutor_misconceptions.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportTutorProfile(string $userId): array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id', 'course_id', 'pref_key', 'pref_value', 'status', 'source', 'evidence_json',
+                'session_count', 'created_at', 'updated_at', 'applied_at')
+                ->from('learning_tutor_prefs')
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->orderBy('id', 'ASC');
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            return array_map(static function (array $row): array {
+                $evidence = json_decode((string)($row['evidence_json'] ?? '[]'), true);
+                return [
+                    'id' => (int)$row['id'],
+                    'course_id' => (int)$row['course_id'],
+                    'key' => (string)$row['pref_key'],
+                    'value' => (string)$row['pref_value'],
+                    'status' => (string)$row['status'],
+                    'source' => (string)$row['source'],
+                    'evidence' => array_values(array_filter(is_array($evidence) ? $evidence : [], 'is_array')),
+                    'session_count' => (int)$row['session_count'],
+                    'created_at' => (int)$row['created_at'],
+                    'updated_at' => (int)$row['updated_at'],
+                    'applied_at' => $row['applied_at'] !== null ? (int)$row['applied_at'] : null,
                 ];
             }, $rows);
         } catch (\Throwable) {

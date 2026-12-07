@@ -460,6 +460,12 @@
       </template>
       </template>
 
+      <!-- S20: the child decides whether there is anything to show (tutor unavailable and nothing
+           stored = nothing), so the divider and heading follow its `visible` event. -->
+      <hr v-if="tutorProfileVisible" class="section-divider" />
+      <h3 v-if="tutorProfileVisible" id="tutor-profile" ref="tutorProfileHeading">{{ t('learning', 'What the tutor knows about me') }}</h3>
+      <TutorLearnerProfile @visible="onTutorProfileVisible" />
+
       <hr class="section-divider" />
 
       <h3 id="calendar-sync-heading">{{ t('learning', 'Calendar Sync') }}</h3>
@@ -507,6 +513,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwit
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import TutorLearnerProfile from './tutor/TutorLearnerProfile.vue'
 import PrivacyInfo from './PrivacyInfo.vue'
 import { parseOperator } from '../utils/operatorInfo.js'
 import { contentLanguageOptions, contentLanguageOrEmpty } from '../utils/contentLanguages.js'
@@ -518,6 +525,7 @@ import {
   buildTelosPayload,
   createTelosForm,
   LEARNING_PROFILE_SECTION,
+  TUTOR_PROFILE_SECTION,
 } from '../utils/telosProfile.js'
 import { useOptionalVirtuProfStore } from '../stores/virtuProfStore.js'
 import { useA11yStore } from '../stores/a11yStore.js'
@@ -544,7 +552,7 @@ const VOICE_LANGUAGE_OPTIONS = [
 
 export default {
   name: 'PersonalSettings',
-  components: { NcButton, NcCheckboxRadioSwitch, NcLoadingIcon, NcNoteCard, NcSelect, PrivacyInfo, SkinOptionPreview },
+  components: { NcButton, NcCheckboxRadioSwitch, NcLoadingIcon, NcNoteCard, NcSelect, PrivacyInfo, SkinOptionPreview, TutorLearnerProfile },
   mixins: [hintMixin],
   props: {
     userRole: {
@@ -607,6 +615,8 @@ export default {
       operator: null,
       consentRevoked: false,
       consentError: '',
+      // S20: set by the TutorLearnerProfile child
+      tutorProfileVisible: false,
       // Calendar token
       calTokenLoading: true,
       icsUrl: '',
@@ -743,11 +753,17 @@ export default {
         input.focus({ preventScroll: true })
       }
     },
+    /** The heading only exists once the child knows it has something to show; scroll to it then. */
+    onTutorProfileVisible(visible) {
+      this.tutorProfileVisible = !!visible
+      if (visible && this.$route?.query?.section === TUTOR_PROFILE_SECTION) this.scrollToRequestedSection()
+    },
     /** Scroll to the section the settings route names (?section=learning-profile). */
     scrollToRequestedSection() {
-      if (this.$route?.query?.section !== LEARNING_PROFILE_SECTION) return
+      const section = this.$route?.query?.section
+      if (section !== LEARNING_PROFILE_SECTION && section !== TUTOR_PROFILE_SECTION) return
       this.$nextTick(() => {
-        const heading = this.$refs.learningProfileHeading
+        const heading = section === TUTOR_PROFILE_SECTION ? this.$refs.tutorProfileHeading : this.$refs.learningProfileHeading
         if (heading && typeof heading.scrollIntoView === 'function') {
           heading.scrollIntoView({ block: 'start' })
         }

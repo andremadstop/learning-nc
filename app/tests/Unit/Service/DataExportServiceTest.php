@@ -290,6 +290,7 @@ class DataExportServiceTest extends TestCase {
         $this->assertSame([], $result['tutor_sessions']);
         $this->assertSame([], $result['tutor_events']);
         $this->assertSame([], $result['tutor_misconceptions']);
+        $this->assertSame([], $result['tutor_profile']);
     }
 
     /**
@@ -397,5 +398,39 @@ class DataExportServiceTest extends TestCase {
         $this->assertSame([[
             'course_id' => 8, 'folder_name' => 'Wiki', 'status' => 'ok', 'chunk_count' => 12, 'created_at' => 1700000000, 'last_indexed_at' => null,
         ]], $result['knowledge_folders']);
+    }
+
+    /**
+     * S20: the learner profile is part of the export: value, status, source and the quotes behind it,
+     * of this user's rows only.
+     */
+    public function testExportIncludesTheTutorProfileWithValueStatusSourceAndEvidence(): void {
+        $probe = new FakeDbConnection();
+        $this->makeService([], db: $probe)->exportForUser(self::USER);
+        $index = null;
+        foreach ($probe->issuedBuilders as $i => $builder) {
+            if (($builder->from['table'] ?? null) === 'learning_tutor_prefs') {
+                $index = $i;
+                $this->assertContains(['type' => 'eq', 'left' => 'user_id', 'right' => ['value' => self::USER, 'type' => null]], $builder->whereCalls);
+            }
+        }
+        $this->assertNotNull($index, 'the export reads learning_tutor_prefs');
+
+        $queued = [];
+        for ($i = 0; $i < $index; $i++) {
+            $queued[] = new FakeQueryBuilder();
+        }
+        $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([[
+            'id' => '4', 'course_id' => '0', 'pref_key' => 'explain_style', 'pref_value' => 'analogy', 'status' => 'suggested',
+            'source' => 'tutor', 'evidence_json' => '[{"session":9,"text":"Ich mag Vergleiche","at":1700000000}]',
+            'session_count' => '1', 'created_at' => '1700000000', 'updated_at' => '1700000100', 'applied_at' => null,
+        ]]));
+        $result = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER);
+
+        $this->assertSame([[
+            'id' => 4, 'course_id' => 0, 'key' => 'explain_style', 'value' => 'analogy', 'status' => 'suggested', 'source' => 'tutor',
+            'evidence' => [['session' => 9, 'text' => 'Ich mag Vergleiche', 'at' => 1700000000]],
+            'session_count' => 1, 'created_at' => 1700000000, 'updated_at' => 1700000100, 'applied_at' => null,
+        ]], $result['tutor_profile']);
     }
 }

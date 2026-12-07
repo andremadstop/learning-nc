@@ -18,7 +18,7 @@ vi.mock('@nextcloud/router', () => ({
 }))
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: vi.fn(() => ({ uid: 'teacher' })) }))
 vi.mock('@nextcloud/dialogs', () => ({ showSuccess: vi.fn(), showError: vi.fn() }))
-vi.mock('@nextcloud/l10n', () => ({ translate: (_app, text) => text, getCanonicalLocale: () => 'de-DE', getLanguage: () => 'de' }))
+vi.mock('@nextcloud/l10n', () => ({ t: (_app, text) => text, translate: (_app, text) => text, getCanonicalLocale: () => 'de-DE', getLanguage: () => 'de' }))
 
 vi.mock('@nextcloud/vue/components/NcButton', () => ({
 	default: { name: 'NcButton', inheritAttrs: true, template: '<button><slot /></button>' },

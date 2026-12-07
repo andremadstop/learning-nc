@@ -677,4 +677,9 @@ class UninstallCommandTest extends TestCase {
 
         $this->assertSame([], $missing, 'APP_JOBS is missing job classes: ' . implode(', ', $missing));
     }
+
+    public function testTheTutorProfileTablesAreInTheUninstallList(): void {
+        $this->assertContains('learning_tutor_prefs', UninstallCommand::APP_TABLES);
+        $this->assertContains('learning_q_style_stats', UninstallCommand::APP_TABLES);
+    }
 }

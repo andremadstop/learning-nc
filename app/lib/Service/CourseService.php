@@ -1248,6 +1248,8 @@ class CourseService {
         'learning_oversight',
         'learning_rag_chunks',
         'learning_knowledge_folders',
+        // Course-scoped tutor preferences (course_id 0 = all courses never matches a real course).
+        'learning_tutor_prefs',
     ];
 
     /**

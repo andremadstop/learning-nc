@@ -863,6 +863,10 @@ class QuestionService {
                    ->where($qb->expr()->eq('question_id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
                 $qb->executeStatement();
             }
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete('learning_q_style_stats')
+               ->where($qb->expr()->eq('question_id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+            $qb->executeStatement();
             $this->questionMapper->delete($question);
             $this->db->commit();
         } catch (\Throwable $e) {

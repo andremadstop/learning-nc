@@ -8,6 +8,16 @@ return [
         ['name' => 'tutor#turn', 'url' => '/api/tutor/sessions/{id}/turn', 'verb' => 'POST'],
         ['name' => 'tutor#selfAssess', 'url' => '/api/tutor/sessions/{id}/self-assess', 'verb' => 'POST'],
         ['name' => 'tutor#end', 'url' => '/api/tutor/sessions/{id}/end', 'verb' => 'POST'],
+        // Learner profile (S20): what the tutor knows about the learner; no TutorGuard on purpose
+        ['name' => 'tutor_profile#index', 'url' => '/api/tutor/profile', 'verb' => 'GET'],
+        ['name' => 'tutor_profile#setPreference', 'url' => '/api/tutor/profile/preferences', 'verb' => 'PUT'],
+        ['name' => 'tutor_profile#confirm', 'url' => '/api/tutor/profile/preferences/{id}/confirm', 'verb' => 'POST'],
+        ['name' => 'tutor_profile#reject', 'url' => '/api/tutor/profile/preferences/{id}/reject', 'verb' => 'POST'],
+        ['name' => 'tutor_profile#destroy', 'url' => '/api/tutor/profile/preferences/{id}', 'verb' => 'DELETE'],
+        ['name' => 'tutor_profile#destroyMisconception', 'url' => '/api/tutor/profile/misconceptions/{id}', 'verb' => 'DELETE'],
+        ['name' => 'tutor_profile#destroyAll', 'url' => '/api/tutor/profile', 'verb' => 'DELETE'],
+        // Review hints for course leads (S20)
+        ['name' => 'question_hint#index', 'url' => '/api/courses/{courseId}/question-hints', 'verb' => 'GET'],
 
         // Pages
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],

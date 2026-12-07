@@ -1287,6 +1287,13 @@
     60
    ]
   },
+  "QuestionHintController::index": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
   "QuestionMediaController::index": {
    "NoAdminRequired": true,
    "userRateLimit": [
@@ -1838,6 +1845,55 @@
    "NoAdminRequired": true,
    "userRateLimit": [
     15,
+    60
+   ]
+  },
+  "TutorProfileController::confirm": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "TutorProfileController::destroy": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    20,
+    60
+   ]
+  },
+  "TutorProfileController::destroyAll": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    5,
+    60
+   ]
+  },
+  "TutorProfileController::destroyMisconception": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    20,
+    60
+   ]
+  },
+  "TutorProfileController::index": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    120,
+    60
+   ]
+  },
+  "TutorProfileController::reject": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "TutorProfileController::setPreference": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
     60
    ]
   },

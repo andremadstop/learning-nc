@@ -30,10 +30,12 @@ class TutorSessionService {
         'recall_given' => ['len'], 'answer_checked' => ['correct', 'rating', 'confidence', 'chosen_ids'],
         'self_assessed' => ['verdict', 'rating'], 'hint' => ['level', 'kind'],
         'misconception' => ['concept', 'source', 'resolved', 'count'], 'practice_only' => ['correct'],
-        'tool_denied' => ['name', 'code'], 'locked' => ['reason'], 'turn' => ['move', 'source', 'tokens'],
+        'tool_denied' => ['name', 'code'], 'locked' => ['reason'], 'turn' => ['move', 'source', 'tokens', 'style', 'style_src', 'obj'],
         'session_ended' => ['cards', 'first_try'],
         'material_ref' => ['ref', 'kind', 'src', 'id'], 'material_listed' => ['count'],
         'material_shown' => ['kind'], 'navigated' => ['view'],
+        // Key and outcome only: neither the value nor the evidence is ever stored in the event log.
+        'preference_noted' => ['key', 'status'],
     ];
 
     public function __construct(

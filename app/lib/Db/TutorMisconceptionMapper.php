@@ -52,4 +52,26 @@ class TutorMisconceptionMapper extends QBMapper {
            ->addOrderBy('last_seen', 'DESC');
         return $this->findEntities($qb);
     }
+
+    /** Own row only: another user's id is simply "not found". */
+    public function findOwned(string $userId, int $id): ?TutorMisconception {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+           ->from($this->getTableName())
+           ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
+           ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        try {
+            return $this->findEntity($qb);
+        } catch (\OCP\AppFramework\Db\DoesNotExistException) {
+            return null;
+        }
+    }
+
+    /** @return int number of rows removed */
+    public function deleteByUser(string $userId): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete($this->getTableName())
+           ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        return $qb->executeStatement();
+    }
 }

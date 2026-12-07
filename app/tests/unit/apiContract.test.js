@@ -208,14 +208,14 @@ describe('API contract: request bodies (frontend ↔ openapi.json)', () => {
 	})
 
 	it('still sees the write calls it can check', () => {
-		// Counted 07.12.2026 (+5 tutor calls; 27.11.2026: 128). More checkable calls: raise the floor. Fewer: a call moved behind a
+		// Counted 08.12.2026 (+3 tutor profile calls: put preferences, confirm, reject; 07.12.2026 +5 tutor calls; 27.11.2026: 128). More checkable calls: raise the floor. Fewer: a call moved behind a
 		// variable URL or body and is no longer checked; make it a literal again or lower on purpose.
 		expect(calls.length).toBeGreaterThanOrEqual(CHECKED_FLOOR)
 		expect(blind).toEqual(BLIND)
 	})
 })
 
-const CHECKED_FLOOR = 135
+const CHECKED_FLOOR = 138
 const BLIND = { computedUrl: 2, bodyVariable: 32 }
 
 // Keys the static scan reports although they are never sent to that route. May only shrink.

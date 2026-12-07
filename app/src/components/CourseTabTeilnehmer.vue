@@ -331,6 +331,7 @@
 
 		<!-- Weak Questions (instructor only) -->
 		<div v-if="currentSubTab === 'weak-questions' && isInstructor" class="tab-content weak-questions-section">
+			<QuestionReviewHints :course-id="Number(courseId)" />
 			<div v-if="loadingWeakQuestions" class="loading-hint">{{ t('learning', 'Loading...') }}</div>
 			<div v-else-if="weakQuestions.length === 0" class="empty-hint">
 				{{ t('learning', 'Noch keine schwachen Fragen. Eine Frage erscheint hier ab {n} Antworten.', { n: minAnswersPerQuestion }) }}
@@ -701,6 +702,7 @@ import Certificate from './Certificate.vue'
 import { courseDownloadUrl, certReportZipUrl, getCertificationCycles, openCertificationCycle } from '../services/CertificateService.js'
 import { memberCycleStatus } from '../utils/certificationCycle.js'
 import BuddyMatching from './BuddyMatching.vue'
+import QuestionReviewHints from './QuestionReviewHints.vue'
 import { MIN_ANSWERS_PER_QUESTION } from '../utils/courseFigures.js'
 import { moveTablistFocus } from '../utils/tablistKeydown.js'
 
@@ -718,6 +720,7 @@ export default {
 		NcModal,
 		CourseMemberPicker,
 		NcNoteCard,
+		QuestionReviewHints,
 		Klassenbuch,
 		StudentDetail,
 		BuddyMatching,
