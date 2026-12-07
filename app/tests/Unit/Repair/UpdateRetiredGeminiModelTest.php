@@ -82,12 +82,12 @@ class UpdateRetiredGeminiModelTest extends TestCase {
 
         self::assertSame([$key], $this->writes);
         $expected = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
-        $expected->model = 'gemini-3.5-flash-lite';
+        $expected->model = 'gemini-3.8-flash';
         self::assertEquals($expected, json_decode($this->values[$key], false, 512, JSON_THROW_ON_ERROR));
         $after = LlmConnection::fromArray(json_decode($this->values[$key], true, 512, JSON_THROW_ON_ERROR));
         self::assertSame($before->recipientFingerprint(), $after->recipientFingerprint());
         self::assertSame($before->connectionFingerprint(), $after->connectionFingerprint());
-        self::assertSame(["ai_model_retired: from=$model to=gemini-3.5-flash-lite key=$key"], $this->messages);
+        self::assertSame(["ai_model_retired: from=$model to=gemini-3.8-flash key=$key"], $this->messages);
     }
 
     public function testUpdatesAllMatchingSnapshotsAndIsIdempotent(): void {
@@ -107,8 +107,9 @@ class UpdateRetiredGeminiModelTest extends TestCase {
 
     /** @return iterable<string, array{string}> */
     public static function untouchedSnapshots(): iterable {
-        yield 'admin model' => [self::snapshot('gemini-3.8-flash')];
-        yield 'replacement' => [self::snapshot('gemini-3.5-flash-lite')];
+        yield 'admin model' => [self::snapshot('gemini-3.9-flash')];
+        yield 'previous default' => [self::snapshot('gemini-3.5-flash-lite')];
+        yield 'replacement' => [self::snapshot('gemini-3.8-flash')];
         yield 'ollama retired model' => [self::snapshot('gemini-2.5-flash', 'ollama')];
         yield 'ollama custom model' => [self::snapshot('llama3', 'ollama')];
         yield 'other provider' => [self::snapshot('gemini-2.5-flash', 'openai_compatible')];
@@ -153,8 +154,12 @@ class UpdateRetiredGeminiModelTest extends TestCase {
     }
 
     public function testRepairReplacementMatchesTheRuntimeDefault(): void {
-        self::assertSame('gemini-3.5-flash-lite', ConnectionStore::GEMINI_MODEL);
+        self::assertSame('gemini-3.8-flash', ConnectionStore::GEMINI_MODEL);
         self::assertSame(ConnectionStore::GEMINI_MODEL, UpdateRetiredGeminiModel::REPLACEMENT);
+    }
+
+    public function testTheDefaultItWritesIsNeverItselfRetired(): void {
+        self::assertNotContains(ConnectionStore::GEMINI_MODEL, UpdateRetiredGeminiModel::RETIRED);
     }
 
     public function testRegisteredForUpgradesOnly(): void {

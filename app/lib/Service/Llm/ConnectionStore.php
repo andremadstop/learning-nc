@@ -34,7 +34,10 @@ class ConnectionStore {
 
     /** The 5.5 GeminiProvider endpoint and model; the migrated key is bound to exactly this. */
     public const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
-    public const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    /** Best-quality model Google labels "Stable" (docs 2026-12-07); gemini-4-carbon carries no stable label yet. */
+    public const GEMINI_MODEL = 'gemini-3.8-flash';
+    /** An admin-chosen Gemini model id; one path segment, never a path, query or fragment. */
+    public const GEMINI_MODEL_PATTERN = '/^gemini-[a-z0-9.\-]{1,48}$/';
     public const LEGACY_OLLAMA_URL = 'http://localhost:11434';
     public const LEGACY_OLLAMA_MODEL = 'llama3';
 
@@ -49,12 +52,20 @@ class ConnectionStore {
      * The Gemini connection the 5.5 configuration described. Single source for the legacy
      * derivation and the key migration, so both compute the same connection fingerprint.
      */
-    public static function legacyGemini(bool $enabled): LlmConnection {
+    public static function legacyGemini(bool $enabled, string $model = ''): LlmConnection {
+        $model = trim($model);
+        if ($model === '') {
+            $model = self::GEMINI_MODEL;
+        } elseif (preg_match(self::GEMINI_MODEL_PATTERN, $model) !== 1) {
+            throw new \InvalidArgumentException('Gemini model id must look like gemini-3.8-flash');
+        }
+        // The model is deliberately not part of the connection or recipient fingerprint, so
+        // choosing another Gemini model keeps stored keys and user consent valid.
         return LlmConnection::fromArray([
             'enabled' => $enabled,
             'provider' => 'gemini',
             'baseUrl' => self::GEMINI_BASE_URL,
-            'model' => self::GEMINI_MODEL,
+            'model' => $model,
         ]);
     }
 
@@ -63,12 +74,12 @@ class ConnectionStore {
      * ai_ollama_model). Single mapping for the legacy derivation and the 5.5 admin form, so both
      * compute the same fingerprint. Anything but gemini/ollama/openai_compatible is disabled.
      *
-     * @throws \InvalidArgumentException for an endpoint URL or model that is not a valid connection
+     * @throws \InvalidArgumentException for an endpoint URL or model that is not a valid connection (incl. a Gemini model id outside GEMINI_MODEL_PATTERN)
      */
-    public static function fromLegacyValues(string $provider, bool $enabled, string $ollamaUrl, string $ollamaModel, bool $allowInternalNetwork = false): LlmConnection {
+    public static function fromLegacyValues(string $provider, bool $enabled, string $ollamaUrl, string $ollamaModel, bool $allowInternalNetwork = false, string $geminiModel = ''): LlmConnection {
         $provider = strtolower(trim($provider));
         if ($provider === 'gemini') {
-            return self::legacyGemini($enabled);
+            return self::legacyGemini($enabled, $geminiModel);
         }
         if ($provider === 'ollama') {
             $url = trim($ollamaUrl);
@@ -212,9 +223,10 @@ class ConnectionStore {
                 $this->appConfig->getValueString(self::APP, 'ai_ollama_url', ''),
                 $this->appConfig->getValueString(self::APP, 'ai_ollama_model', ''),
                 $this->appConfig->getValueString(self::APP, 'ai_allow_internal_network', 'no') === 'yes',
+                $this->appConfig->getValueString(self::APP, 'ai_gemini_model', ''),
             );
         } catch (\InvalidArgumentException $e) {
-            $this->logger->warning('Legacy Ollama configuration is invalid; AI is treated as disabled: ' . $e->getMessage(), ['app' => self::APP]);
+            $this->logger->warning('Legacy AI configuration is invalid; AI is treated as disabled: ' . $e->getMessage(), ['app' => self::APP]);
             return self::disabled();
         }
     }

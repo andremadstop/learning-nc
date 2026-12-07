@@ -7061,6 +7061,10 @@
                                     "ai_allow_internal_network": {
                                         "type": "string",
                                         "default": "no"
+                                    },
+                                    "gemini_model": {
+                                        "type": "string",
+                                        "default": ""
                                     }
                                 }
                             }
@@ -7555,6 +7559,11 @@
                                         "type": "string",
                                         "default": "no",
                                         "description": "yes = http and LAN addresses for an OpenAI-compatible endpoint"
+                                    },
+                                    "gemini_model": {
+                                        "type": "string",
+                                        "default": "",
+                                        "description": "Gemini model id (gemini-…); empty = default"
                                     }
                                 }
                             }

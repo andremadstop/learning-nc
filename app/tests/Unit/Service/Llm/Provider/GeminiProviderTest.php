@@ -75,7 +75,7 @@ class GeminiProviderTest extends TestCase {
         $this->assertSame($fixture['response']['text'], $result->text);
         $this->assertSame($fixture['response']['tokensIn'], $result->tokensIn);
         $this->assertSame($fixture['response']['tokensOut'], $result->tokensOut);
-        $this->assertSame('gemini-3.5-flash-lite', $result->model);
+        $this->assertSame('gemini-3.8-flash', $result->model);
     }
 
     public function testImplementsTheNewProviderContract(): void {
@@ -113,7 +113,7 @@ class GeminiProviderTest extends TestCase {
     public function testOtherProviderConnectionIsConfigAndSendsNothing(): void {
         $provider = $this->provider([$this->ok('Antwort')]);
         $ollama = LlmConnection::fromArray(['enabled' => true, 'provider' => 'ollama', 'baseUrl' => 'https://generativelanguage.googleapis.com/v1beta',
-            'model' => 'gemini-3.5-flash-lite']);
+            'model' => 'gemini-3.8-flash']);
         $this->assertProviderCategory('config', fn() => $provider->complete($ollama, new LlmRequest('', 'Hallo')));
         $this->assertCount(0, $this->calls);
     }

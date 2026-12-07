@@ -4274,5 +4274,9 @@ OC.L10N.register(
     "Privacy: speech recognition" : "隐私：语音识别",
     "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text." : "语音识别在您的浏览器中运行。Chrome 会把音频发送给浏览器厂商以转换为文字。导师只会收到文字。",
     "Stop" : "停止",
+    "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again." : "任意 Gemini 模型 ID（gemini-…）。留空则使用推荐的默认模型，并以该模型 ID 保存。更换模型不会再次征求用户同意。",
+    "Gemini API terms" : "Gemini API 条款",
+    "Gemini model" : "Gemini 模型",
+    "If learners under 18 use this instance, choose another provider (for example a self-hosted model or a provider whose terms allow minors with consent): the Gemini Developer API terms require users to be 18 or older." : "如果 18 岁以下的学习者使用此实例，请选择其他提供商（例如自托管模型，或条款允许未成年人经同意使用的提供商）：Gemini Developer API 条款要求用户年满 18 岁。",
 },
 "nplurals=1; plural=0;");

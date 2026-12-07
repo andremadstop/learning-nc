@@ -34,7 +34,7 @@ class AdminAiControllerTest extends TestCase {
     }
 
     private static function ok(): array {
-        return ['ok' => true, 'model' => 'gemini-3.5-flash-lite', 'latencyMs' => 12, 'category' => null, 'detail' => null];
+        return ['ok' => true, 'model' => 'gemini-3.8-flash', 'latencyMs' => 12, 'category' => null, 'detail' => null];
     }
 
     public function testGeminiCandidateIsTestedWithTheCandidateKey(): void {
@@ -51,7 +51,25 @@ class AdminAiControllerTest extends TestCase {
 
         $this->assertSame(200, $resp->getStatus());
         $this->assertTrue($resp->getData()['ok']);
-        $this->assertSame('gemini-3.5-flash-lite', $resp->getData()['model']);
+        $this->assertSame('gemini-3.8-flash', $resp->getData()['model']);
+    }
+
+    public function testGeminiCandidateUsesTheChosenModel(): void {
+        $this->gateway->expects($this->once())->method('testConnection')
+            ->with($this->callback(fn (LlmConnection $c) => $c->provider === 'gemini' && $c->model === 'gemini-4-carbon'), self::KEY)
+            ->willReturn(self::ok());
+
+        $resp = $this->controller()->test('gemini', '', '', self::KEY, 'no', 'gemini-4-carbon');
+
+        $this->assertSame(200, $resp->getStatus());
+    }
+
+    public function testAnInvalidGeminiModelIsRejectedWithoutARequest(): void {
+        $this->gateway->expects($this->never())->method('testConnection');
+
+        $resp = $this->controller()->test('gemini', '', '', self::KEY, 'no', 'gemini-3/../../x');
+
+        $this->assertSame(400, $resp->getStatus());
     }
 
     public function testOllamaCandidateUsesTheGivenEndpointAndNeverAKey(): void {

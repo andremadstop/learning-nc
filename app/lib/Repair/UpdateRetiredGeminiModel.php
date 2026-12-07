@@ -13,7 +13,8 @@ use OCP\Migration\IRepairStep;
  */
 class UpdateRetiredGeminiModel implements IRepairStep {
     public const RETIRED = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'];
-    public const REPLACEMENT = 'gemini-3.5-flash-lite';
+    /** Literal on purpose (repairs run before new app classes are safe to read); a test pins it to ConnectionStore::GEMINI_MODEL. */
+    public const REPLACEMENT = 'gemini-3.8-flash';
 
     public function __construct(private IAppConfig $appConfig) {
     }

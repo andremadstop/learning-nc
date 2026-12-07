@@ -4274,5 +4274,9 @@ OC.L10N.register(
     "Privacy: speech recognition" : "الخصوصية: التعرّف على الكلام",
     "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text." : "يعمل التعرّف على الكلام في متصفحك. يرسل Chrome الصوت إلى الجهة المطوّرة للمتصفح لتحويله إلى نص. يتلقى المعلّم الخصوصي النص فقط.",
     "Stop" : "إيقاف",
+    "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again." : "أي معرّف لنموذج Gemini (gemini-…). اتركه فارغًا لاستخدام النموذج الافتراضي الموصى به، ويُحفظ بهذا المعرّف. تغيير النموذج لا يطلب موافقة المستخدمين مرة أخرى.",
+    "Gemini API terms" : "شروط واجهة Gemini البرمجية",
+    "Gemini model" : "نموذج Gemini",
+    "If learners under 18 use this instance, choose another provider (for example a self-hosted model or a provider whose terms allow minors with consent): the Gemini Developer API terms require users to be 18 or older." : "إذا كان متعلمون دون 18 عامًا يستخدمون هذه النسخة، فاختر مزوّدًا آخر (مثل نموذج مستضاف ذاتيًا أو مزوّد تسمح شروطه باستخدام القاصرين بموافقة): تشترط شروط Gemini Developer API أن يكون عمر المستخدمين 18 عامًا أو أكثر.",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

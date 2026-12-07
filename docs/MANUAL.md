@@ -960,6 +960,16 @@ consent and the stored chat messages and summaries, and deleting the account rem
 This is a deliberate GDPR design: opting out leaves you with a reduced but fully working
 app, never a broken one.
 
+**Gemini model and minors.** For Google Gemini the administrator can enter any model ID
+that starts with `gemini-` (letters, digits, dots and hyphens; the field suggests current
+IDs, and an empty field is saved as the recommended default `gemini-3.8-flash`; later default changes reach existing installs only through the retired-model repair). Changing the
+model does not ask users for consent again, because the recipient stays Google.
+The Gemini Developer API terms (<https://ai.google.dev/gemini-api/terms>) require users to
+be 18 or older and exclude services that are likely to be used by people under 18. If
+learners under 18 use your instance, choose another provider — for example a self-hosted
+model or a provider whose terms allow minors with consent. The admin settings show the same
+notice next to the provider choice.
+
 If your company policy forbids sending content to a third-party model — a normal position
 for a manufacturing enterprise — simply leave AI disabled. You lose the AI tutor, question
 generation and automatic notes. Pools, courses, exams, certificates, compliance reports

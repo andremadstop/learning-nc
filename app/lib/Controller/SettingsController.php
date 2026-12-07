@@ -102,6 +102,9 @@ class SettingsController extends Controller {
             'ai_ollama_model' => in_array($connection->provider, ['ollama', 'openai_compatible'], true)
                 ? $connection->model
                 : $this->config->getAppValue('learning', 'ai_ollama_model', 'llama3'),
+            'gemini_model' => $connection->provider === 'gemini'
+                ? $connection->model
+                : ($this->config->getAppValue('learning', 'ai_gemini_model', '') ?: ConnectionStore::GEMINI_MODEL),
             // OpenAI-compatible only: http and LAN addresses for the endpoint (spec 5.3, opt-in).
             'ai_allow_internal_network' => $connection->provider === 'openai_compatible'
                 ? ($connection->allowInternalNetwork ? 'yes' : 'no')
@@ -204,7 +207,8 @@ class SettingsController extends Controller {
         string $ai_ollama_url = 'http://localhost:11434',
         string $ai_ollama_model = 'llama3',
         string $ai_enabled = 'no',
-        string $ai_allow_internal_network = 'no'
+        string $ai_allow_internal_network = 'no',
+        string $gemini_model = ''
     ): DataResponse {
         // Validate the AI connection before anything is written: an invalid one must not leave a
         // half-saved form behind.
@@ -223,7 +227,7 @@ class SettingsController extends Controller {
         $aiEnabled = $ai_enabled === 'yes' && $provider !== 'disabled';
         $allowInternalNetwork = $ai_allow_internal_network === 'yes';
         try {
-            $connection = ConnectionStore::fromLegacyValues($provider, $aiEnabled, $ollamaUrl, $ollamaModel, $allowInternalNetwork);
+            $connection = ConnectionStore::fromLegacyValues($provider, $aiEnabled, $ollamaUrl, $ollamaModel, $allowInternalNetwork, $gemini_model);
         } catch (\InvalidArgumentException $e) {
             return new DataResponse(['error' => 'Invalid AI connection: ' . $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }
@@ -278,6 +282,10 @@ class SettingsController extends Controller {
         $this->config->setAppValue('learning', 'ai_provider', $provider);
         $this->config->setAppValue('learning', 'ai_ollama_url', $ollamaUrl);
         $this->config->setAppValue('learning', 'ai_ollama_model', $ollamaModel);
+        if ($provider === 'gemini') {
+            // validated above (fromLegacyValues); empty means the default
+            $this->config->setAppValue('learning', 'ai_gemini_model', $connection->model);
+        }
         $this->config->setAppValue('learning', 'ai_enabled', $aiEnabled ? 'yes' : 'no');
         $this->config->setAppValue('learning', 'ai_allow_internal_network', $allowInternalNetwork ? 'yes' : 'no');
         // Once a connection snapshot exists it is what consent and transport use: the form's AI

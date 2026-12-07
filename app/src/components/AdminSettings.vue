@@ -299,6 +299,17 @@
           </small>
         </div>
 
+        <NcNoteCard v-if="showGeminiConfig" type="warning" class="gemini-minors-hint">
+          <span>
+            {{ t('learning', 'If learners under 18 use this instance, choose another provider (for example a self-hosted model or a provider whose terms allow minors with consent): the Gemini Developer API terms require users to be 18 or older.') }}
+            {{ ' ' }}
+            <a
+              href="https://ai.google.dev/gemini-api/terms"
+              target="_blank"
+              rel="noopener noreferrer">{{ t('learning', 'Gemini API terms') }}</a>
+          </span>
+        </NcNoteCard>
+
         <NcNoteCard v-if="showGeminiConfig" type="info" class="dpa-hint">
           <span>
             {{ t('learning', 'When AI is enabled, user questions and the currently displayed quiz question (text, answer options, explanation) are sent to Google Gemini (an external AI service). In exam mode, the correct answer is never transmitted. Error reports stay local and are not sent to Gemini. Admins subject to GDPR/DSGVO must review and accept the') }}
@@ -359,6 +370,24 @@
           <small v-else class="field-help">
             {{ t('learning', 'Ask your provider for an API key.') }}
             {{ t('learning', 'Leave blank to keep the existing key.') }}
+          </small>
+        </div>
+
+        <div v-if="showGeminiConfig" class="field-row">
+          <label for="ai-gemini-model">{{ t('learning', 'Gemini model') }}</label>
+          <input
+            id="ai-gemini-model"
+            v-model.trim="form.geminiModel"
+            class="nc-input"
+            type="text"
+            list="ai-gemini-model-list"
+            autocomplete="off"
+            placeholder="gemini-3.8-flash" />
+          <datalist id="ai-gemini-model-list">
+            <option v-for="id in GEMINI_MODEL_SUGGESTIONS" :key="id" :value="id" />
+          </datalist>
+          <small class="field-help">
+            {{ t('learning', 'Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again.') }}
           </small>
         </div>
 
@@ -539,6 +568,8 @@ export default {
   components: { AccessibleDialog, CertBackgroundLibrary, CertLogoLibrary, InstructorPicker, NcButton, NcCheckboxRadioSwitch, NcLoadingIcon, NcNoteCard, OperatorSettings },
   data() {
     return {
+      // Suggestions only (docs, 2026-12-07); the field accepts any gemini-… id.
+      GEMINI_MODEL_SUGGESTIONS: ['gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'],
       loading: true,
       saving: false,
       error: '',
@@ -601,6 +632,7 @@ export default {
         aiOllamaUrl: 'http://localhost:11434',
         aiOllamaModel: 'llama3',
         aiAllowInternalNetwork: false,
+        geminiModel: '',
         geminiApiKey: '',
         geminiApiKeySet: false,
       },
@@ -688,6 +720,7 @@ export default {
           ollama_model: this.form.aiOllamaModel.trim(),
           key: (this.showGeminiConfig || this.showOpenaiConfig) ? (this.form.geminiApiKey.trim() || null) : null,
           allow_internal_network: this.showOpenaiConfig && this.form.aiAllowInternalNetwork ? 'yes' : 'no',
+          gemini_model: this.showGeminiConfig ? (this.form.geminiModel || '').trim() : '',
         })
         this.aiTestResult = data
       } catch (e) {
@@ -760,6 +793,7 @@ export default {
         this.form.aiOllamaUrl = (data.ai_ollama_url || 'http://localhost:11434').trim() || 'http://localhost:11434'
         this.form.aiOllamaModel = (data.ai_ollama_model || 'llama3').trim() || 'llama3'
         this.form.aiAllowInternalNetwork = data.ai_allow_internal_network === 'yes'
+        this.form.geminiModel = (data.gemini_model || '').trim()
         this.form.aiEnabled = this.form.aiProvider !== 'disabled' && (data.ai_enabled || 'no') === 'yes'
         this.form.geminiApiKeySet = data.gemini_api_key_set === true
         this.aiLoaded = { provider: this.form.aiProvider, url: this.form.aiOllamaUrl }
@@ -840,6 +874,7 @@ export default {
           ai_ollama_model: openai ? (this.form.aiOllamaModel || '').trim() : ((this.form.aiOllamaModel || OLLAMA_DEFAULT_MODEL).trim() || OLLAMA_DEFAULT_MODEL),
           ai_enabled: this.form.aiProvider !== 'disabled' && this.form.aiEnabled ? 'yes' : 'no',
           ai_allow_internal_network: openai && this.form.aiAllowInternalNetwork ? 'yes' : 'no',
+          gemini_model: this.form.aiProvider === 'gemini' ? (this.form.geminiModel || '').trim() : '',
           ...(keyEntered ? { gemini_api_key: this.form.geminiApiKey.trim() } : {}),
         })
         this.form.geminiApiKeySet = keyEntered || this.aiKeySaved

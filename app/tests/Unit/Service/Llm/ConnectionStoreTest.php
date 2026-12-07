@@ -91,6 +91,41 @@ class ConnectionStoreTest extends TestCase {
         $this->assertSame(ConnectionStore::legacyGemini(false)->connectionFingerprint(), $c->connectionFingerprint());
     }
 
+    public function testGeminiModelChoiceKeepsConnectionAndRecipientFingerprint(): void {
+        $default = ConnectionStore::legacyGemini(true);
+        $chosen = ConnectionStore::fromLegacyValues('gemini', true, '', '', false, 'gemini-4-carbon');
+        $this->assertSame('gemini-4-carbon', $chosen->model);
+        $this->assertSame($default->connectionFingerprint(), $chosen->connectionFingerprint());
+        $this->assertSame($default->recipientFingerprint(), $chosen->recipientFingerprint());
+    }
+
+    public function testEmptyGeminiModelMeansTheDefault(): void {
+        $this->assertSame(ConnectionStore::GEMINI_MODEL, ConnectionStore::fromLegacyValues('gemini', true, '', '', false, '  ')->model);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function badGeminiModels(): iterable {
+        yield 'other family' => ['gpt-4o'];
+        yield 'path' => ['gemini-3/../x'];
+        yield 'query' => ['gemini-3?key=1'];
+        yield 'uppercase' => ['Gemini-3'];
+        yield 'space' => ['gemini 3'];
+        yield 'too long' => ['gemini-' . str_repeat('a', 49)];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('badGeminiModels')]
+    public function testInvalidGeminiModelIsRejected(string $model): void {
+        $this->expectException(\InvalidArgumentException::class);
+        ConnectionStore::fromLegacyValues('gemini', true, '', '', false, $model);
+    }
+
+    public function testLegacyGeminiModelKeyIsUsedWhenNoSnapshotExists(): void {
+        $this->values->set('learning', 'ai_provider', 'gemini');
+        $this->values->set('learning', 'ai_enabled', 'yes');
+        $this->values->set('learning', 'ai_gemini_model', 'gemini-4-carbon');
+        $this->assertSame('gemini-4-carbon', $this->store()->load()->model);
+    }
+
     public function testEmptyLegacyProviderIsDisabled(): void {
         $this->assertSame('disabled', $this->store()->load()->provider);
         $this->values->set('learning', 'ai_provider', '');

@@ -4321,6 +4321,10 @@
         "Hold this button (or hold Space or Enter), speak, then let go.": "Halte diese Taste (oder Leertaste bzw. Eingabetaste gedrückt), sprich und lass dann los.",
         "Privacy: speech recognition": "Datenschutz: Spracherkennung",
         "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.": "Die Spracherkennung läuft in deinem Browser. Chrome schickt das Audio an den Browser-Hersteller, damit es in Text umgewandelt wird. Der Tutor erhält nur den Text.",
-        "Stop": "Stopp"
+        "Stop": "Stopp",
+        "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again.": "Beliebige Gemini-Modell-ID (gemini-…). Leer lassen für den empfohlenen Standard, der als diese Modell-ID gespeichert wird. Ein Modellwechsel fragt die Nutzer nicht erneut um Einwilligung.",
+        "Gemini API terms": "Gemini-API-Bedingungen",
+        "Gemini model": "Gemini-Modell",
+        "If learners under 18 use this instance, choose another provider (for example a self-hosted model or a provider whose terms allow minors with consent): the Gemini Developer API terms require users to be 18 or older.": "Wenn Lernende unter 18 diese Instanz nutzen, wähle einen anderen Anbieter (zum Beispiel ein selbst gehostetes Modell oder einen Anbieter, dessen Bedingungen Minderjährige mit Einwilligung erlauben): Die Bedingungen der Gemini Developer API verlangen ein Mindestalter von 18 Jahren."
     }
 }

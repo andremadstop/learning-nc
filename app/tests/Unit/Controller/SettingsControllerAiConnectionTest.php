@@ -340,6 +340,42 @@ class SettingsControllerAiConnectionTest extends TestCase {
         $this->assertFalse($this->adminView()['gemini_api_key_set']);
     }
 
+    private function saveGemini(string $geminiModel): int {
+        return $this->controller()->saveAdmin('yes', 'de', 2, 'yes', 'learning-instructors', 'no', 5, 10, null,
+            'gemini', 'http://localhost:11434', 'llama3', 'yes', 'no', $geminiModel)->getStatus();
+    }
+
+    /** S3: the admin's model choice is stored, reaches the snapshot and keeps the recipient (no new consent). */
+    public function testAGeminiModelChoiceIsStoredAndKeepsTheRecipient(): void {
+        $this->assertSame(200, $this->saveGemini(ConnectionStore::GEMINI_MODEL));
+        $before = $this->store()->load();
+
+        $this->assertSame(200, $this->saveGemini('gemini-4-carbon'));
+        $after = $this->store()->load();
+
+        $this->assertSame('gemini-4-carbon', $this->values->get('learning', 'ai_gemini_model'));
+        $this->assertSame('gemini-4-carbon', $after->model);
+        $this->assertSame($before->recipientFingerprint(), $after->recipientFingerprint());
+        $this->assertSame('gemini-4-carbon', $this->adminView()['gemini_model']);
+    }
+
+    /** An invalid model is a 400 and nothing is written. */
+    public function testAnInvalidGeminiModelIsRejectedBeforeAnythingIsWritten(): void {
+        $this->config->expects($this->never())->method('setAppValue');
+
+        $this->assertSame(400, $this->saveGemini('gpt-4; drop'));
+    }
+
+    /** Another provider's page still reports the stored Gemini model, or the default. */
+    public function testTheAdminPageReportsTheGeminiModelWhileAnotherProviderIsActive(): void {
+        $this->assertSame(ConnectionStore::GEMINI_MODEL, $this->adminView()['gemini_model']);
+
+        $this->values->set('learning', 'ai_gemini_model', 'gemini-4-neon');
+        $this->saveAi('ollama');
+
+        $this->assertSame('gemini-4-neon', $this->adminView()['gemini_model']);
+    }
+
     private function adminView(): array {
         $checkpoints = $this->createMock(AuditCheckpointService::class);
         $checkpoints->method('getLivenessStatus')->willThrowException(new \RuntimeException('not migrated'));

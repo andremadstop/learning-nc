@@ -4274,5 +4274,9 @@ OC.L10N.register(
     "Privacy: speech recognition" : "Privacy: speech recognition",
     "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text." : "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.",
     "Stop" : "Stop",
+    "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again." : "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again.",
+    "Gemini API terms" : "Gemini API terms",
+    "Gemini model" : "Gemini model",
+    "If learners under 18 use this instance, choose another provider (for example a self-hosted model or a provider whose terms allow minors with consent): the Gemini Developer API terms require users to be 18 or older." : "If learners under 18 use this instance, choose another provider (for example a self-hosted model or a provider whose terms allow minors with consent): the Gemini Developer API terms require users to be 18 or older.",
 },
 "nplurals=2; plural=(n != 1);");

@@ -69,6 +69,7 @@ describe('admin AI connection test', () => {
 			ollama_model: 'llama3',
 			key: null,
 			allow_internal_network: 'no',
+			gemini_model: '',
 		})
 		expect(status().getAttribute('role')).toBe('status')
 		expect(status().getAttribute('aria-live')).toBe('polite')
@@ -163,7 +164,7 @@ describe('admin AI connection test', () => {
 		await settle()
 		expect(axios.post).toHaveBeenCalledExactlyOnceWith('/apps/learning/api/admin/ai/test', {
 			provider: 'openai_compatible', ollama_url: 'http://gateway.lan/v1',
-			ollama_model: 'local-model', key: 'fixture-key', allow_internal_network: 'yes',
+			ollama_model: 'local-model', key: 'fixture-key', allow_internal_network: 'yes', gemini_model: '',
 		})
 	})
 
