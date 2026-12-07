@@ -210,7 +210,7 @@ class ValueObjectsTest extends TestCase {
     public function testPurposeValuesMatchTheSpec(): void {
         $this->assertSame(['chat', 'interview', 'telos_structured', 'note', 'weekly_note', 'course_narrative',
             'memory_compress', 'lernplan', 'story', 'ticket_triage', 'pool_generate', 'explain', 'question_generate',
-            'admin_test'], array_map(static fn (LlmPurpose $p) => $p->value, LlmPurpose::cases()));
+            'tutor', 'translate', 'admin_test'], array_map(static fn (LlmPurpose $p) => $p->value, LlmPurpose::cases()));
     }
 
     public function testRequestAndResultCarryTheirFields(): void {

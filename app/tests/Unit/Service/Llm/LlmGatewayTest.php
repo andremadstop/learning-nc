@@ -149,14 +149,15 @@ class LlmGatewayTest extends TestCase {
 
     // ---------------------------------------------------------------- begin()
 
-    public function testBeginWithoutConsentThrowsBeforeAnythingIsSent(): void {
+    #[DataProvider('purposesNeedingASubject')]
+    public function testBeginWithoutConsentThrowsBeforeAnythingIsSent(LlmPurpose $purpose): void {
         $this->store->method('load')->willReturn(self::gemini());
         $this->store->method('isEnabledNow')->willReturn(true);
         $this->consent->method('isValidFor')->willReturn(false);
         $this->budget->expects($this->never())->method('reserve');
 
         try {
-            $this->gateway([$this->geminiOk()])->begin('alice', LlmPurpose::Chat);
+            $this->gateway([$this->geminiOk()])->begin('alice', $purpose);
             $this->fail('expected LlmConsentException');
         } catch (LlmConsentException $e) {
             $this->assertSame('consent', $e->category);
@@ -240,6 +241,24 @@ class LlmGatewayTest extends TestCase {
         }
     }
 
+    #[DataProvider('purposesNeedingASubject')]
+    public function testSubjectPurposesKeepTheirBudgetAndAuditPurpose(LlmPurpose $purpose): void {
+        $this->happy(self::gemini());
+        $this->budget->expects($this->once())->method('reserve')->with('alice', $purpose)
+            ->willReturnCallback(fn(?string $uid, LlmPurpose $p) => $this->ticket($uid, $p));
+        $gw = $this->gateway([$this->geminiOk()]);
+
+        $result = $gw->send($gw->begin('alice', $purpose), self::request());
+
+        $this->assertSame('Antwort', $result->text);
+        $this->assertCount(1, $this->calls);
+        $events = array_values(array_filter($this->auditEvents, static fn (array $e): bool => $e[0] === 'ai_call'));
+        $this->assertCount(1, $events);
+        $this->assertSame('alice', $events[0][1]);
+        $this->assertSame($purpose->value, $events[0][2]['purpose']);
+        $this->assertSame('ok', $events[0][2]['status']);
+    }
+
     public function testAdminTestWithoutSubjectNeedsNoConsent(): void {
         $this->store->method('load')->willReturn(self::gemini());
         $this->store->method('isEnabledNow')->willReturn(true);
@@ -298,7 +317,8 @@ class LlmGatewayTest extends TestCase {
         $this->assertStringStartsWith('https://' . self::GEMINI_HOST . '/', $this->calls[0][0]);
     }
 
-    public function testSendRechecksConsentFromTheDatabase(): void {
+    #[DataProvider('purposesNeedingASubject')]
+    public function testSendRechecksConsentFromTheDatabase(LlmPurpose $purpose): void {
         $this->store->method('load')->willReturn(self::gemini());
         $this->store->method('isEnabledNow')->willReturn(true);
         $this->consent->method('epoch')->willReturn(0);
@@ -306,7 +326,7 @@ class LlmGatewayTest extends TestCase {
         $this->budget->expects($this->never())->method('reserve');
 
         $gw = $this->gateway([$this->geminiOk()]);
-        $session = $gw->begin('alice', LlmPurpose::Chat);
+        $session = $gw->begin('alice', $purpose);
 
         $this->expectException(LlmConsentException::class);
         try {

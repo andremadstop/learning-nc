@@ -20,5 +20,7 @@ enum LlmPurpose: string {
     case PoolGenerate = 'pool_generate';
     case Explain = 'explain';
     case QuestionGenerate = 'question_generate';
+    case Tutor = 'tutor';
+    case Translate = 'translate';
     case AdminTest = 'admin_test';
 }
