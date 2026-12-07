@@ -19,6 +19,7 @@ const routes = [
   { path: '/tools', name: 'tools', component: RouteShellMarker, meta: { mainView: 'werkzeuge' } },
   { path: '/skill-map', name: 'skill-map', component: RouteShellMarker, meta: { mainView: 'skillmap' } },
   { path: '/settings', name: 'settings', component: RouteShellMarker, meta: { mainView: 'settings' } },
+  { path: '/tutor', name: 'tutor', component: RouteShellMarker, meta: { mainView: 'tutor' } },
   { path: '/virtuprof', name: 'virtuprof', component: RouteShellMarker, meta: { mainView: 'virtuprof-fullscreen' } },
   // GitHub #82: named, so the start view can tell that it was reached through an address the app
   // does not know (cameFromUnknownPath) and say so.

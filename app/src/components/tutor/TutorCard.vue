@@ -1,0 +1,278 @@
+<template>
+  <article class="tutor-card" :aria-label="t('learning', 'Tutor card')">
+    <div
+      v-if="progress && progress.target_cards > 0"
+      class="tutor-card__progress"
+      role="progressbar"
+      aria-valuemin="0"
+      :aria-valuemax="progress.target_cards"
+      :aria-valuenow="Math.min(progress.cards, progress.target_cards)"
+      :aria-label="t('learning', 'Progress')">
+      <div class="tutor-card__progress-bar" :style="{ width: progressPercent + '%' }" />
+    </div>
+    <p v-if="card.scenario" class="tutor-card__scenario" dir="auto">{{ card.scenario }}</p>
+    <p class="tutor-card__question" dir="auto">{{ card.question || card.text }}</p>
+
+    <!-- recall: the question without options -->
+    <form v-if="phase === 'recall' || phase === 'open_input'" class="tutor-card__free" @submit.prevent="submitFree">
+      <label :for="freeId">
+        {{ phase === 'recall' ? t('learning', 'Answer in your own words') : t('learning', 'Your answer') }}
+      </label>
+      <textarea :id="freeId" v-model="freeText" dir="auto" rows="3" maxlength="1000" :disabled="busy" />
+      <button type="submit" class="tutor-btn tutor-btn--primary" :disabled="busy || !freeText.trim()">
+        {{ t('learning', 'Submit') }}
+      </button>
+    </form>
+
+    <!-- awaiting_answer and after the check: the options -->
+    <div v-if="options.length" class="tutor-card__options" role="group" :aria-label="t('learning', 'Answer options')">
+      <button
+        v-for="option in options"
+        :key="option.key"
+        type="button"
+        class="tutor-card__option"
+        :class="optionClass(option)"
+        :aria-pressed="phase === 'awaiting_answer' ? (isSelected(option) ? 'true' : 'false') : null"
+        :disabled="phase !== 'awaiting_answer' || busy || isEliminated(option)"
+        @click="toggle(option)">
+        <span class="tutor-card__key">{{ option.key }}</span>
+        <span dir="auto">{{ option.text }}</span>
+        <span v-if="isEliminated(option)" class="tutor-card__badge">{{ t('learning', 'ruled out') }}</span>
+        <span v-else-if="phase === 'checked' && option.is_correct === true" class="tutor-card__badge">
+          {{ t('learning', 'Correct answer') }}
+        </span>
+      </button>
+    </div>
+
+    <div v-if="phase === 'awaiting_answer'" class="tutor-card__confidence" role="radiogroup" :aria-label="t('learning', 'How sure are you?')">
+      <span class="tutor-card__confidence-label">{{ t('learning', 'How sure are you?') }}</span>
+      <button
+        v-for="level in confidenceLevels"
+        :key="level.value"
+        type="button"
+        role="radio"
+        class="tutor-btn"
+        :class="{ 'tutor-btn--active': confidence === level.value }"
+        :aria-checked="confidence === level.value ? 'true' : 'false'"
+        :disabled="busy"
+        @click="confidence = level.value">
+        {{ level.label }}
+      </button>
+    </div>
+    <button
+      v-if="phase === 'awaiting_answer'"
+      type="button"
+      class="tutor-btn tutor-btn--primary"
+      :disabled="busy || selectedKeys.length === 0 || confidence === ''"
+      @click="submitChoice">
+      {{ t('learning', 'Check answer') }}
+    </button>
+
+    <button
+      v-if="phase === 'recall' || phase === 'awaiting_answer'"
+      type="button"
+      class="tutor-btn"
+      :disabled="busy || hintsLeft <= 0"
+      @click="$emit('hint')">
+      {{ t('learning', 'Hint ({count} left)', { count: hintsLeft }) }}
+    </button>
+
+    <!-- needs_review: model answer and self-assessment -->
+    <section v-if="phase === 'needs_review'" class="tutor-card__review">
+      <p v-if="card.model_answer" dir="auto"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ card.model_answer }}</p>
+      <p>{{ t('learning', 'Compare your answer with the model answer. How well did you recall it?') }}</p>
+      <div class="tutor-card__assess">
+        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('self-assess', 'had_it')">{{ t('learning', 'I had it') }}</button>
+        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('self-assess', 'partly')">{{ t('learning', 'Partly') }}</button>
+        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('self-assess', 'missed')">{{ t('learning', 'Missed it') }}</button>
+      </div>
+    </section>
+
+    <!-- checked: the solution is unlocked -->
+    <section v-if="phase === 'checked'" class="tutor-card__result">
+      <p v-if="verdictText" class="tutor-card__verdict" role="status">{{ verdictText }}</p>
+      <p v-if="card.model_answer" dir="auto"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ card.model_answer }}</p>
+      <p v-if="result && result.practice_only" class="tutor-card__note">{{ t('learning', 'Practice only: this answer does not change your schedule.') }}</p>
+      <p v-if="nextReviewDays !== null" class="tutor-card__note">
+        {{ t('learning', 'Next review in {days} days.', { days: nextReviewDays }) }}
+      </p>
+      <p v-if="gamification && typeof xp === 'number' && xp > 0" class="tutor-card__note">{{ t('learning', '+{xp} XP', { xp }) }}</p>
+      <RichFeedbackPanel v-if="rich" :rich="rich" :answers="options" :selected-ids="selectedIds" />
+      <p v-if="card.explanation" class="tutor-card__explanation" dir="auto">{{ card.explanation }}</p>
+      <button type="button" class="tutor-btn tutor-btn--primary" :disabled="busy" @click="$emit('next')">
+        {{ t('learning', 'Next card') }}
+      </button>
+    </section>
+  </article>
+</template>
+
+<script>
+import { t } from '@nextcloud/l10n'
+import RichFeedbackPanel from '../RichFeedbackPanel.vue'
+
+let cardCounter = 0
+
+/**
+ * One tutor card in the phase the server reports. It renders only what the API returned: options
+ * appear when the server sends them, correctness and feedback only after the server unlocked
+ * them. Choosing "sure" or "unsure" is mandatory before a choice can be submitted.
+ */
+export default {
+  name: 'TutorCard',
+  components: { RichFeedbackPanel },
+  props: {
+    card: { type: Object, required: true },
+    // recall | awaiting_answer | open_input | needs_review | checked
+    phase: { type: String, required: true },
+    hintsLeft: { type: Number, default: 0 },
+    progress: { type: Object, default: null },
+    busy: { type: Boolean, default: false },
+    gamification: { type: Boolean, default: false },
+    // result of check_answer / self-assess for this card
+    result: { type: Object, default: null },
+    eliminated: { type: Array, default: () => [] },
+  },
+  emits: ['submit-free', 'submit-choice', 'hint', 'self-assess', 'next'],
+  data() {
+    cardCounter += 1
+    return { freeText: '', selectedKeys: [], confidence: '', freeId: 'tutor-free-' + cardCounter }
+  },
+  computed: {
+    options() {
+      return Array.isArray(this.card.options) ? this.card.options : []
+    },
+    multi() {
+      return this.card.type === 'multi'
+    },
+    confidenceLevels() {
+      return [
+        { value: 'sure', label: t('learning', 'Sure') },
+        { value: 'unsure', label: t('learning', 'Unsure') },
+      ]
+    },
+    progressPercent() {
+      const target = this.progress?.target_cards || 0
+      return target > 0 ? Math.min(100, Math.round((this.progress.cards / target) * 100)) : 0
+    },
+    rich() {
+      if (!Array.isArray(this.card.option_feedback) && !this.card.key_takeaway) {
+        return null
+      }
+      return { option_feedback: this.card.option_feedback || [], key_takeaway: this.card.key_takeaway || '' }
+    },
+    chosenKeys() {
+      return Array.isArray(this.result?.chosen) ? this.result.chosen : []
+    },
+    selectedIds() {
+      return this.options.filter((o) => this.chosenKeys.includes(o.key)).map((o) => o.id)
+    },
+    verdictText() {
+      if (!this.result || typeof this.result.correct !== 'boolean') {
+        return ''
+      }
+      return this.result.correct ? t('learning', 'Correct.') : t('learning', 'Not quite.')
+    },
+    nextReviewDays() {
+      const days = this.result?.next_review_days
+      return typeof days === 'number' ? days : null
+    },
+    xp() {
+      return this.result?.xp
+    },
+  },
+  watch: {
+    // A new card starts clean: no selection, no carried-over confidence.
+    'card.questionId'() {
+      this.reset()
+    },
+    phase(next, previous) {
+      if (previous === 'recall' && next === 'awaiting_answer') {
+        this.freeText = ''
+      }
+    },
+  },
+  methods: {
+    t,
+    reset() {
+      this.freeText = ''
+      this.selectedKeys = []
+      this.confidence = ''
+    },
+    isSelected(option) {
+      return this.selectedKeys.includes(option.key)
+    },
+    isEliminated(option) {
+      return this.eliminated.includes(option.key)
+    },
+    optionClass(option) {
+      return {
+        'tutor-card__option--selected': this.isSelected(option) || this.chosenKeys.includes(option.key),
+        'tutor-card__option--correct': this.phase === 'checked' && option.is_correct === true,
+        'tutor-card__option--eliminated': this.isEliminated(option),
+      }
+    },
+    toggle(option) {
+      if (this.phase !== 'awaiting_answer' || this.isEliminated(option)) {
+        return
+      }
+      if (this.multi) {
+        this.selectedKeys = this.isSelected(option)
+          ? this.selectedKeys.filter((k) => k !== option.key)
+          : [...this.selectedKeys, option.key].sort()
+      } else {
+        this.selectedKeys = [option.key]
+      }
+    },
+    submitFree() {
+      const answer = this.freeText.trim()
+      if (this.busy || !answer) {
+        return
+      }
+      this.$emit('submit-free', answer)
+    },
+    submitChoice() {
+      if (this.busy || this.selectedKeys.length === 0 || this.confidence === '') {
+        return
+      }
+      this.$emit('submit-choice', { answer: this.selectedKeys.join(', '), confidence: this.confidence })
+    },
+  },
+}
+</script>
+
+<style scoped>
+.tutor-card { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.tutor-card__progress { width: 100%; height: 8px; border-radius: 4px; background: var(--color-background-dark); overflow: hidden; }
+.tutor-card__progress-bar { height: 100%; background: var(--color-primary-element); }
+.tutor-card__scenario { color: var(--color-text-maxcontrast); }
+.tutor-card__question { font-weight: 600; }
+.tutor-card__free { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: flex-start; }
+.tutor-card__free textarea { width: 100%; }
+.tutor-card__options { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.tutor-card__option {
+  display: flex; gap: 10px; align-items: center; text-align: start; min-height: 44px; padding: 8px 12px;
+  border: 1px solid var(--color-border-maxcontrast); border-radius: var(--border-radius-large);
+  background: var(--color-main-background); color: var(--color-main-text); cursor: pointer;
+}
+.tutor-card__option--selected { border-color: var(--color-primary-element); box-shadow: 0 0 0 2px var(--color-primary-element); }
+.tutor-card__option--correct { border-color: var(--color-success); }
+.tutor-card__option--eliminated { opacity: 0.55; text-decoration: line-through; }
+.tutor-card__option:disabled { cursor: default; }
+.tutor-card__key { font-weight: 700; min-width: 1.5em; }
+.tutor-card__badge { margin-inline-start: auto; font-size: 0.85em; color: var(--color-text-maxcontrast); text-decoration: none; }
+.tutor-card__confidence { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tutor-card__assess { display: flex; gap: 8px; flex-wrap: wrap; }
+.tutor-card__result, .tutor-card__review { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: flex-start; }
+.tutor-card__verdict { font-weight: 600; }
+.tutor-card__explanation { white-space: pre-line; }
+.tutor-card__note { color: var(--color-text-maxcontrast); }
+.tutor-btn {
+  min-height: 44px; padding: 6px 16px; border-radius: var(--border-radius-element, 8px);
+  border: 1px solid var(--color-border-maxcontrast); background: var(--color-main-background);
+  color: var(--color-main-text); cursor: pointer;
+}
+.tutor-btn--primary, .tutor-btn--active { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: transparent; }
+.tutor-btn.tutor-btn--primary:hover, .tutor-btn.tutor-btn--primary:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
+.tutor-btn.tutor-btn--active:hover, .tutor-btn.tutor-btn--active:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
+.tutor-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+</style>

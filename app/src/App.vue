@@ -80,6 +80,15 @@
             {{ t('learning', 'Erklärbot') }}
           </button>
           <button
+            v-if="virtuProfAiEnabled && tutorAvailable"
+            :class="['main-nav-btn', { active: mainView === 'tutor' }]"
+            role="tab"
+            :aria-selected="mainView === 'tutor' ? 'true' : 'false'"
+            @click="switchMainView('tutor')"
+          >
+            {{ t('learning', 'Tutor') }}
+          </button>
+          <button
             v-if="effectiveUserRole === 'student'"
             :class="['main-nav-btn', { active: mainView === 'skillmap' }]"
             role="tab"
@@ -457,6 +466,10 @@
             <SkillMap @openPool="openPoolFromSkillMap" />
           </template>
 
+          <template v-else-if="route && route.name === 'tutor'">
+            <TutorView @availability-change="handleTutorAvailability" />
+          </template>
+
           <template v-else-if="route && route.name === 'virtuprof'">
             <div class="virtuprof-fullscreen-view" />
           </template>
@@ -547,6 +560,7 @@ import { useOptionalA11yStore } from './stores/a11yStore.js';
 import { useOptionalQuestionMediaPrefsStore } from './stores/questionMediaPrefsStore.js';
 import { setCelebrationGate } from './confetti.js';
 import { moveTablistFocus } from './utils/tablistKeydown.js';
+import { getState as getTutorState, tutorTabVisible } from './services/TutorService.js';
 
 // GitHub #46: the pool window's learner modes, hidden for editors behind the practise switch.
 const LEARNER_POOL_MODES = ['train', 'leitner', 'exam', 'gameshow'];
@@ -555,6 +569,7 @@ const LEARNER_POOL_MODES = ['train', 'leitner', 'exam', 'gameshow'];
 const poolPractiseKey = () => `learning:pool-practise:${currentOnboardingUid()}`;
 
 const VirtuProf = defineAsyncComponent(() => import('./components/VirtuProf.vue'));
+const TutorView = defineAsyncComponent(() => import('./components/tutor/TutorView.vue'));
 
 export default {
   name: 'App',
@@ -581,6 +596,7 @@ export default {
     AdminSettings,
     PersonalSettings,
     VirtuProf,
+    TutorView,
     AbenteuerMode,
     SubnetCalculator,
     DnsResolver,
@@ -650,6 +666,9 @@ export default {
       // Whether the admin's AI is available (VirtuProf's GET /api/virtuprof/state). Until VirtuProf
       // has said so the ExplainBot tab stays hidden: off is the safe side for a chat (GitHub #36).
       virtuProfAiEnabled: false,
+      // The tutor tab: shown while GET /api/tutor/state says the tutor is available or waits for
+      // something the learner can resolve (consent, a running exam).
+      tutorAvailable: false,
       appInitialized: false,
       initialVirtuProfHintsTriggered: false,
       pendingVirtuProfDuel: {
@@ -942,6 +961,24 @@ export default {
       this.virtuProfAiEnabled = enabled === true;
       if (!this.virtuProfAiEnabled && this.mainView === 'virtuprof-fullscreen') {
         this.closeVirtuProfFullscreen();
+      }
+      if (this.virtuProfAiEnabled) {
+        this.fetchTutorAvailability();
+      } else {
+        this.handleTutorAvailability(false);
+      }
+    },
+    async fetchTutorAvailability() {
+      try {
+        this.handleTutorAvailability(tutorTabVisible(await getTutorState()));
+      } catch (e) {
+        this.handleTutorAvailability(false);
+      }
+    },
+    handleTutorAvailability(visible) {
+      this.tutorAvailable = visible === true;
+      if (!this.tutorAvailable && this.mainView === 'tutor') {
+        this.pushAppRoute(this.routeLocationForView(this.userRole === 'student' ? 'dashboard' : 'courses'), true);
       }
     },
     handleVirtuProfEnabledChange(enabled) {
@@ -1511,7 +1548,7 @@ export default {
       } catch (_e) {
         // localStorage may be unavailable (private mode) — fail silently
       }
-      const studentRoutes = ['dashboard', 'skillmap', 'virtuprof-fullscreen'];
+      const studentRoutes = ['dashboard', 'skillmap', 'tutor', 'virtuprof-fullscreen'];
       const instructorRoutes = ['courses', 'course-tab'];
       const currentName = this.$route?.name;
       if (next && currentName && instructorRoutes.includes(currentName)) {
@@ -1586,6 +1623,9 @@ export default {
       }
       if (view === 'settings') {
         return { name: 'settings' };
+      }
+      if (view === 'tutor') {
+        return { name: 'tutor' };
       }
       if (view === 'virtuprof-fullscreen') {
         return { name: 'virtuprof' };
@@ -1726,6 +1766,11 @@ export default {
         if (route.query?.section === LEARNING_PROFILE_SECTION) {
           this.settingsSubTab = 'personal';
         }
+        return;
+      }
+
+      if (route.name === 'tutor') {
+        this.mainView = 'tutor';
         return;
       }
 
