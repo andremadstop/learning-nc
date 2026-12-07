@@ -77,12 +77,12 @@
       </template>
 
       <template v-else>
-        <p v-if="!state.courses.length" class="tutor-view__quiet">
+        <p v-if="!state.courses?.length" class="tutor-view__quiet">
           {{ t('learning', 'None of your courses has the tutor switched on.') }}
         </p>
         <TutorSessionStart
           v-else
-          :courses="state.courses"
+          :courses="state.courses || []"
           :open-session="state.open_session || null"
           :weak-objectives="weakObjectives"
           :busy="busy"

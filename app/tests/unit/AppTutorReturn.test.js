@@ -12,7 +12,7 @@ vi.hoisted(() => {
 	globalThis.n = (_app, s, p, c) => (c === 1 ? s : p)
 })
 
-const { api } = vi.hoisted(() => ({ api: { tutor: { available: true } } }))
+const { api } = vi.hoisted(() => ({ api: { tutor: { available: true, courses: [] } } }))
 vi.mock('@nextcloud/axios', () => ({
 	default: {
 		get: vi.fn((url) => {
