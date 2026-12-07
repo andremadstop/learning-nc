@@ -890,6 +890,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import { translate as t } from '@nextcloud/l10n'
 import { translateVirtuProf } from '../utils/virtuprof-i18n.js'
 import { ncFileUrl } from '../utils/ncFileUrl.js'
+import { createRecognizer, createSpeaker, isSttSupported, isTtsSupported } from '../utils/speech.js'
 
 export default {
   name: 'VirtuProfBubble',
@@ -1032,17 +1033,15 @@ export default {
     if (typeof window === 'undefined') {
       return
     }
-    this.supportsSpeechSynthesis = 'speechSynthesis' in window
-    this.supportsSpeechRecognition = !!(window.SpeechRecognition || window.webkitSpeechRecognition)
+    this.supportsSpeechSynthesis = isTtsSupported()
+    this.supportsSpeechRecognition = isSttSupported()
     if (this.supportsSpeechRecognition) {
       this.setupSpeechRecognition()
     }
   },
   beforeUnmount() {
     this.stopListening()
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel()
-    }
+    this.getSpeaker().cancel()
   },
   watch: {
     lastChatMessage(lastMessage) {
@@ -1136,69 +1135,48 @@ export default {
       }
       return 'de-DE'
     },
+    getSpeaker() {
+      if (!this._speaker) {
+        this._speaker = createSpeaker({ lang: this.resolvedVoiceLang() })
+      }
+      return this._speaker
+    },
     speakText(text) {
-      if (!this.supportsSpeechSynthesis || typeof window === 'undefined' || !window.speechSynthesis) {
+      if (!this.supportsSpeechSynthesis) {
         return
       }
-      const normalized = String(text || '').trim()
-      if (!normalized) {
-        return
-      }
-
-      window.speechSynthesis.cancel()
-
-      const utterance = new window.SpeechSynthesisUtterance(normalized)
-      utterance.lang = this.resolvedVoiceLang()
-      utterance.rate = 0.95
-      utterance.pitch = 1
-
-      const preferredLang = utterance.lang.split('-')[0].toLowerCase()
-      const voices = window.speechSynthesis.getVoices()
-      const preferredVoice = voices.find((voice) => {
-        const voiceLang = String(voice.lang || '').toLowerCase()
-        return voiceLang.startsWith(preferredLang) && String(voice.name || '').includes('Google')
-      }) || voices.find((voice) => String(voice.lang || '').toLowerCase().startsWith(preferredLang))
-
-      if (preferredVoice) {
-        utterance.voice = preferredVoice
-      }
-
-      window.speechSynthesis.speak(utterance)
+      this.getSpeaker().speak([{ text, lang: this.resolvedVoiceLang() }])
     },
     setupSpeechRecognition() {
       if (typeof window === 'undefined') {
         return
       }
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-      if (!SpeechRecognition) {
+      const recognizer = createRecognizer({
+        lang: this.resolvedVoiceLang(),
+        onFinal: (transcript) => {
+          if (transcript) {
+            const current = this.chatInput.trim()
+            this.chatInput = current ? `${current} ${transcript}` : transcript
+            this.$nextTick(() => this.$refs.chatInput?.focus())
+          }
+        },
+        onError: () => {
+          this.speechError = this.vt('Voice input is currently unavailable.')
+          this.isListening = false
+        },
+        onEnd: () => {
+          this.isListening = false
+        },
+      })
+      if (!recognizer) {
         this.supportsSpeechRecognition = false
         return
       }
-
-      const recognition = new SpeechRecognition()
-      recognition.lang = this.resolvedVoiceLang()
-      recognition.interimResults = false
-      recognition.maxAlternatives = 1
-      recognition.onresult = (event) => {
-        const transcript = event?.results?.[0]?.[0]?.transcript || ''
-        if (transcript) {
-          const current = this.chatInput.trim()
-          this.chatInput = current ? `${current} ${transcript.trim()}` : transcript.trim()
-          this.$nextTick(() => this.$refs.chatInput?.focus())
-        }
-      }
-      recognition.onerror = () => {
-        this.speechError = this.vt('Voice input is currently unavailable.')
-        this.isListening = false
-      }
-      recognition.onend = () => {
-        this.isListening = false
-      }
-      this.speechRecognition = recognition
+      this.speechRecognition = recognizer
     },
     updateSpeechRecognitionLanguage() {
       if (this.speechRecognition) {
-        this.speechRecognition.lang = this.resolvedVoiceLang()
+        this.speechRecognition.setLang(this.resolvedVoiceLang())
       }
     },
     startListening() {
