@@ -46,8 +46,8 @@ class TutorMasteryService {
     public function snapshot(string $uid, array $poolIds, ?array $questionFilter = null): array {
         $now = time();
         $tomorrowEnd = (new \DateTimeImmutable('tomorrow'))->setTime(23, 59, 59)->getTimestamp();
-        $due = 0;
-        $tomorrow = 0;
+        $dueIds = [];
+        $tomorrowIds = [];
         $newIds = [];
         $groups = [];
         $objectives = [];
@@ -59,8 +59,13 @@ class TutorMasteryService {
                 $newIds[(int)$row['question_id']] = true; // distinct: a question may carry several objective tags
             }
             if (isset($row['item_id'], $row['next_review'])) {
-                $due += (int)((int)$row['next_review'] <= $now);
-                $tomorrow += (int)((int)$row['next_review'] <= $tomorrowEnd);
+                // distinct, like $newIds: a question may carry several objective tags
+                if ((int)$row['next_review'] <= $now) {
+                    $dueIds[(int)$row['question_id']] = true;
+                }
+                if ((int)$row['next_review'] <= $tomorrowEnd) {
+                    $tomorrowIds[(int)$row['question_id']] = true;
+                }
             }
             if (isset($row['last_reviewed'])) {
                 $groups[$obj]['correct'] += (int)$row['correct_count'];
@@ -83,7 +88,7 @@ class TutorMasteryService {
             }
         }
         usort($misc, static fn(array $a, array $b): int => $b['seen_count'] <=> $a['seen_count']);
-        return ['due' => $due, 'due_tomorrow' => $tomorrow, 'new_available' => count($newIds), 'mastery' => $mastery,
+        return ['due' => count($dueIds), 'due_tomorrow' => count($tomorrowIds), 'new_available' => count($newIds), 'mastery' => $mastery,
             'misconceptions' => array_values(array_filter($misc, static fn(array $m): bool => $m['resolved_at'] === null)),
             'all_misconceptions' => $misc, 'objectives' => $objectives];
     }

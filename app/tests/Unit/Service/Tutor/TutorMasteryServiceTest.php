@@ -83,6 +83,23 @@ class TutorMasteryServiceTest extends TestCase {
         $this->assertSame(0, $snapshot['due']);
     }
 
+    public function testSnapshotCountsDueOncePerQuestionDespiteSeveralObjectiveRows(): void {
+        $repo = $this->createMock(TutorCandidateRepository::class);
+        $repo->method('rows')->willReturn([
+            ['question_id' => 11, 'objective' => '2.4', 'item_id' => 1, 'next_review' => time() - 10,
+                'last_reviewed' => null, 'correct_count' => 0, 'incorrect_count' => 0],
+            // same question via a second objective tag: must not count twice
+            ['question_id' => 11, 'objective' => '2.5', 'item_id' => 1, 'next_review' => time() - 10,
+                'last_reviewed' => null, 'correct_count' => 0, 'incorrect_count' => 0],
+        ]);
+        $misconceptions = $this->createMock(TutorMisconceptionMapper::class);
+        $misconceptions->method('findByUser')->willReturn([]);
+        $service = new TutorMasteryService($repo, new MasteryCalculator(), $misconceptions, $this->createMock(TutorSessionMapper::class));
+        $snapshot = $service->snapshot('alice', [2], null);
+        $this->assertSame(1, $snapshot['due']);
+        $this->assertSame(1, $snapshot['due_tomorrow']);
+    }
+
     public function testEmptyScopeRevealsNoSessionOrMisconception(): void {
         $repo = $this->createMock(TutorCandidateRepository::class);
         $repo->method('rows')->willReturn([]);
