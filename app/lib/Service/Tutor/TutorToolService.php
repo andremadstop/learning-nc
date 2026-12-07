@@ -459,7 +459,7 @@ class TutorToolService {
     }
 
     private function upsertMisconception(string $uid, TutorSession $s, string $concept, string $source, ?int $position, ?string $note = null): TutorMisconception {
-        $hash = hash('sha256', $concept);
+        $hash = hash('sha1', $concept);
         $m = $this->misconceptions->findByUserQuestionAndConcept($uid, $this->currentId($s), $hash);
         $new = $m === null;
         if ($m === null) {

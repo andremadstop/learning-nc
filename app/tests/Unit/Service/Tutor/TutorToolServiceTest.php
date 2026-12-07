@@ -154,6 +154,13 @@ final class TutorToolServiceTest extends TestCase {
         $this->misconceptions->method('findByUserQuestionAndConcept')->willReturnCallback(fn(string $uid, int $qid, string $hash): ?TutorMisconception => $this->stored[$qid . $hash] ?? null);
         foreach (['insert', 'update'] as $method) {
             $this->misconceptions->method($method)->willReturnCallback(function (TutorMisconception $m): TutorMisconception {
+                // Schema limits of learning_tutor_miscon (Version011800Date20261206120000): a value
+                // longer than its column fails on the real database (found in the browser test:
+                // a sha256 hash into the 40-character concept_hash).
+                self::assertLessThanOrEqual(40, strlen($m->getConceptHash()), 'concept_hash is STRING 40');
+                self::assertLessThanOrEqual(64, mb_strlen($m->getConceptKey()), 'concept_key is STRING 64');
+                self::assertLessThanOrEqual(16, strlen($m->getSource()), 'source is STRING 16');
+                self::assertLessThanOrEqual(200, mb_strlen((string)$m->getNote()), 'note is STRING 200');
                 $this->stored[$m->getQuestionId() . $m->getConceptHash()] = $m;
                 return $m;
             });
@@ -513,7 +520,7 @@ final class TutorToolServiceTest extends TestCase {
         $m = new TutorMisconception();
         $m->setQuestionId(10);
         $m->setConceptKey('concept');
-        $m->setConceptHash(hash('sha256', 'concept'));
+        $m->setConceptHash(hash('sha1', 'concept'));
         $m->setSource('option_feedback');
         $m->setSeenCount(1);
         $m->setCorrectStreak(0);
