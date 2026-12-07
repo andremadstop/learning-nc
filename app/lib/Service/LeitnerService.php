@@ -741,6 +741,7 @@ class LeitnerService {
             'level_after' => $levelBefore,
         ];
         $xpAwarded = false;
+        $xpGained = 0;
 
         // === Write phase (all atomic) ===
         $this->db->beginTransaction();
@@ -804,6 +805,7 @@ class LeitnerService {
                 if ($leitnerXp > 0) {
                     $this->xpService->incrementLeitnerXp($userId, $leitnerXp, true);
                     $xpAwarded = true;
+                    $xpGained = $leitnerXp;
                 }
             }
 
@@ -856,7 +858,10 @@ class LeitnerService {
         if ($cardsToday === $dailyGoal) {
             $goalBonus = $this->xpService->applyMultiplier(10, $streakDays);
             $this->xpService->incrementLeitnerXp($userId, $goalBonus);
+            $xpGained += $goalBonus;
         }
+        // The XP this answer added (rating, mastery and daily-goal bonus), for callers that show it.
+        $response['xp_gained'] = $xpGained;
 
         // Dispatch badge notifications after commit (Codex #2)
         if (!empty($response['newly_earned_badges'])) {

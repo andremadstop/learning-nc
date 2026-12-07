@@ -296,8 +296,9 @@ class TutorToolService {
             $result['practice_only'] = true;
         } else {
             $this->updateMisconceptions($uid, $s, $q, $chosen, $correct, $rich);
-            if ($this->xp->isGamificationEnabled() && isset($review['xp'])) {
-                $result['xp'] = $review['xp'];
+            // LeitnerService awards the XP with the same rules as training and reports the amount.
+            if ($this->xp->isGamificationEnabled()) {
+                $result['xp'] = (int)($review['xp_gained'] ?? 0);
             }
         }
         [$recent] = $this->selectionHistory($history);

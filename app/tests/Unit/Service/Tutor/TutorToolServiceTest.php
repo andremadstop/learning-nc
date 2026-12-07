@@ -205,7 +205,7 @@ final class TutorToolServiceTest extends TestCase {
     }
 
     private function review(bool $correct = true): array {
-        return ['correct' => $correct, 'correct_answer_ids' => [101], 'rating' => $correct ? 3 : 1, 'interval_days' => 4, 'xp' => 5];
+        return ['correct' => $correct, 'correct_answer_ids' => [101], 'rating' => $correct ? 3 : 1, 'interval_days' => 4];
     }
 
     public function testExamOnAnotherPoolBlocksEvenCachedCallWithoutReview(): void {
@@ -285,10 +285,18 @@ final class TutorToolServiceTest extends TestCase {
     public function testHintsDowngradeCorrectToHardAndXpIsOptIn(): void {
         $this->s->setHintsUsed(1);
         $this->xp->method('isGamificationEnabled')->willReturn(true);
-        $this->leitner->expects(self::once())->method('answerQuestion')->with(90, 101, 'learner', null, null, null, 2, false, 'en')->willReturn($this->review());
+        $this->leitner->expects(self::once())->method('answerQuestion')->with(90, 101, 'learner', null, null, null, 2, false, 'en')->willReturn(['xp_gained' => 2] + $this->review());
         $r = $this->answer();
         self::assertSame(2, $r['rating']);
-        self::assertSame(5, $r['xp']);
+        self::assertSame(2, $r['xp']);
+    }
+
+    /** The tutor shows exactly the XP LeitnerService reports; nothing reported means 0. */
+    public function testWrongAnswerEarnsNoRatingXp(): void {
+        $this->xp->method('isGamificationEnabled')->willReturn(true);
+        $this->xp->expects(self::never())->method('calculateXp');
+        $this->leitner->method('answerQuestion')->willReturn($this->review(false));
+        self::assertSame(0, $this->answer()['xp']);
     }
 
     public function testUnclearOrMissingConfidenceDoesNotConsumeAttempt(): void {

@@ -165,6 +165,7 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
 
         $response = $this->answer($this->service($db));
 
+        $this->assertSame(30, $response['xp_gained'], 'rating XP plus mastery bonus');
         $this->assertSame(5, $update->setCalls['box']['value']);
         $this->assertSame('learning_user_stats', $stats->table);
         $this->assertSame('total_mastered + 1', $stats->setCalls['total_mastered']);
@@ -177,7 +178,9 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
         $this->pools->method('find')->willReturn(new Pool());
         $this->badges->expects($this->never())->method('checkAndAward');
         $this->xp->expects($this->once())->method('incrementLeitnerXp')->with('alice', 5, true);
-        $this->assertSame(5, $this->answer($this->service($db))['new_box']);
+        $response = $this->answer($this->service($db));
+        $this->assertSame(5, $response['new_box']);
+        $this->assertSame(5, $response['xp_gained'], 'the response reports the XP it awarded');
         $this->assertCount(1, array_filter($db->issuedBuilders, static fn($qb) => $qb->operation !== null));
     }
 
@@ -190,6 +193,7 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
 
         $response = $this->answer($this->service($db), 'single', false);
 
+        $this->assertSame(0, $response['xp_gained']);
         $this->assertSame(1, $response['new_box']);
         $this->assertSame(1, $update->setCalls['last_rating']['value']);
         $this->assertSame('CASE WHEN total_mastered > 0 THEN total_mastered - 1 ELSE 0 END', $stats->setCalls['total_mastered']);

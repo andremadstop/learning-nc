@@ -59,6 +59,16 @@ class TutorPromptBuilderTest extends TestCase {
         $this->assertStringNotContainsString('no explanations of facts', $summary);
     }
 
+    public function testEveryMovePromptForbidsEmotionInference(): void {
+        foreach (['ask_recall', 'socratic_probe', 'deliver_hint', 'explain_after_wrong', 'reinforce',
+            'elaborate', 'compare_with_model_answer', 'propose_next', 'summarize'] as $move) {
+            foreach ([false, true] as $unlocked) {
+                $prompt = $this->builder()->build($move, $this->card(), $unlocked, [], $unlocked ? ['correct' => false, 'chosen_ids' => [2], 'rating' => 1] : null, [], [], 'de');
+                $this->assertStringContainsString('Never infer or comment on the learner\'s emotions, mood or personality from voice or text; respond only to the content.', $prompt, $move);
+            }
+        }
+    }
+
     public function testUnlockedPromptContainsOnlyChosenAndCorrectFeedbackAndServerVerdict(): void {
         $prompt = $this->builder()->build('explain_after_wrong', $this->card(), true, [],
             ['correct' => false, 'chosen_ids' => [2], 'rating' => 1], [], [], 'de');
