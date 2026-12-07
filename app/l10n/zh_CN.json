@@ -4288,6 +4288,15 @@
         "You": "你",
         "You have an unfinished session.": "你有一个未完成的场次。",
         "You were sure {total} times and right {correct} times ({percent} %).": "你有 {total} 次很确定，其中 {correct} 次答对（{percent} %）。",
-        "ruled out": "已排除"
+        "ruled out": "已排除",
+        "Listening …": "正在聆听 …",
+        "Thinking …": "正在思考 …",
+        "Speaking …": "正在朗读 …",
+        "Didn't catch that.": "没听清。",
+        "Speaking is not available in this browser. You can type instead.": "此浏览器不支持语音输入。您可以改为键入文字。",
+        "Hold this button (or hold Space or Enter), speak, then let go.": "按住此按钮（或按住空格键或回车键），说话，然后松开。",
+        "Privacy: speech recognition": "隐私：语音识别",
+        "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.": "语音识别在您的浏览器中运行。Chrome 会把音频发送给浏览器厂商以转换为文字。导师只会收到文字。",
+        "Stop": "停止"
     }
 }

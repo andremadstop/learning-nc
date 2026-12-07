@@ -4301,6 +4301,15 @@
         "You": "Du",
         "You have an unfinished session.": "Du hast eine unbeendete Sitzung.",
         "You were sure {total} times and right {correct} times ({percent} %).": "Du warst {total}-mal sicher und hattest {correct}-mal recht ({percent} %).",
-        "ruled out": "ausgeschlossen"
+        "ruled out": "ausgeschlossen",
+        "Listening …": "Ich höre zu …",
+        "Thinking …": "Ich denke nach …",
+        "Speaking …": "Ich spreche …",
+        "Didn't catch that.": "Das habe ich nicht verstanden.",
+        "Speaking is not available in this browser. You can type instead.": "Sprechen ist in diesem Browser nicht verfügbar. Du kannst stattdessen tippen.",
+        "Hold this button (or hold Space or Enter), speak, then let go.": "Halte diese Taste (oder Leertaste bzw. Eingabetaste gedrückt), sprich und lass dann los.",
+        "Privacy: speech recognition": "Datenschutz: Spracherkennung",
+        "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.": "Die Spracherkennung läuft in deinem Browser. Chrome schickt das Audio an den Browser-Hersteller, damit es in Text umgewandelt wird. Der Tutor erhält nur den Text.",
+        "Stop": "Stopp"
     }
 }

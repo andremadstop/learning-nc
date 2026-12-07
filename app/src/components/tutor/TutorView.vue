@@ -1,5 +1,5 @@
 <template>
-  <div class="tutor-view">
+  <div class="tutor-view" @keydown.esc="stopSpeaking">
     <h2 class="tutor-view__title">{{ t('learning', 'Tutor') }}</h2>
 
     <AiConsentPrompt
@@ -50,7 +50,15 @@
           @self-assess="assess"
           @next="nextCard" />
         <TutorTranscript :entries="transcript" />
-        <TutorComposer v-if="card" :disabled="busy" @send="sendMessage" />
+        <TutorComposer
+          v-if="card"
+          :disabled="busy"
+          :busy="busy"
+          :voice="voice"
+          :speaker="speaker"
+          :speaking="speaking"
+          @send="sendMessage"
+          @stop="stopSpeaking" />
         <button type="button" class="tutor-btn" :disabled="busy" @click="finish">
           {{ t('learning', 'End session') }}
         </button>
@@ -74,6 +82,7 @@
 </template>
 
 <script>
+import { toRaw } from 'vue'
 import { t } from '@nextcloud/l10n'
 import AiConsentPrompt from '../AiConsentPrompt.vue'
 import TutorSessionStart from './TutorSessionStart.vue'
@@ -82,12 +91,15 @@ import TutorTranscript from './TutorTranscript.vue'
 import TutorComposer from './TutorComposer.vue'
 import TutorSummary from './TutorSummary.vue'
 import { useOptionalVirtuProfStore } from '../../stores/virtuProfStore.js'
+import { createSpeaker, isTtsSupported } from '../../utils/speech.js'
+import { cardSpeechText, stripMarkdown } from '../../utils/speechText.js'
 import {
   getState, startSession, getSession, callTool, sendTurn, selfAssess, endSession, newCallId, tutorErrorInfo,
   tutorTabVisible,
 } from '../../services/TutorService.js'
 
 let entryCounter = 0
+const SPEAKING_POLL_MS = 300
 
 /**
  * The tutor page. The server owns the session: this component loads the state, starts or resumes
@@ -117,11 +129,30 @@ export default {
       notice: '',
       showConsent: false,
       pending: null,
+      speaking: false,
       weakObjectives: [],
       store: useOptionalVirtuProfStore(),
     }
   },
   computed: {
+    voice() {
+      return this.state?.voice || {}
+    },
+    voiceLang() {
+      return this.voice.voice_lang || (typeof navigator !== 'undefined' && navigator.language) || 'de-DE'
+    },
+    speaker() {
+      return this.getSpeaker()
+    },
+    voiceVersion() {
+      return this.store?.voiceSettingsVersion || 0
+    },
+    lastEntry() {
+      return this.transcript[this.transcript.length - 1] || null
+    },
+    cardId() {
+      return this.card?.questionId ?? null
+    },
     examMode() {
       return !!this.store?.examMode
     },
@@ -135,6 +166,30 @@ export default {
     },
   },
   watch: {
+    // Voice settings changed elsewhere in the app: reload only the voice block.
+    voiceVersion(value, oldValue) {
+      if (value !== oldValue && value !== 0) {
+        this.reloadVoice()
+      }
+    },
+    // Each tutor answer is read once (a trim or re-render can make an old one the last entry again).
+    lastEntry(entry) {
+      if (!entry || entry.role !== 'tutor' || entry.speakable !== true || !this.voice.tts_enabled) {
+        return
+      }
+      const raw = toRaw(entry)
+      if (this.spokenEntries.has(raw)) {
+        return
+      }
+      this.spokenEntries.add(raw)
+      this.speakSegments([{ text: stripMarkdown(entry.text), lang: this.voiceLang }])
+    },
+    cardId(id) {
+      if (id === null || !this.voice.tts_enabled) {
+        return
+      }
+      this.speakSegments([{ text: cardSpeechText(this.card), lang: this.card.lang || this.card.language || this.voiceLang }], 1)
+    },
     // A counting exam started elsewhere in the app: end the session locally; the server refuses with 423 anyway.
     examMode(active) {
       if (active) {
@@ -144,6 +199,16 @@ export default {
         this.loadState()
       }
     },
+  },
+  created() {
+    // not reactive on purpose
+    this.spokenEntries = new WeakSet()
+    this.queuedMessage = null
+  },
+  beforeUnmount() {
+    this._segQueue = null
+    this.stopPolling()
+    this._speaker?.cancel()
   },
   async mounted() {
     if (this.examMode) {
@@ -169,7 +234,73 @@ export default {
         this.lock()
       }
     },
+    async reloadVoice() {
+      try {
+        const fresh = await getState()
+        if (fresh?.voice && this.state) {
+          this.state = { ...this.state, voice: fresh.voice }
+        }
+      } catch (e) {
+        // keep the current settings
+      }
+      if (!this.voice.tts_enabled) {
+        this.stopSpeaking()
+      }
+    },
+    getSpeaker() {
+      if (!this._speaker) {
+        this._speaker = createSpeaker({ lang: this.voiceLang })
+      }
+      return this._speaker
+    },
+    // Segments that become speakable in the same update are spoken in one call (reply first, then
+    // the card), so they do not cancel each other. A later, separate call still interrupts.
+    speakSegments(segments, order = 0) {
+      const parts = segments.filter((s) => s.text).map((s) => ({ ...s, order }))
+      if (!isTtsSupported() || parts.length === 0) {
+        return
+      }
+      const first = !this._segQueue
+      this._segQueue = [...(this._segQueue || []), ...parts]
+      if (first) {
+        this.$nextTick(() => {
+          const queue = (this._segQueue || [])
+            .map((s, i) => ({ s, i }))
+            .sort((a, b) => a.s.order - b.s.order || a.i - b.i)
+            .map(({ s }) => ({ text: s.text, lang: s.lang }))
+          this._segQueue = null
+          if (queue.length === 0) {
+            return
+          }
+          this.getSpeaker().speak(queue)
+          this.speaking = true
+          this.startPolling()
+        })
+      }
+    },
+    stopSpeaking() {
+      this._segQueue = null
+      this._speaker?.cancel()
+      this.speaking = false
+      this.stopPolling()
+    },
+    startPolling() {
+      if (this._pollTimer) {
+        return
+      }
+      this._pollTimer = setInterval(() => {
+        if (!this._speaker?.speaking()) {
+          this.speaking = false
+          this.stopPolling()
+        }
+      }, SPEAKING_POLL_MS)
+    },
+    stopPolling() {
+      clearInterval(this._pollTimer)
+      this._pollTimer = null
+    },
     lock() {
+      this.queuedMessage = null
       this.locked = true
       this.session = null
       this.card = null
@@ -177,6 +308,8 @@ export default {
       this.pending = null
     },
     resetSession() {
+      this.queuedMessage = null
+      this.stopSpeaking()
       this.session = null
       this.goal = null
       this.card = null
@@ -189,9 +322,9 @@ export default {
       this.summary = null
       this.notice = ''
     },
-    addEntry(role, text) {
+    addEntry(role, text, extra = {}) {
       entryCounter += 1
-      this.transcript.push({ id: entryCounter, role, text })
+      this.transcript.push({ id: entryCounter, role, text, ...extra })
     },
     applyState(state) {
       if (!state) return
@@ -211,6 +344,12 @@ export default {
         await this.handleError(e, retry)
       } finally {
         this.busy = false
+        // One slot: a spoken message that arrived while a request ran goes out now.
+        const queued = this.queuedMessage
+        this.queuedMessage = null
+        if (queued && this.session && this.card) {
+          this.$nextTick(() => this.sendMessage(queued))
+        }
       }
     },
     async handleError(e, retry) {
@@ -328,7 +467,7 @@ export default {
         }
       } else if (name === 'give_hint') {
         if (echoHint && result.text) {
-          this.addEntry('tutor', result.text)
+          this.addEntry('tutor', result.text, { speakable: true })
         }
         if (result.kind === 'eliminate' && result.eliminated) {
           this.eliminated = [...this.eliminated, result.eliminated]
@@ -364,6 +503,10 @@ export default {
       await run()
     },
     async sendMessage(message) {
+      if (this.busy) {
+        this.queuedMessage = message
+        return
+      }
       const run = () => this.guard(async () => {
         const history = this.transcript
           .filter((e) => e.role === 'learner' || e.role === 'tutor')
@@ -371,12 +514,13 @@ export default {
           .map((e) => ({ role: e.role, text: e.text.slice(0, 300) }))
         this.addEntry('learner', message)
         const response = await sendTurn(this.session.id, { callId: newCallId(), message, history })
+        // Added before the routed tool runs, so a reply and a card it brings arrive in one update.
+        this.addEntry('tutor', response.reply.text, { speakable: true })
         if (response.routed_tool) {
           // A hint's text is also the reply; do not show it twice.
           await this.applyTool(response.routed_tool.name, response.routed_tool.result, response.state, { echoHint: false })
         }
         this.applyState(response.state)
-        this.addEntry('tutor', response.reply.text)
         if (response.reply.reason === 'rate_limit' || response.reply.reason === 'fallback') {
           this.notice = t('learning', 'AI daily limit reached – cards continue without explanations.')
         }
@@ -385,6 +529,7 @@ export default {
     },
     async finish() {
       const run = () => this.guard(async () => {
+        this.stopSpeaking()
         const response = await endSession(this.session.id)
         this.summary = response.summary
         this.card = null

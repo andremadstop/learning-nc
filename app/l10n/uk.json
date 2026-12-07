@@ -4314,6 +4314,15 @@
         "You": "Ти",
         "You have an unfinished session.": "У тебе є незавершена сесія.",
         "You were sure {total} times and right {correct} times ({percent} %).": "Ти був упевнений {total} разів і мав рацію {correct} разів ({percent} %).",
-        "ruled out": "виключено"
+        "ruled out": "виключено",
+        "Listening …": "Слухаю …",
+        "Thinking …": "Думаю …",
+        "Speaking …": "Читаю вголос …",
+        "Didn't catch that.": "Не розчув.",
+        "Speaking is not available in this browser. You can type instead.": "Голосове введення недоступне в цьому браузері. Натомість можна ввести текст.",
+        "Hold this button (or hold Space or Enter), speak, then let go.": "Утримуйте цю кнопку (або клавішу Пробіл чи Enter), говоріть, потім відпустіть.",
+        "Privacy: speech recognition": "Конфіденційність: розпізнавання мовлення",
+        "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.": "Розпізнавання мовлення працює у вашому браузері. Chrome надсилає аудіо розробнику браузера для перетворення на текст. Тьютор отримує лише текст.",
+        "Stop": "Стоп"
     }
 }
