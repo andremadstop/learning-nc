@@ -592,7 +592,7 @@ class LernprofilService {
     /**
      * Resolve accessible pool IDs for a user, optionally filtered by course.
      */
-    private function resolvePoolIds(string $userId, ?int $courseId): array {
+    public function resolvePoolIds(string $userId, ?int $courseId): array {
         if ($courseId !== null) {
             // Pools that belong to this course and the user is enrolled in
             $qb = $this->db->getQueryBuilder();
