@@ -88,6 +88,9 @@ class DataExportService {
             'tutor_sessions' => $this->exportTutorSessions($userId),
             'tutor_events' => $this->exportTutorEvents($userId),
             'tutor_misconceptions' => $this->exportTutorMisconceptions($userId),
+            // Folders the user assigned to the tutor. The indexed excerpts are not exported: they are
+            // text of the user's own files, which they already hold.
+            'knowledge_folders' => $this->exportKnowledgeFolders($userId),
             'kudos_received' => $this->exportKudos($userId, 'to_user'),
             'kudos_given' => $this->exportKudos($userId, 'from_user'),
             // GitHub #86: when the user opened required documents (version of the served file).
@@ -572,6 +575,36 @@ class DataExportService {
                     'last_seen' => (int)$row['last_seen'],
                     'resolved_at' => $row['resolved_at'] !== null ? (int)$row['resolved_at'] : null,
                     'correct_streak' => (int)$row['correct_streak'],
+                ];
+            }, $rows);
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportKnowledgeFolders(string $userId): array {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('course_id', 'folder_name', 'status', 'chunk_count', 'created_at', 'last_indexed_at')
+                ->from('learning_knowledge_folders')
+                ->where($qb->expr()->eq('owner_uid', $qb->createNamedParameter($userId)))
+                ->orderBy('created_at', 'DESC');
+
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            return array_map(static function (array $row): array {
+                return [
+                    'course_id' => (int)$row['course_id'],
+                    'folder_name' => (string)$row['folder_name'],
+                    'status' => (string)$row['status'],
+                    'chunk_count' => (int)$row['chunk_count'],
+                    'created_at' => (int)$row['created_at'],
+                    'last_indexed_at' => $row['last_indexed_at'] !== null ? (int)$row['last_indexed_at'] : null,
                 ];
             }, $rows);
         } catch (\Throwable) {

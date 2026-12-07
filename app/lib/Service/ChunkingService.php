@@ -39,7 +39,7 @@ class ChunkingService {
             return 0;
         }
 
-        $chunks = $this->splitIntoChunks($text);
+        $chunks = $this->splitText($text);
         $now = time();
         $count = 0;
 
@@ -51,7 +51,7 @@ class ChunkingService {
             $chunk->setText($chunkData['text']);
             $chunk->setSourceFile($doc->getFileName());
             $chunk->setChunkIndex($index);
-            $chunk->setTokenCount($this->estimateTokens($chunkData['text']));
+            $chunk->setTokenCount($chunkData['tokens']);
             $chunk->setCreatedAt($now);
 
             $this->chunkMapper->insert($chunk);
@@ -66,6 +66,19 @@ class ChunkingService {
         ]);
 
         return $count;
+    }
+
+    /**
+     * Split text into ~500-token chunks, each with its chapter and token estimate. The one
+     * chunker of the material folder and the knowledge folders.
+     *
+     * @return array<int, array{text: string, chapter: ?string, tokens: int}>
+     */
+    public function splitText(string $text): array {
+        return array_map(
+            fn(array $c): array => $c + ['tokens' => $this->estimateTokens($c['text'])],
+            $this->splitIntoChunks($text)
+        );
     }
 
     /**

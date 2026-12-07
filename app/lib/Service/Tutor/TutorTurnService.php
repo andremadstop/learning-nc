@@ -144,12 +144,12 @@ class TutorTurnService {
             $text = preg_replace('/[\p{Cc}\p{Cf}]/u', '', strip_tags($text)) ?? '';
             return mb_substr(GeminiService::stripInjectionPatterns($text), 0, 800);
         };
-        foreach ($this->chunks->search($courseId, mb_substr($query, 0, 200), 4) as $chunk) {
+        foreach ($this->chunks->search($courseId, mb_substr($query, 0, 200), 4, true) as $chunk) {
             if (!$llm->recipient()->isLocal && $chunk->getSourceType() === RagImportService::SOURCE_TYPE_STUDENT
                 && $chunk->getUserId() !== $uid) {
                 continue;
             }
-            $material[] = ['origin' => 'course_material', 'text' => $clean($chunk->getText()),
+            $material[] = ['origin' => TutorMaterialService::chunkOrigin($chunk), 'text' => $clean($chunk->getText()),
                 'source' => $clean($chunk->getSourceFile()), 'chapter' => $clean($chunk->getChapter() ?? '')];
         }
         return $material;

@@ -10,6 +10,17 @@ const doc = (extra = {}) => ({
 	target: { origin: 'course_material', title: 'T', chapter: null, excerpt: 'x', url: null, file_type: null, ...extra },
 })
 
+describe('open_document from a knowledge folder', () => {
+	it('never carries a url or file type, whatever the server sent', () => {
+		const out = normalizeUiAction(doc({ origin: 'knowledge_folder', url: '/apps/learning/api/x', file_type: 'pdf' }))
+		expect(out.target).toMatchObject({ origin: 'knowledge_folder', url: null, file_type: null, excerpt: 'x' })
+	})
+	it('keeps the link of course material', () => {
+		const out = normalizeUiAction(doc({ url: '/apps/learning/api/x', file_type: 'pdf' }))
+		expect(out.target).toMatchObject({ url: '/apps/learning/api/x', file_type: 'pdf' })
+	})
+})
+
 describe('isSafeAppUrl', () => {
 	it.each([
 		['/index.php/apps/learning/api/x', true],

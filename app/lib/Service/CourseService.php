@@ -1247,6 +1247,7 @@ class CourseService {
         'learning_kudos',
         'learning_oversight',
         'learning_rag_chunks',
+        'learning_knowledge_folders',
     ];
 
     /**
@@ -3232,6 +3233,19 @@ class CourseService {
         } catch (\Exception $e) {
             return false;
         }
+    }
+
+    /**
+     * Like canManageCourse(), but only a missing course answers false: any other failure (a database
+     * timeout in cron) propagates, so a caller that purges on "not a lead" does not purge on an outage.
+     */
+    public function isCourseLead(int $courseId, string $userId): bool {
+        try {
+            $course = $this->courseMapper->findById($courseId);
+        } catch (DoesNotExistException) {
+            return false;
+        }
+        return $this->isInstructorOfCourse($course, $userId);
     }
 
     /**

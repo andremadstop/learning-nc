@@ -71,9 +71,11 @@ class ChunkSearchService {
      * @param int $courseId Course to search within
      * @param string $query User question or search string
      * @param int $limit Maximum chunks to return (default 5)
+     * @param bool $includeKnowledgeFolders Only the voice tutor passes true: chunks of knowledge
+     *        folders are for it alone and stay out of every other reader (fail-closed default)
      * @return RagChunk[] Ranked chunks, most relevant first
      */
-    public function search(int $courseId, string $query, int $limit = 5): array {
+    public function search(int $courseId, string $query, int $limit = 5, bool $includeKnowledgeFolders = false): array {
         $trimmed = trim($query);
         if ($trimmed === '') {
             return [];
@@ -84,7 +86,7 @@ class ChunkSearchService {
             return [];
         }
 
-        $results = $this->chunkMapper->searchByKeywords($courseId, $keywords, $limit);
+        $results = $this->chunkMapper->searchByKeywords($courseId, $keywords, $limit, $includeKnowledgeFolders);
 
         // Strip relevance wrapper, return only RagChunk entities
         $chunks = array_map(

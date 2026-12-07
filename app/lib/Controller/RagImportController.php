@@ -124,7 +124,7 @@ class RagImportController extends Controller {
             }
 
             $size = $file['size'] ?? 0;
-            if ($size > 5 * 1024 * 1024) {
+            if ($size > RagImportService::MAX_FILE_BYTES) {
                 return new DataResponse(['error' => 'File too large (max 5 MB)'], Http::STATUS_BAD_REQUEST);
             }
 

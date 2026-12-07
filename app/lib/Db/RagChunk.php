@@ -27,6 +27,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setStatus(string $status)
  * @method string getSourceType()
  * @method void setSourceType(string $sourceType)
+ * @method int|null getKnowledgeFolderId()
+ * @method void setKnowledgeFolderId(?int $knowledgeFolderId)
  *
  * Deliberately NOT \JsonSerializable (GitHub #65): the full row (chunk text, contributor user_id)
  * goes to course managers, and to a learner only for their own contributions
@@ -47,6 +49,8 @@ class RagChunk extends Entity {
     protected $userId;
     protected $status;
     protected $sourceType;
+    /** learning_knowledge_folders.id for chunks of a knowledge folder, NULL for every other source. */
+    protected $knowledgeFolderId;
 
     public function __construct() {
         $this->addType('id', 'integer');
@@ -55,6 +59,7 @@ class RagChunk extends Entity {
         $this->addType('chunkIndex', 'integer');
         $this->addType('tokenCount', 'integer');
         $this->addType('createdAt', 'integer');
+        $this->addType('knowledgeFolderId', 'integer');
     }
 
     public function jsonSerialize(): array {

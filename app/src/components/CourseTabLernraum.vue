@@ -533,6 +533,7 @@
 
 		<div v-else-if="currentSubTab === 'knowledge' && isInstructor && aiEnabled" class="tab-content knowledge-section">
 			<CourseKnowledgeImport :course-id="courseId" :is-instructor="isInstructor" />
+			<CourseKnowledgeFolders :course-id="courseId" :is-instructor="isInstructor" />
 			<KnowledgeModeration :course-id="courseId" @pending-count="handleKnowledgePendingCount" />
 		</div>
 
@@ -764,6 +765,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import AuthFlowSimulator from './AuthFlowSimulator.vue'
 import CertPoolResult from './CertPoolResult.vue'
 import CourseKnowledgeImport from './CourseKnowledgeImport.vue'
+import CourseKnowledgeFolders from './CourseKnowledgeFolders.vue'
 import CourseMaterials from './CourseMaterials.vue'
 import DnsResolver from './DnsResolver.vue'
 import ExamMode from './ExamMode.vue'
@@ -814,6 +816,7 @@ export default {
 		NcModal,
 		NcNoteCard,
 		CourseKnowledgeImport,
+		CourseKnowledgeFolders,
 		CourseMaterials,
 		ExamMode,
 		KnowledgeModeration,

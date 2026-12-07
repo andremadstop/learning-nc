@@ -723,6 +723,30 @@
    "period": 60,
    "group": "costly"
   },
+  "KnowledgeFolderController::create": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "costly"
+  },
+  "KnowledgeFolderController::destroy": {
+   "kind": "user",
+   "limit": 20,
+   "period": 60,
+   "group": "destructive"
+  },
+  "KnowledgeFolderController::index": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "read"
+  },
+  "KnowledgeFolderController::reindex": {
+   "kind": "user",
+   "limit": 5,
+   "period": 60,
+   "group": "costly"
+  },
   "LeagueController::accept": {
    "kind": "user",
    "limit": 20,

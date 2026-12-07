@@ -192,7 +192,8 @@ final class TutorToolServiceTest extends TestCase {
         $material = new TutorMaterialService($questions, $translations, $this->feedback, $tags,
             $this->createMock(QuestionMediaService::class), $this->chunks, $this->createMock(RagChunkMapper::class),
             $this->createMock(CourseDocumentMapper::class), $this->createMock(DocumentService::class), $videos,
-            $this->courses, $this->ai, $events, $this->sessions, $urls, $random, $l10n);
+            $this->courses, $this->ai, $events, $this->sessions, $urls, $random, $l10n,
+            $this->createMock(\OCA\Learning\Db\KnowledgeFolderMapper::class));
         $this->service = new TutorToolService($this->db, $this->sessions, $this->guard, $events, $scope,
             $this->candidates, $this->mastery, new CardSelector(), new AnswerMatcher(), new QuestionSanitizer(),
             $questions, $tags, $translations, $this->leitner, $this->feedback, $this->misconceptions,

@@ -753,6 +753,7 @@ namespace OCP\AppFramework {
         class Http {
             public const STATUS_OK = 200;
             public const STATUS_CREATED = 201;
+            public const STATUS_ACCEPTED = 202;
             public const STATUS_NO_CONTENT = 204;
             public const STATUS_PARTIAL_CONTENT = 206;
             public const STATUS_BAD_REQUEST = 400;
@@ -1312,6 +1313,16 @@ namespace OCP\Files {
             public function getMTime();
 
             public function getChecksum();
+
+            // Knowledge folders: the folder must not be the user's home (NC 33 Node.php).
+            public function getPath();
+
+            // Knowledge folders: write-access guard (NC 33 Node.php / FileInfo.php).
+            public function getParent();
+
+            public function getOwner();
+
+            public function getPermissions();
         }
     }
     if (!interface_exists(Folder::class)) {
@@ -1319,6 +1330,9 @@ namespace OCP\Files {
             public function get($path);
 
             public function getDirectoryListing();
+
+            // Knowledge folders: the folder is named by its file id (NC 33 Folder.php).
+            public function getFirstNodeById(int $id): ?Node;
 
             // ImageService (NC 33 Folder.php)
             public function nodeExists($path);
@@ -1609,6 +1623,15 @@ namespace OCP\Share {
             public const TYPE_USER = 0;
             public const TYPE_GROUP = 1;
             public const TYPE_EMAIL = 4;
+            public const TYPE_LINK = 3;
+            public const TYPE_REMOTE = 6;
+            public const TYPE_CIRCLE = 7;
+            public const TYPE_ROOM = 10;
+
+            // Knowledge folders: who may write into an assigned folder (NC 33 IShare.php).
+            public function getPermissions();
+            public function getSharedWith();
+            public function getShareType();
 
             // GitHub #35: the "download" permission of a view-only share (NC 33 IShare.php).
             public function getAttributes(): ?IAttributes;
@@ -1629,6 +1652,8 @@ namespace OCP\Share {
             public function allowEnumeration(): bool;
             public function limitEnumerationToGroups(): bool;
             public function limitEnumerationToPhone(): bool;
+            // Knowledge folders: outgoing shares of a node (NC 33 IManager::getSharesBy).
+            public function getSharesBy($userId, $shareType, $path = null, $reshares = false, $limit = 50, $offset = 0);
         }
     }
 }

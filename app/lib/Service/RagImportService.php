@@ -15,6 +15,11 @@ use Psr\Log\LoggerInterface;
 class RagImportService {
     public const SOURCE_TYPE_WEB = 'web';
     public const SOURCE_TYPE_STUDENT = 'student';
+    /** Chunks of a Nextcloud folder a course lead assigned to the tutor (exactly 16 characters, the column length). */
+    public const SOURCE_TYPE_KNOWLEDGE_FOLDER = 'knowledge_folder';
+
+    /** Largest file taken in as knowledge, from an upload or from a Nextcloud folder. */
+    public const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
     private RagChunkMapper $chunkMapper;
     private LoggerInterface $logger;
@@ -28,6 +33,9 @@ class RagImportService {
 
     /** Document ID for web-imported chunks */
     public const WEB_IMPORT_DOCUMENT_ID = -1;
+
+    /** Document ID for chunks of a knowledge folder (0 = vault import, -1 = web import) */
+    public const KNOWLEDGE_FOLDER_DOCUMENT_ID = -2;
 
     public function __construct(
         RagChunkMapper $chunkMapper,

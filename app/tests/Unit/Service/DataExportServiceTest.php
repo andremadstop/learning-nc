@@ -368,4 +368,34 @@ class DataExportServiceTest extends TestCase {
         $this->assertSame('dns_tcp', $result['tutor_misconceptions'][0]['concept_key']);
         $this->assertSame(101, $result['tutor_misconceptions'][0]['question_id']);
     }
+
+    /**
+     * Knowledge folders the user assigned to the tutor: the owner's rows only, no file id, path or chunk text.
+     */
+    public function testExportListsTheOwnersKnowledgeFoldersOnly(): void {
+        $probe = new FakeDbConnection();
+        $this->makeService([], db: $probe)->exportForUser(self::USER);
+        $index = null;
+        foreach ($probe->issuedBuilders as $i => $builder) {
+            if (($builder->from['table'] ?? null) === 'learning_knowledge_folders') {
+                $index = $i;
+                $this->assertContains(['type' => 'eq', 'left' => 'owner_uid', 'right' => ['value' => self::USER, 'type' => null]], $builder->whereCalls);
+                $this->assertSame(['course_id', 'folder_name', 'status', 'chunk_count', 'created_at', 'last_indexed_at'], $builder->selects);
+            }
+        }
+        $this->assertNotNull($index, 'the export reads learning_knowledge_folders');
+
+        $queued = [];
+        for ($i = 0; $i < $index; $i++) {
+            $queued[] = new FakeQueryBuilder();
+        }
+        $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
+            ['course_id' => '8', 'folder_name' => 'Wiki', 'status' => 'ok', 'chunk_count' => '12', 'created_at' => '1700000000', 'last_indexed_at' => null],
+        ]));
+        $result = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER);
+
+        $this->assertSame([[
+            'course_id' => 8, 'folder_name' => 'Wiki', 'status' => 'ok', 'chunk_count' => 12, 'created_at' => 1700000000, 'last_indexed_at' => null,
+        ]], $result['knowledge_folders']);
+    }
 }

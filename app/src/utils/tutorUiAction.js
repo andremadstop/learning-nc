@@ -58,12 +58,14 @@ function normalizeTarget(type, target, label) {
 		if (target.url !== null && target.url !== undefined && !isSafeAppUrl(target.url)) return null
 		const fileType = target.file_type ?? null
 		if (!['pdf', 'markdown', null].includes(fileType)) return null
+		// a knowledge folder is never a file the learner may open: no link, whatever the server sent
+		const noFile = target.origin === 'knowledge_folder'
 		return {
 			...base,
 			chapter: strOrNull(target.chapter),
 			excerpt: strOrNull(target.excerpt),
-			url: target.url ?? null,
-			file_type: fileType,
+			url: noFile ? null : (target.url ?? null),
+			file_type: noFile ? null : fileType,
 		}
 	}
 	if (type === 'show_image') {

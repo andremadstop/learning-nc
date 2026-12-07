@@ -6,6 +6,7 @@ namespace OCA\Learning\Service\Tutor;
 use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseDocumentMapper;
 use OCA\Learning\Db\CourseVideoMapper;
+use OCA\Learning\Db\KnowledgeFolderMapper;
 use OCA\Learning\Db\RagChunk;
 use OCA\Learning\Db\RagChunkMapper;
 use OCA\Learning\Db\TutorEventMapper;
@@ -29,8 +30,10 @@ use OCP\IURLGenerator;
 use OCP\Security\ISecureRandom;
 
 /**
- * Material for the tutor from three origins (course_material, pool_feedback, course_media).
- * knowledge_folder is reserved in the enum only: nothing here emits it.
+ * Material for the tutor from four origins (course_material, pool_feedback, course_media,
+ * knowledge_folder). knowledge_folder is the excerpt of a Nextcloud folder a course lead assigned
+ * to the tutor: derived from the chunk's source_type (never from stored event data), shown with the
+ * file's base name and no link, and only while the folder row still exists in the course.
  *
  * The model never names an entity. It gets opaque refs minted per session (event material_ref)
  * and show() re-checks access, course, solution filter and unlock state at show time. Every
@@ -63,7 +66,13 @@ class TutorMaterialService {
         private IURLGenerator $urls,
         private ISecureRandom $random,
         private IL10N $l10n,
+        private KnowledgeFolderMapper $knowledgeFolders,
     ) {
+    }
+
+    /** The origin of a chunk, from its source_type only. */
+    public static function chunkOrigin(RagChunk $chunk): string {
+        return $chunk->getSourceType() === RagImportService::SOURCE_TYPE_KNOWLEDGE_FOLDER ? 'knowledge_folder' : 'course_material';
     }
 
     /** @return array{0: array, 1: string, 2: array} */
@@ -76,7 +85,7 @@ class TutorMaterialService {
         // begin() checks consent and snapshots the recipient; it does not call the model.
         $local = $this->ai->begin($uid, LlmPurpose::Tutor)->recipient()->isLocal;
         $solutions = $this->solutionTexts($uid, $s, $lang);
-        foreach ($this->chunks->search($courseId, $query, 4) as $chunk) {
+        foreach ($this->chunks->search($courseId, $query, 4, true) as $chunk) {
             $foreign = $this->isForeignContribution($chunk, $uid);
             // Same rule as RagContextService::isOthersContribution (private there).
             if ($foreign && !$local) {
@@ -88,8 +97,9 @@ class TutorMaterialService {
             if ($this->blocked($solutions, $text, $source, $chapter)) {
                 continue;
             }
-            $ref = $foreign ? null : $this->mint($s, $s->getCurrentQuestionId(), 'chunk', 'course_material', (int)$chunk->getId());
-            $result['material'][] = ['ref' => $ref, 'kind' => 'document', 'origin' => 'course_material',
+            $origin = self::chunkOrigin($chunk);
+            $ref = $foreign ? null : $this->mint($s, $s->getCurrentQuestionId(), 'chunk', $origin, (int)$chunk->getId());
+            $result['material'][] = ['ref' => $ref, 'kind' => 'document', 'origin' => $origin,
                 'source' => mb_substr($source, 0, 800), 'chapter' => mb_substr($chapter, 0, 800), 'text' => mb_substr($text, 0, 800)];
         }
         return [$result, 'material_listed', ['count' => count($result['material'])]];
@@ -215,8 +225,17 @@ class TutorMaterialService {
                     || $this->blocked($solutions, $this->clean($chunk->getText()), $this->clean($chunk->getSourceFile()), $this->clean($chunk->getChapter() ?? ''))) {
                     return null;
                 }
-                $file = $chunk->getDocumentId() > 0 ? $this->materialFile($course, $chunk->getDocumentId()) : null;
                 $title = mb_substr($this->clean($chunk->getSourceFile()), 0, 120);
+                if (self::chunkOrigin($chunk) === 'knowledge_folder') {
+                    // The folder must still exist in THIS course (removal is immediate). Never a
+                    // material file: no link, no file type, only the excerpt.
+                    if (!$this->folderBelongsToCourse($chunk)) {
+                        return null;
+                    }
+                    return $this->documentAction($title, mb_substr($this->clean($chunk->getChapter() ?? ''), 0, 200) ?: null,
+                        mb_substr($this->clean($chunk->getText()), 0, 1200), 'knowledge_folder', null, $course, RagImportService::KNOWLEDGE_FOLDER_DOCUMENT_ID);
+                }
+                $file = $chunk->getDocumentId() > 0 ? $this->materialFile($course, $chunk->getDocumentId()) : null;
                 return $this->documentAction($title, mb_substr($this->clean($chunk->getChapter() ?? ''), 0, 200) ?: null,
                     mb_substr($this->clean($chunk->getText()), 0, 1200), 'course_material', $file, $course, $chunk->getDocumentId());
             case 'document':
@@ -318,6 +337,18 @@ class TutorMaterialService {
         }
     }
 
+    private function folderBelongsToCourse(RagChunk $chunk): bool {
+        $folderId = $chunk->getKnowledgeFolderId();
+        if ($folderId === null) {
+            return false;
+        }
+        try {
+            return $this->knowledgeFolders->findById($folderId)->getCourseId() === $chunk->getCourseId();
+        } catch (DoesNotExistException) {
+            return false;
+        }
+    }
+
     /** The session's course, only when it is the entity's course and the learner still belongs to it. */
     private function enrolledCourse(string $uid, TutorSession $s, int $entityCourseId): ?Course {
         if ($s->getCourseId() === null || $s->getCourseId() !== $entityCourseId) {
@@ -340,7 +371,7 @@ class TutorMaterialService {
         $cardTokens = $this->tokens(implode(' ', array_merge([(string)($q['text'] ?? ''), (string)($tags['objective'] ?? '')], $tags['concepts'])));
         $relevance = fn(string $text): int => count(array_intersect($cardTokens, $this->tokens($text)));
         $documentIds = [];
-        foreach ($this->chunks->search($courseId, mb_substr((string)($q['text'] ?? ''), 0, 200), 3) as $chunk) {
+        foreach ($this->chunks->search($courseId, mb_substr((string)($q['text'] ?? ''), 0, 200), 3, true) as $chunk) {
             $text = $this->clean($chunk->getText());
             $source = $this->clean($chunk->getSourceFile());
             $chapter = $this->clean($chunk->getChapter() ?? '');
@@ -348,7 +379,7 @@ class TutorMaterialService {
                 continue;
             }
             $documentIds[$chunk->getDocumentId()] = true;
-            $out[] = $this->candidate('document', 'course_material', mb_substr($source, 0, 120), $chapter === '' ? null : mb_substr($chapter, 0, 200), 'chunk', (int)$chunk->getId());
+            $out[] = $this->candidate('document', self::chunkOrigin($chunk), mb_substr($source, 0, 120), $chapter === '' ? null : mb_substr($chapter, 0, 200), 'chunk', (int)$chunk->getId());
         }
         $docs = [];
         foreach ($this->documentMapper->findByCourseId($courseId) as $doc) {

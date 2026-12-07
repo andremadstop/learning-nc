@@ -924,6 +924,34 @@
   "InstructorAccessController::get": [],
   "InstructorAccessController::save": [],
   "InstructorAccessController::search": [],
+  "KnowledgeFolderController::create": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "KnowledgeFolderController::destroy": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    20,
+    60
+   ]
+  },
+  "KnowledgeFolderController::index": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "KnowledgeFolderController::reindex": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    5,
+    60
+   ]
+  },
   "LeagueController::accept": {
    "NoAdminRequired": true,
    "userRateLimit": [

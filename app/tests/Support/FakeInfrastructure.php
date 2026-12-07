@@ -193,6 +193,13 @@ class FakeQueryBuilder {
         return $parameter;
     }
 
+    public array $setParameters = [];
+
+    public function setParameter(string|int $key, mixed $value, mixed $type = null): self {
+        $this->setParameters[$key] = $value;
+        return $this;
+    }
+
     public function select(mixed ...$fields): self {
         $this->selects = array_merge($this->selects, $fields);
         return $this;

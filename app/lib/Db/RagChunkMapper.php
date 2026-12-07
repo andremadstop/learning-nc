@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace OCA\Learning\Db;
 
+use OCA\Learning\Service\RagImportService;
 use OCP\AppFramework\Db\QBMapper;
 use OCP\IDBConnection;
 
@@ -47,9 +48,11 @@ class RagChunkMapper extends QBMapper {
      * @param int $courseId Course to search within
      * @param string[] $keywords Pre-extracted search keywords
      * @param int $limit Maximum results to return
+     * @param bool $includeKnowledgeFolders Chunks of knowledge folders are for the tutor only: left
+     *        out unless the caller asks, and then only those whose folder row exists in this course
      * @return array<array{chunk: RagChunk, relevance: int}> Ranked results
      */
-    public function searchByKeywords(int $courseId, array $keywords, int $limit = 5): array {
+    public function searchByKeywords(int $courseId, array $keywords, int $limit = 5, bool $includeKnowledgeFolders = false): array {
         if (empty($keywords)) {
             return [];
         }
@@ -86,11 +89,22 @@ class RagChunkMapper extends QBMapper {
 
         $relevanceExpr = '(' . implode(' + ', $scoreParts) . ')';
 
+        // Two steps (ids first, then IN) so the query is the same on MySQL and PostgreSQL.
+        $folderIds = $includeKnowledgeFolders ? $this->knowledgeFolderIds($courseId) : [];
+        $notKnowledge = $qb->expr()->neq('source_type', $qb->createNamedParameter(RagImportService::SOURCE_TYPE_KNOWLEDGE_FOLDER));
+        $sourceFilter = $folderIds === []
+            ? $notKnowledge
+            : $qb->expr()->orX(
+                $notKnowledge,
+                $qb->expr()->in('knowledge_folder_id', $qb->createNamedParameter($folderIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY))
+            );
+
         $qb->select('*')
             ->addSelect($qb->createFunction($relevanceExpr . ' AS relevance'))
             ->from($this->getTableName())
             ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('approved')))
+            ->andWhere($sourceFilter)
             ->andWhere($qb->expr()->orX(...$orConditions))
             ->orderBy($qb->createFunction($relevanceExpr), 'DESC')
             ->addOrderBy('chunk_index', 'ASC')
@@ -113,6 +127,75 @@ class RagChunkMapper extends QBMapper {
         }
 
         return $entities;
+    }
+
+    /** @return list<int> */
+    private function knowledgeFolderIds(int $courseId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id')->from('learning_knowledge_folders')
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        $ids = array_map(static fn(array $row): int => (int)$row['id'], $result->fetchAll());
+        $result->closeCursor();
+        return array_values($ids);
+    }
+
+    /**
+     * Delete the chunks of one knowledge folder (course-scoped, so an id of another course deletes nothing).
+     *
+     * @return int Number of affected rows
+     */
+    public function deleteByKnowledgeFolder(int $folderId, int $courseId): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete($this->getTableName())
+            ->where($qb->expr()->eq('knowledge_folder_id', $qb->createNamedParameter($folderId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+        return $qb->executeStatement();
+    }
+
+    /**
+     * Delete the chunks of knowledge folders by folder id only (account deletion, where the
+     * folders' rows go next, and the orphan sweep).
+     *
+     * @param list<int> $folderIds
+     */
+    public function deleteByKnowledgeFolderIds(array $folderIds): int {
+        if ($folderIds === []) {
+            return 0;
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete($this->getTableName())
+            ->where($qb->expr()->in('knowledge_folder_id', $qb->createNamedParameter($folderIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)));
+        return $qb->executeStatement();
+    }
+
+    /**
+     * Delete knowledge-folder chunks whose folder row is gone (a removal that raced an index run).
+     *
+     * @return int Number of affected rows
+     */
+    public function deleteOrphanKnowledgeChunks(?int $createdBefore = null): int {
+        $folders = $this->db->getQueryBuilder();
+        $folders->select('id')->from('learning_knowledge_folders');
+        $result = $folders->executeQuery();
+        $known = array_map(static fn(array $row): int => (int)$row['id'], $result->fetchAll());
+        $result->closeCursor();
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->delete($this->getTableName())
+            ->where($qb->expr()->eq('source_type', $qb->createNamedParameter(RagImportService::SOURCE_TYPE_KNOWLEDGE_FOLDER)));
+        if ($createdBefore !== null) {
+            // Grace period: a folder created and indexed by another worker after the id read above
+            // must not lose its fresh chunks.
+            $qb->andWhere($qb->expr()->lt('created_at', $qb->createNamedParameter($createdBefore, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+        }
+        if ($known !== []) {
+            $qb->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('knowledge_folder_id'),
+                $qb->expr()->notIn('knowledge_folder_id', $qb->createNamedParameter($known, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY))
+            ));
+        }
+        return $qb->executeStatement();
     }
 
     /**

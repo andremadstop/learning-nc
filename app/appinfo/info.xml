@@ -124,6 +124,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
         <job>OCA\Learning\BackgroundJob\ConsistencyCheckJob</job>
         <job>OCA\Learning\BackgroundJob\WeeklyLernplanJob</job>
         <job>OCA\Learning\BackgroundJob\ChunkingJob</job>
+        <job>OCA\Learning\BackgroundJob\KnowledgeFolderIndexJob</job>
         <job>OCA\Learning\BackgroundJob\AuditCheckpointJob</job>
         <job>OCA\Learning\BackgroundJob\RecertPeriodCloseJob</job>
         <job>OCA\Learning\BackgroundJob\RetentionJob</job>

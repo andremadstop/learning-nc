@@ -8,6 +8,8 @@ use OCA\Learning\Db\CourseDocument;
 use OCA\Learning\Db\CourseDocumentMapper;
 use OCA\Learning\Db\CourseVideo;
 use OCA\Learning\Db\CourseVideoMapper;
+use OCA\Learning\Db\KnowledgeFolder;
+use OCA\Learning\Db\KnowledgeFolderMapper;
 use OCA\Learning\Db\Question;
 use OCA\Learning\Db\RagChunk;
 use OCA\Learning\Db\RagChunkMapper;
@@ -61,6 +63,8 @@ final class TutorMaterialServiceTest extends TestCase {
     private bool $entityDenied = false;
     private array $courseVideos = [];
     private bool $enrolled = true;
+    /** @var array<int, KnowledgeFolder> knowledge folder rows by id; empty = every folder is gone */
+    private array $knowledgeFolderRows = [];
 
     protected function setUp(): void {
         $this->s = $this->session(7);
@@ -136,9 +140,13 @@ final class TutorMaterialServiceTest extends TestCase {
         });
         $l10n = $this->createMock(IL10N::class);
         $l10n->method('t')->willReturnCallback(static fn(string $t): string => $t);
+        $folderMapper = $this->createMock(KnowledgeFolderMapper::class);
+        $folderMapper->method('findById')->willReturnCallback(function (int $id): KnowledgeFolder {
+            return $this->knowledgeFolderRows[$id] ?? throw new \OCP\AppFramework\Db\DoesNotExistException('gone');
+        });
         $this->service = new TutorMaterialService($this->questions, $translations, $this->feedback, $tags, $this->media,
             $this->chunks, $this->chunkMapper, $this->documentMapper, $this->documents, $this->videoMapper, $this->courses,
-            $this->ai, $events, $sessions, $urls, $random, $l10n);
+            $this->ai, $events, $sessions, $urls, $random, $l10n, $folderMapper);
     }
 
     private function session(int $id, int $qid = 10, string $phase = 'awaiting_answer'): TutorSession {
@@ -342,6 +350,137 @@ final class TutorMaterialServiceTest extends TestCase {
         $this->chunks->method('search')->willReturn($all);
         $sources = array_column($this->service->search('learner', $this->s, 'Correct secret', 'en')[0]['material'], 'source');
         self::assertSame(['c.pdf'], $sources);
+    }
+
+    private function knowledgeChunk(int $id, string $text, string $source = 'wiki.md', int $folderId = 3, int $courseId = 8): RagChunk {
+        $c = $this->chunk($id, $text, $source, -2, $courseId, 'knowledge_folder', '', 'approved');
+        $c->setUserId(null);
+        $c->setKnowledgeFolderId($folderId);
+        return $c;
+    }
+
+    private function folderRow(int $id, int $courseId = 8): KnowledgeFolder {
+        $f = new KnowledgeFolder();
+        $f->setId($id);
+        $f->setCourseId($courseId);
+        return $f;
+    }
+
+    public function testKnowledgeChunkIsFoundWithItsOriginAndOnlyTheBasename(): void {
+        $this->chunks->expects(self::atLeastOnce())->method('search')
+            ->with(8, self::anything(), self::anything(), true)
+            ->willReturn([$this->knowledgeChunk(1, 'Zones isolate traffic by design.')]);
+        $this->s->setPhase('checked');
+        $material = $this->service->search('learner', $this->s, 'zones', 'en')[0]['material'];
+        self::assertCount(1, $material);
+        self::assertSame('knowledge_folder', $material[0]['origin']);
+        self::assertSame('wiki.md', $material[0]['source']);
+        self::assertMatchesRegularExpression('/^m[0-9a-f]{32}$/', $material[0]['ref']);
+        self::assertSame('knowledge_folder', json_decode($this->refEvents()[0]->getPayloadJson(), true)['src']);
+
+        $suggested = array_values(array_filter($this->suggest()['items'], static fn(array $i): bool => $i['origin'] === 'knowledge_folder'));
+        self::assertCount(1, $suggested);
+        self::assertSame('document', $suggested[0]['kind']);
+        self::assertSame('wiki.md', $suggested[0]['title']);
+    }
+
+    public function testShowingAKnowledgeChunkGivesTheExcerptWithoutLinkOrFileType(): void {
+        $this->knowledgeFolderRows = [3 => $this->folderRow(3)];
+        $chunk = $this->knowledgeChunk(1, 'Zones isolate traffic by design.');
+        $this->chunks->method('search')->willReturn([$chunk]);
+        $this->chunkMapper->method('findById')->willReturn($chunk);
+        $this->documents->expects(self::never())->method('resolveMaterialFile');
+        $this->s->setPhase('checked');
+        $ref = $this->service->search('learner', $this->s, 'zones', 'en')[0]['material'][0]['ref'];
+
+        $action = $this->show($ref);
+
+        self::assertSame('open_document', $action['type']);
+        self::assertSame('knowledge_folder', $action['target']['origin']);
+        self::assertNull($action['target']['url']);
+        self::assertNull($action['target']['file_type']);
+        self::assertSame('Zones isolate traffic by design.', $action['target']['excerpt']);
+        self::assertSame('wiki.md', $action['target']['title']);
+    }
+
+    public function testAKnowledgeRefIs404AfterTheFolderWasRemoved(): void {
+        $this->knowledgeFolderRows = [3 => $this->folderRow(3)];
+        $chunk = $this->knowledgeChunk(1, 'Zones isolate traffic by design.');
+        $this->chunks->method('search')->willReturn([$chunk]);
+        $this->chunkMapper->method('findById')->willReturn($chunk);
+        $this->s->setPhase('checked');
+        $ref = $this->service->search('learner', $this->s, 'zones', 'en')[0]['material'][0]['ref'];
+        self::assertSame('open_document', $this->show($ref)['type']);
+
+        $this->knowledgeFolderRows = [];
+
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+    }
+
+    public function testAKnowledgeRefIs404WhenTheFolderBelongsToAnotherCourseOrTheChunkHasNone(): void {
+        $this->knowledgeFolderRows = [3 => $this->folderRow(3, 99)];
+        $chunk = $this->knowledgeChunk(1, 'Zones isolate traffic by design.');
+        $this->chunks->method('search')->willReturn([$chunk]);
+        $this->chunkMapper->method('findById')->willReturnCallback(fn(): RagChunk => $chunk);
+        $this->s->setPhase('checked');
+        $ref = $this->service->search('learner', $this->s, 'zones', 'en')[0]['material'][0]['ref'];
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+
+        $this->knowledgeFolderRows = [3 => $this->folderRow(3)];
+        $chunk->setKnowledgeFolderId(null);
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+    }
+
+    public function testKnowledgeChunkWithAnOptionTextIsHiddenWhileTheCardIsOpenLikeCourseMaterial(): void {
+        $this->knowledgeFolderRows = [3 => $this->folderRow(3)];
+        $leaky = $this->knowledgeChunk(1, 'The answer is Correct secret.', 'leak.md');
+        $clean = $this->knowledgeChunk(2, 'Neutral zone text.', 'clean.md');
+        $this->chunks->method('search')->willReturn([$leaky, $clean]);
+        $this->local = true;
+
+        $sources = array_column($this->service->search('learner', $this->s, 'zones', 'en')[0]['material'], 'source');
+        self::assertSame(['clean.md'], $sources);
+
+        $titles = array_column($this->suggest()['items'], 'title');
+        self::assertContains('clean.md', $titles);
+        self::assertNotContains('leak.md', $titles);
+
+        // A ref minted while the card was unlocked is refused while another card is open, as for course_material.
+        $this->s->setPhase('checked');
+        $ref = $this->service->search('learner', $this->s, 'zones', 'en')[0]['material'][1]['ref'] ?? null;
+        self::assertNotNull($ref);
+        $this->chunkMapper->method('findById')->willReturnCallback(fn(int $id): RagChunk => $id === 1 ? $leaky : $clean);
+        $this->q = $this->card(11, 'The answer is Correct secret.');
+        $this->s->setCurrentQuestionId(11);
+        $this->s->setPhase('awaiting_answer');
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+    }
+
+    public function testKnowledgeChunkOfAnotherCourseOrWithoutEnrollmentIs404(): void {
+        $this->knowledgeFolderRows = [3 => $this->folderRow(3)];
+        $chunk = $this->knowledgeChunk(1, 'Zones isolate traffic by design.');
+        $this->chunks->method('search')->willReturn([$chunk]);
+        $this->chunkMapper->method('findById')->willReturnCallback(fn(): RagChunk => $chunk);
+        $this->s->setPhase('checked');
+        $ref = $this->service->search('learner', $this->s, 'zones', 'en')[0]['material'][0]['ref'];
+
+        $this->enrolled = false;
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+        $this->enrolled = true;
+
+        $chunk->setCourseId(99);
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+        $chunk->setCourseId(8);
+        self::assertSame('open_document', $this->show($ref)['type']);
+
+        $this->denied(404, 'unknown_ref', fn() => $this->show($ref, $this->session(8)));
+    }
+
+    public function testChunkOriginIsDerivedFromTheSourceTypeOnly(): void {
+        self::assertSame('knowledge_folder', TutorMaterialService::chunkOrigin($this->knowledgeChunk(1, 'x')));
+        foreach (['course', 'web', 'student', 'document', 'vault'] as $type) {
+            self::assertSame('course_material', TutorMaterialService::chunkOrigin($this->chunk(1, 'x', 'a.pdf', 5, 8, $type)), $type);
+        }
     }
 
     public function testMalformedRefIs400AndUnknownRefIs404(): void {

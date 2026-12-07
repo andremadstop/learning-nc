@@ -501,6 +501,27 @@ class DocumentService {
     }
 
     /**
+     * The file type ('pdf' or 'markdown') of a file name, or null when it is no supported type.
+     */
+    public static function fileTypeFor(string $name): ?string {
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        return self::FILE_TYPES[$ext] ?? null;
+    }
+
+    /**
+     * Text of a file's content by type ('pdf' extracts through pdftotext, anything else is read
+     * as Markdown). Shared by the material folder and the knowledge folders.
+     *
+     * @throws \RuntimeException If the text cannot be extracted
+     */
+    public function extractTextFromContent(string $fileType, string $content): string {
+        if ($fileType === 'pdf') {
+            return $this->extractPdfText($content);
+        }
+        return $this->extractMarkdownText($content);
+    }
+
+    /**
      * Extract text from a single document.
      *
      * @return CourseDocument The updated document entity
@@ -529,11 +550,7 @@ class DocumentService {
         }
 
         try {
-            if ($doc->getFileType() === 'pdf') {
-                $text = $this->extractPdfText($content);
-            } else {
-                $text = $this->extractMarkdownText($content);
-            }
+            $text = $this->extractTextFromContent((string)$doc->getFileType(), $content);
 
             $doc->setExtractedText($text);
             $doc->setStatus('extracted');

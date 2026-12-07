@@ -414,6 +414,12 @@ return [
         // audit #93: title as query parameter, so a title with '/' can be deleted
         ['name' => 'rag_import#deleteImportedByQuery', 'url' => '/api/courses/{courseId}/knowledge', 'verb' => 'DELETE'],
 
+        // Knowledge folders for the voice tutor (course leads; Nextcloud folders by file id)
+        ['name' => 'knowledge_folder#index',   'url' => '/api/courses/{courseId}/knowledge-folders',                       'verb' => 'GET'],
+        ['name' => 'knowledge_folder#create',  'url' => '/api/courses/{courseId}/knowledge-folders',                       'verb' => 'POST'],
+        ['name' => 'knowledge_folder#destroy', 'url' => '/api/courses/{courseId}/knowledge-folders/{folderId}',            'verb' => 'DELETE'],
+        ['name' => 'knowledge_folder#reindex', 'url' => '/api/courses/{courseId}/knowledge-folders/{folderId}/reindex',    'verb' => 'POST'],
+
         // Pool Generator (Phase 145)
         ['name' => 'pool_generator#providerInfo', 'url' => '/api/pool-generator/provider-info', 'verb' => 'GET'],
         ['name' => 'pool_generator#fromText', 'url' => '/api/pool-generator/from-text', 'verb' => 'POST'],

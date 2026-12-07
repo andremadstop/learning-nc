@@ -227,7 +227,7 @@ final class TutorTurnServiceTest extends TestCase {
             'learner', LlmPurpose::Tutor, 1);
         $this->ai->expects(self::once())->method('begin')->willReturnCallback(
             static function () use (&$begun, $llm): LlmSession { $begun = true; return $llm; });
-        $this->chunks->expects(self::once())->method('search')->with(5, $this->question['text'], 4)
+        $this->chunks->expects(self::once())->method('search')->with(5, $this->question['text'], 4, true)
             ->willReturnCallback(static function () use (&$begun, $chunk, $own): array {
                 self::assertTrue($begun);
                 return [$chunk, $own];
@@ -243,6 +243,34 @@ final class TutorTurnServiceTest extends TestCase {
         $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);
         $result = $this->service->turn('learner', 9, 'c1', 'Why is that wrong?', []);
         self::assertSame([['source' => 'own.pdf', 'chapter' => '']], $result['rag_sources']);
+    }
+
+    public function testKnowledgeFolderChunkKeepsItsOriginAndOnlyTheBasenameReachesTheLearner(): void {
+        $this->s->setPhase('checked');
+        $this->s->setCourseId(5);
+        $this->s->setLastCheckJson('{"correct":false,"confidence":"sure"}');
+        $chunk = new RagChunk();
+        $chunk->setSourceType(RagImportService::SOURCE_TYPE_KNOWLEDGE_FOLDER);
+        $chunk->setUserId(null);
+        $chunk->setKnowledgeFolderId(3);
+        $chunk->setText('Excerpt from the lead\'s wiki');
+        $chunk->setSourceFile('wiki.md');
+        $chunk->setChapter('Zones');
+        $llm = new LlmSession(new LlmConnection(1, true, 'gemini', '', 'https://example.test', 'test-model', false, false, null, null),
+            'learner', LlmPurpose::Tutor, 1);
+        $this->ai->method('begin')->willReturn($llm);
+        $this->chunks->expects(self::once())->method('search')->with(5, $this->question['text'], 4, true)->willReturn([$chunk]);
+        $this->prompts->expects(self::once())->method('build')->willReturnCallback(
+            static function (string $move, array $card, bool $unlocked, array $hints, ?array $verdict, array $misconceptions, array $material): string {
+                self::assertSame('knowledge_folder', $material[0]['origin']);
+                self::assertSame('Excerpt from the lead\'s wiki', $material[0]['text']);
+                return 'safe prompt';
+            });
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);
+
+        $result = $this->service->turn('learner', 9, 'c1', 'Why is that wrong?', []);
+
+        self::assertSame([['source' => 'wiki.md', 'chapter' => 'Zones']], $result['rag_sources'], 'file base name and chapter, no folder, no path, no link');
     }
 
     public static function denials(): array {

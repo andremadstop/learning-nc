@@ -215,7 +215,7 @@ describe('API contract: request bodies (frontend ↔ openapi.json)', () => {
 	})
 })
 
-const CHECKED_FLOOR = 133
+const CHECKED_FLOOR = 135
 const BLIND = { computedUrl: 2, bodyVariable: 32 }
 
 // Keys the static scan reports although they are never sent to that route. May only shrink.

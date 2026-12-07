@@ -50,6 +50,14 @@ class UserDeletedListener implements IEventListener {
         $this->deleteByIds('learning_gameshow_answers', 'session_id', $hostedGameshowSessionIds);
         $this->deleteByIds('learning_gameshow_players', 'session_id', $hostedGameshowSessionIds);
 
+        // Knowledge folders the user assigned to the tutor: the source files go with the account and
+        // a recreated uid must not inherit the assignment. Their chunks have no user_id (the
+        // setColumnToNull below does not reach them), so they go by folder id. Folders of other
+        // leads stay.
+        $knowledgeFolderIds = $this->fetchIntIdsByUserColumns('learning_knowledge_folders', ['owner_uid'], $userId);
+        $this->deleteByIds('learning_rag_chunks', 'knowledge_folder_id', $knowledgeFolderIds);
+        $this->deleteByIds('learning_knowledge_folders', 'id', $knowledgeFolderIds);
+
         foreach ([
             'learning_user_stats',
             'learning_leitner_items',
