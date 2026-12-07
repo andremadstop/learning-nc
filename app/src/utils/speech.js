@@ -110,10 +110,56 @@ export function createSpeaker({ lang } = {}) {
 }
 
 /**
- * @param {{ lang?: string, onFinal?: Function, onError?: Function, onEnd?: Function }} options
- * onFinal(transcript) receives the recognised text (trimmed, may be empty).
+ * Whether the browser can recognise `lang` on the device (Chrome >= 139,
+ * SpeechRecognition.available with processLocally). Never downloads anything.
+ * @returns {Promise<'unsupported'|'unavailable'|'downloadable'|'downloading'|'available'>}
  */
-export function createRecognizer({ lang, onFinal, onError, onEnd } = {}) {
+export async function getOnDeviceStatus(lang) {
+	if (!isSttSupported()) {
+		return 'unsupported'
+	}
+	const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+	if (typeof Recognition.available !== 'function' || !('processLocally' in Recognition.prototype)) {
+		return 'unsupported'
+	}
+	try {
+		const status = await Recognition.available({ langs: [lang || 'de-DE'], processLocally: true })
+		return ['unavailable', 'downloadable', 'downloading', 'available'].includes(status) ? status : 'unavailable'
+	} catch (e) {
+		return 'unsupported'
+	}
+}
+
+/**
+ * Downloads the on-device language pack. Only call from an explicit user action
+ * (needs transient activation and may download a model); never called implicitly.
+ * @returns {Promise<boolean>} true when the pack is installed
+ */
+export async function installOnDevice(lang) {
+	if (!isSttSupported()) {
+		return false
+	}
+	const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+	if (typeof Recognition.install !== 'function') {
+		return false
+	}
+	try {
+		return !!(await Recognition.install({ langs: [lang || 'de-DE'], processLocally: true }))
+	} catch (e) {
+		return false
+	}
+}
+
+/**
+ * @param {{ lang?: string, onFinal?: Function, onError?: Function, onEnd?: Function, onModeChange?: Function }} options
+ * onFinal(transcript) receives the recognised text (trimmed, may be empty).
+ * On-device recognition is preferred automatically when the language pack is
+ * already installed; `onDevice` (getter) is true only then, otherwise audio may
+ * be sent to the browser vendor's servers. onModeChange(onDevice) fires when it
+ * changes; `ready` resolves once the check is done. start() waits for a pending
+ * check so audio never goes to the cloud by race.
+ */
+export function createRecognizer({ lang, onFinal, onError, onEnd, onModeChange } = {}) {
 	if (!isSttSupported()) {
 		return null
 	}
@@ -132,10 +178,100 @@ export function createRecognizer({ lang, onFinal, onError, onEnd } = {}) {
 	recognition.onend = () => {
 		onEnd?.()
 	}
+
+	let onDevice = false
+	let check = null
+	let currentLang = lang
+	let readyPromise = Promise.resolve()
+	let pendingStart = 0
+	const setMode = (value) => {
+		if (value !== onDevice) {
+			onDevice = value
+			onModeChange?.(onDevice)
+		}
+	}
+	const refresh = (forLang) => {
+		if (typeof Recognition.available !== 'function' || !('processLocally' in Recognition.prototype)) {
+			readyPromise = Promise.resolve()
+			return readyPromise
+		}
+		recognition.processLocally = false
+		setMode(false)
+		const mine = check = getOnDeviceStatus(forLang).then((status) => {
+			if (check !== mine || forLang !== currentLang) {
+				return
+			}
+			if (status === 'available') {
+				recognition.processLocally = true
+				setMode(true)
+			}
+		}).finally(() => {
+			if (check === mine) {
+				check = null
+			}
+		})
+		readyPromise = mine
+		return mine
+	}
+	refresh(lang)
+
+	// A start() queued behind a pending check is cancelled by stop()/abort().
+	// Nothing was started then, so no native `end` event will come: fire onEnd ourselves.
+	const cancelPendingStart = () => {
+		if (!pendingStart) {
+			return false
+		}
+		pendingStart = 0
+		onEnd?.()
+		return true
+	}
+
 	return {
-		start: () => recognition.start(),
-		stop: () => recognition.stop(),
-		abort: () => recognition.abort(),
-		setLang: (next) => { recognition.lang = next },
+		// Always returns undefined. Without a pending check it starts synchronously
+		// (and throws synchronously, as before); otherwise the start is deferred and
+		// failures are reported through onError + onEnd.
+		start: () => {
+			if (!check) {
+				recognition.start()
+				return
+			}
+			const token = ++pendingStart
+			check.then(() => {
+				if (pendingStart !== token) {
+					return
+				}
+				pendingStart = 0
+				try {
+					recognition.start()
+				} catch (e) {
+					onError?.({ error: 'start-failed', message: String(e?.message || e) })
+					onEnd?.()
+				}
+			})
+		},
+		stop: () => {
+			if (!cancelPendingStart()) {
+				recognition.stop()
+			}
+		},
+		abort: () => {
+			if (!cancelPendingStart()) {
+				recognition.abort()
+			}
+		},
+		/** Re-checks only on a real language change; returns the check promise. */
+		setLang: (next) => {
+			if (next === currentLang) {
+				return readyPromise
+			}
+			currentLang = next
+			recognition.lang = next
+			return refresh(next)
+		},
+		get onDevice() { return onDevice },
+		/** Promise of the latest on-device check (updated by setLang/refreshOnDevice). */
+		get ready() { return readyPromise },
+		/** Re-check after an explicit installOnDevice() */
+		refreshOnDevice: () => refresh(currentLang),
 	}
 }

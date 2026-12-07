@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createRecognizer, createSpeaker, isSttSupported, isTtsSupported } from '../../src/utils/speech.js'
+import { createRecognizer, createSpeaker, getOnDeviceStatus, installOnDevice, isSttSupported, isTtsSupported } from '../../src/utils/speech.js'
 
 function makeSynth(initialVoices = []) {
 	const listeners = {}
@@ -213,5 +213,139 @@ describe('createRecognizer', () => {
 		const raw = FakeRecognition.last
 		expect(() => { raw.onresult({}); raw.onerror({}); raw.onend() }).not.toThrow()
 		expect(rec).not.toBeNull()
+	})
+})
+
+describe('on-device recognition', () => {
+	function makeLocalRecognition(status) {
+		class Rec extends FakeRecognition {
+			constructor() { super(); this.processLocally = false }
+		}
+		Rec.prototype.processLocally = false
+		Rec.available = vi.fn(async () => status)
+		Rec.install = vi.fn(async () => true)
+		return Rec
+	}
+
+	it('sets processLocally and onDevice when the pack is available', async () => {
+		const Rec = makeLocalRecognition('available')
+		window.SpeechRecognition = Rec
+		const onModeChange = vi.fn()
+		const rec = createRecognizer({ lang: 'de-DE', onModeChange })
+		expect(rec.onDevice).toBe(false)
+		await rec.ready
+		expect(Rec.available).toHaveBeenCalledWith({ langs: ['de-DE'], processLocally: true })
+		expect(FakeRecognition.last.processLocally).toBe(true)
+		expect(rec.onDevice).toBe(true)
+		expect(onModeChange).toHaveBeenCalledWith(true)
+		expect(Rec.install).not.toHaveBeenCalled()
+	})
+
+	it('start waits for the pending check so audio is not sent out by race', async () => {
+		window.SpeechRecognition = makeLocalRecognition('available')
+		const rec = createRecognizer({ lang: 'de-DE' })
+		expect(rec.start()).toBeUndefined()
+		expect(FakeRecognition.last.start).not.toHaveBeenCalled()
+		await rec.ready
+		expect(FakeRecognition.last.start).toHaveBeenCalled()
+		expect(FakeRecognition.last.processLocally).toBe(true)
+	})
+
+	it('stays remote and never downloads when the pack is only downloadable', async () => {
+		const Rec = makeLocalRecognition('downloadable')
+		window.SpeechRecognition = Rec
+		const rec = createRecognizer({ lang: 'fr-FR' })
+		await rec.ready
+		expect(FakeRecognition.last.processLocally).toBe(false)
+		expect(rec.onDevice).toBe(false)
+		expect(Rec.install).not.toHaveBeenCalled()
+		expect(await getOnDeviceStatus('fr-FR')).toBe('downloadable')
+		expect(await installOnDevice('fr-FR')).toBe(true)
+		expect(Rec.install).toHaveBeenCalledWith({ langs: ['fr-FR'], processLocally: true })
+	})
+
+	it('re-checks on setLang and drops local mode for an unavailable language', async () => {
+		const Rec = makeLocalRecognition('available')
+		window.SpeechRecognition = Rec
+		const rec = createRecognizer({ lang: 'de-DE' })
+		await rec.ready
+		Rec.available.mockResolvedValue('unavailable')
+		const recheck = rec.setLang('ru-RU')
+		expect(rec.onDevice).toBe(false)
+		expect(FakeRecognition.last.processLocally).toBe(false)
+		expect(rec.ready).toBe(recheck)
+		await rec.ready
+		expect(Rec.available).toHaveBeenLastCalledWith({ langs: ['ru-RU'], processLocally: true })
+		expect(rec.onDevice).toBe(false)
+		expect(FakeRecognition.last.processLocally).toBe(false)
+	})
+
+	it('setLang with the same language does not re-check or flap the mode', async () => {
+		const Rec = makeLocalRecognition('available')
+		window.SpeechRecognition = Rec
+		const onModeChange = vi.fn()
+		const rec = createRecognizer({ lang: 'de-DE', onModeChange })
+		await rec.ready
+		onModeChange.mockClear()
+		rec.setLang('de-DE')
+		expect(Rec.available).toHaveBeenCalledTimes(1)
+		expect(rec.onDevice).toBe(true)
+		expect(onModeChange).not.toHaveBeenCalled()
+		rec.start()
+		expect(FakeRecognition.last.start).toHaveBeenCalledTimes(1)
+	})
+
+	it.each(['stop', 'abort'])('%s before the check resolves cancels the queued start', async (method) => {
+		window.SpeechRecognition = makeLocalRecognition('available')
+		const onEnd = vi.fn()
+		const rec = createRecognizer({ lang: 'de-DE', onEnd })
+		rec.start()
+		rec[method]()
+		await rec.ready
+		await Promise.resolve()
+		expect(FakeRecognition.last.start).not.toHaveBeenCalled()
+		expect(FakeRecognition.last[method]).not.toHaveBeenCalled()
+		expect(onEnd).toHaveBeenCalledTimes(1)
+	})
+
+	it('reports a failing deferred start via onError and onEnd without an unhandled rejection', async () => {
+		window.SpeechRecognition = makeLocalRecognition('available')
+		const onError = vi.fn()
+		const onEnd = vi.fn()
+		const rec = createRecognizer({ lang: 'de-DE', onError, onEnd })
+		FakeRecognition.last.start.mockImplementation(() => { throw new Error('InvalidStateError') })
+		const unhandled = vi.fn()
+		process.on('unhandledRejection', unhandled)
+		rec.start()
+		await rec.ready
+		await new Promise((r) => setTimeout(r, 0))
+		process.off('unhandledRejection', unhandled)
+		expect(unhandled).not.toHaveBeenCalled()
+		expect(onError).toHaveBeenCalledWith(expect.objectContaining({ error: 'start-failed' }))
+		expect(onEnd).toHaveBeenCalledTimes(1)
+	})
+
+	it('a rejecting available() falls back to remote and still starts', async () => {
+		const Rec = makeLocalRecognition('available')
+		Rec.available = vi.fn(async () => { throw new Error('blocked') })
+		window.SpeechRecognition = Rec
+		const rec = createRecognizer({ lang: 'de-DE' })
+		rec.start()
+		await rec.ready
+		await Promise.resolve()
+		expect(rec.onDevice).toBe(false)
+		expect(FakeRecognition.last.processLocally).toBe(false)
+		expect(FakeRecognition.last.start).toHaveBeenCalledTimes(1)
+	})
+
+	it('works unchanged without the on-device API', async () => {
+		window.SpeechRecognition = FakeRecognition
+		const rec = createRecognizer({ lang: 'de-DE' })
+		await rec.ready
+		expect(rec.onDevice).toBe(false)
+		rec.start()
+		expect(FakeRecognition.last.start).toHaveBeenCalled()
+		expect(await getOnDeviceStatus('de-DE')).toBe('unsupported')
+		expect(await installOnDevice('de-DE')).toBe(false)
 	})
 })
