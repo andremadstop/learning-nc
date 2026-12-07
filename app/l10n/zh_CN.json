@@ -4251,7 +4251,13 @@
         "End session": "结束场次",
         "Focus areas: {areas}": "重点领域：{areas}",
         "Focus on one topic": "专注于一个主题",
-        "Goal: {cards} cards in about {minutes} minutes.": "目标：约 {minutes} 分钟完成 {cards} 张卡片。",
+        "Goal: {cards} in about {minutes}.": "目标：约 {minutes}完成 {cards}。",
+        "_%n card_::_%n cards_": [
+            "%n 张卡片"
+        ],
+        "_%n minute_::_%n minutes_": [
+            "%n 分钟"
+        ],
         "Hint ({count} left)": "提示（剩余 {count} 次）",
         "How sure are you?": "你有多确定？",
         "I had it": "我会",
@@ -4261,7 +4267,9 @@
         "Mode": "模式",
         "New misconceptions to watch: {count}": "需要留意的新误解：{count}",
         "Next card": "下一张卡片",
-        "Next review in {days} days.": "下次复习在 {days} 天后。",
+        "_Next review in %n day._::_Next review in %n days._": [
+            "下次复习在 %n 天后。"
+        ],
         "None of your courses has the tutor switched on.": "你的课程中都没有开启导师。",
         "Not quite.": "不太对。",
         "Nothing is due right now. You can end the session.": "目前没有到期的内容。你可以结束本场次。",

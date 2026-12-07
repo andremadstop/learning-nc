@@ -4264,7 +4264,15 @@
         "End session": "Sitzung beenden",
         "Focus areas: {areas}": "Schwerpunkte: {areas}",
         "Focus on one topic": "Auf ein Thema konzentrieren",
-        "Goal: {cards} cards in about {minutes} minutes.": "Ziel: {cards} Karten in etwa {minutes} Minuten.",
+        "Goal: {cards} in about {minutes}.": "Ziel: {cards} in etwa {minutes}.",
+        "_%n card_::_%n cards_": [
+            "%n Karte",
+            "%n Karten"
+        ],
+        "_%n minute_::_%n minutes_": [
+            "%n Minute",
+            "%n Minuten"
+        ],
         "Hint ({count} left)": "Hinweis ({count} übrig)",
         "How sure are you?": "Wie sicher bist du?",
         "I had it": "Wusste ich",
@@ -4274,7 +4282,10 @@
         "Mode": "Modus",
         "New misconceptions to watch: {count}": "Neue Missverständnisse im Blick: {count}",
         "Next card": "Nächste Karte",
-        "Next review in {days} days.": "Nächste Wiederholung in {days} Tagen.",
+        "_Next review in %n day._::_Next review in %n days._": [
+            "Nächste Wiederholung in %n Tag.",
+            "Nächste Wiederholung in %n Tagen."
+        ],
         "None of your courses has the tutor switched on.": "In keinem deiner Kurse ist der Tutor eingeschaltet.",
         "Not quite.": "Nicht ganz.",
         "Nothing is due right now. You can end the session.": "Gerade ist nichts fällig. Du kannst die Sitzung beenden.",

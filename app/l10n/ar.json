@@ -4316,7 +4316,23 @@
         "End session": "إنهاء الجلسة",
         "Focus areas: {areas}": "مجالات التركيز: {areas}",
         "Focus on one topic": "التركيز على موضوع واحد",
-        "Goal: {cards} cards in about {minutes} minutes.": "الهدف: {cards} بطاقة في نحو {minutes} دقيقة.",
+        "Goal: {cards} in about {minutes}.": "الهدف: {cards} في نحو {minutes}.",
+        "_%n card_::_%n cards_": [
+            "%n بطاقة",
+            "%n بطاقة",
+            "%n بطاقتان",
+            "%n بطاقات",
+            "%n بطاقة",
+            "%n بطاقة"
+        ],
+        "_%n minute_::_%n minutes_": [
+            "%n دقيقة",
+            "%n دقيقة",
+            "%n دقيقتان",
+            "%n دقائق",
+            "%n دقيقة",
+            "%n دقيقة"
+        ],
         "Hint ({count} left)": "تلميح (المتبقي: {count})",
         "How sure are you?": "ما مدى ثقتك؟",
         "I had it": "كنت أعرفها",
@@ -4326,7 +4342,14 @@
         "Mode": "الوضع",
         "New misconceptions to watch: {count}": "مفاهيم خاطئة جديدة للمتابعة: {count}",
         "Next card": "البطاقة التالية",
-        "Next review in {days} days.": "المراجعة التالية بعد {days} يومًا.",
+        "_Next review in %n day._::_Next review in %n days._": [
+            "المراجعة التالية بعد %n يوم.",
+            "المراجعة التالية بعد %n يوم.",
+            "المراجعة التالية بعد %n يومين.",
+            "المراجعة التالية بعد %n أيام.",
+            "المراجعة التالية بعد %n يومًا.",
+            "المراجعة التالية بعد %n يوم."
+        ],
         "None of your courses has the tutor switched on.": "لم يتم تفعيل المعلّم الخصوصي في أي من دوراتك.",
         "Not quite.": "ليس تمامًا.",
         "Nothing is due right now. You can end the session.": "لا شيء مستحق الآن. يمكنك إنهاء الجلسة.",

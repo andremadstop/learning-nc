@@ -7,6 +7,7 @@ vi.mock('@nextcloud/l10n', () => ({
 	t: (app, text, vars) => (vars ? text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k])) : text),
 	translate: (app, text) => text,
 	translatePlural: (app, s, p, c) => (c === 1 ? s : p),
+	n: (app, s, p, c) => (c === 1 ? s : p).replace('%n', String(c)),
 	getLanguage: () => 'en',
 	getCanonicalLocale: () => 'en-US',
 	isRTL: () => false,
@@ -109,5 +110,14 @@ describe('TutorCard', () => {
 		expect(on.text()).toContain('Remember.')
 		const off = mountCard({ card, phase: 'checked', result, gamification: false })
 		expect(off.text()).not.toContain('XP')
+	})
+
+	it('next review uses the plural form: 1 day, not "1 days"', () => {
+		const card = choiceCard()
+		const one = mountCard({ card, phase: 'checked', result: { correct: true, chosen: ['A'], next_review_days: 1 } })
+		expect(one.text()).toContain('Next review in 1 day.')
+		expect(one.text()).not.toContain('1 days')
+		const three = mountCard({ card, phase: 'checked', result: { correct: true, chosen: ['A'], next_review_days: 3 } })
+		expect(three.text()).toContain('Next review in 3 days.')
 	})
 })

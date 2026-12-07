@@ -2,8 +2,9 @@
   <section class="tutor-start" :aria-label="t('learning', 'Start a tutor session')">
     <template v-if="goal">
       <p class="tutor-start__goal" dir="auto">
-        {{ t('learning', 'Goal: {cards} cards in about {minutes} minutes.', {
-          cards: goal.target_cards ?? 0, minutes: goal.minutes ?? 20 }) }}
+        {{ t('learning', 'Goal: {cards} in about {minutes}.', {
+          cards: n('learning', '%n card', '%n cards', goal.target_cards ?? 0),
+          minutes: n('learning', '%n minute', '%n minutes', goal.minutes ?? 20) }) }}
         <span v-if="goal.weak_objectives && goal.weak_objectives.length">
           {{ t('learning', 'Focus areas: {areas}', { areas: goal.weak_objectives.join(', ') }) }}
         </span>
@@ -42,7 +43,7 @@
 </template>
 
 <script>
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 
 /**
  * Choose course and mode and start. With `goal` (the server's goal of a running session) it shows
@@ -83,6 +84,7 @@ export default {
   },
   methods: {
     t,
+    n,
     start() {
       if (!this.canStart) {
         return

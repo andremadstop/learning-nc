@@ -94,7 +94,7 @@
       <p v-if="card.model_answer" dir="auto"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ card.model_answer }}</p>
       <p v-if="result && result.practice_only" class="tutor-card__note">{{ t('learning', 'Practice only: this answer does not change your schedule.') }}</p>
       <p v-if="nextReviewDays !== null" class="tutor-card__note">
-        {{ t('learning', 'Next review in {days} days.', { days: nextReviewDays }) }}
+        {{ n('learning', 'Next review in %n day.', 'Next review in %n days.', nextReviewDays) }}
       </p>
       <p v-if="gamification && typeof xp === 'number' && xp > 0" class="tutor-card__note">{{ t('learning', '+{xp} XP', { xp }) }}</p>
       <RichFeedbackPanel v-if="rich" :rich="rich" :answers="options" :selected-ids="selectedIds" />
@@ -107,7 +107,7 @@
 </template>
 
 <script>
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import RichFeedbackPanel from '../RichFeedbackPanel.vue'
 
 let cardCounter = 0
@@ -193,6 +193,7 @@ export default {
   },
   methods: {
     t,
+    n,
     reset() {
       this.freeText = ''
       this.selectedKeys = []
