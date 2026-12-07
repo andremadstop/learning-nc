@@ -60,8 +60,27 @@ class TutorMasteryServiceTest extends TestCase {
         $this->assertStringNotContainsString('PRIVATE', json_encode($state));
         $snapshot = $service->snapshot('alice', [2], [11, 12]);
         $this->assertSame(2, $snapshot['due_tomorrow']);
+        $this->assertSame(0, $snapshot['new_available'], 'both cards already have a Leitner item');
         $this->assertFalse($snapshot['mastery']['3.2']['known']);
         $this->assertCount(7, $snapshot['all_misconceptions'], 'foreign question excluded');
+    }
+
+    public function testSnapshotCountsCardsWithoutLeitnerItemAsNewAvailable(): void {
+        $repo = $this->createMock(TutorCandidateRepository::class);
+        $repo->method('rows')->willReturn([
+            ['question_id' => 11, 'objective' => '2.4', 'item_id' => null, 'next_review' => null, 'last_reviewed' => null],
+            ['question_id' => 12, 'objective' => '2.4', 'item_id' => null, 'next_review' => null, 'last_reviewed' => null],
+            // same question again via a second objective tag: must not count twice
+            ['question_id' => 12, 'objective' => '2.5', 'item_id' => null, 'next_review' => null, 'last_reviewed' => null],
+            ['question_id' => 13, 'objective' => '3.2', 'item_id' => 5, 'next_review' => time() + 86400,
+                'last_reviewed' => null, 'correct_count' => 0, 'incorrect_count' => 0],
+        ]);
+        $misconceptions = $this->createMock(TutorMisconceptionMapper::class);
+        $misconceptions->method('findByUser')->willReturn([]);
+        $service = new TutorMasteryService($repo, new MasteryCalculator(), $misconceptions, $this->createMock(TutorSessionMapper::class));
+        $snapshot = $service->snapshot('alice', [2], null);
+        $this->assertSame(2, $snapshot['new_available']);
+        $this->assertSame(0, $snapshot['due']);
     }
 
     public function testEmptyScopeRevealsNoSessionOrMisconception(): void {

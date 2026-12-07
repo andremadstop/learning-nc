@@ -12,6 +12,8 @@ use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 class TutorSessionService {
+    /** Rough pace used to turn the card target into a minutes estimate. */
+    private const MINUTES_PER_CARD = 2;
     private const PHASES = ['idle', 'recall', 'awaiting_answer', 'open_input', 'needs_review', 'checked', 'summary'];
     private const SETTERS = [
         'current_question_id' => 'setCurrentQuestionId', 'current_item_id' => 'setCurrentItemId',
@@ -75,7 +77,15 @@ class TutorSessionService {
         }
         $weak = array_filter($snapshot['mastery'], static fn(array $m): bool => $m['known']);
         uasort($weak, static fn(array $a, array $b): int => $a['value'] <=> $b['value']);
-        $goal = ['due' => $snapshot['due'], 'target_cards' => min(15, $snapshot['due'] + 3), 'minutes' => 20,
+        // Never promise more new cards than the selector may serve or the scope still holds.
+        $target = min(15, $snapshot['due'] + min(CardSelector::MAX_NEW_PER_SESSION, $snapshot['new_available']));
+        if ($target === 0) {
+            // Nothing due and nothing new: the selector still serves seen cards, so offer a short practice round.
+            $target = min(CardSelector::MAX_NEW_PER_SESSION, count($snapshot['objectives']));
+        }
+        $minutes = $target === 0 ? 0
+            : max(5, min(30, (int)(ceil($target * self::MINUTES_PER_CARD / 5) * 5)));
+        $goal = ['due' => $snapshot['due'], 'target_cards' => $target, 'minutes' => $minutes,
             'weak_objectives' => array_slice(array_keys($weak), 0, 2),
             'open_misconceptions' => array_slice(array_map(static fn(array $m): array =>
                 ['concept' => $m['concept'], 'objective' => $m['objective']], $snapshot['misconceptions']), 0, 5),

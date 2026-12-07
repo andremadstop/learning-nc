@@ -45,11 +45,11 @@ class TutorSessionServiceTest extends TestCase {
         return $s;
     }
 
-    private function snapshot(): array {
-        return ['due' => 20, 'due_tomorrow' => 23, 'mastery' => [
+    private function snapshot(int $due = 20, int $newAvailable = 7, int $cards = 1): array {
+        return ['due' => $due, 'due_tomorrow' => 23, 'new_available' => $newAvailable, 'mastery' => [
             '2.4' => ['value' => 0.3, 'known' => true, 'n' => 2],
             '3.2' => ['value' => 0.1, 'known' => false, 'n' => 0],
-        ], 'misconceptions' => [], 'all_misconceptions' => [], 'objectives' => [11 => '2.4']];
+        ], 'misconceptions' => [], 'all_misconceptions' => [], 'objectives' => array_fill(11, $cards, '2.4')];
     }
 
     public function testStartSetsGoalEpochAndClosesOnlyOwnedOpenSessionsAtomically(): void {
@@ -76,7 +76,7 @@ class TutorSessionServiceTest extends TestCase {
         $s = $service->start('alice', 7, null, 'walk', null);
         $goal = json_decode($s->getGoalJson(), true);
         $this->assertSame(15, $goal['target_cards']);
-        $this->assertSame(20, $goal['minutes']);
+        $this->assertSame(30, $goal['minutes']);
         $this->assertSame(['2.4'], $goal['weak_objectives']);
         $this->assertSame('idle', $s->getPhase());
         $this->assertSame('[]', $s->getRecentJson());
@@ -85,6 +85,32 @@ class TutorSessionServiceTest extends TestCase {
         $this->assertSame('open', $close->andWhereCalls[0]['right']['value']);
         $this->assertSame(1, $db->beginTransactionCalls, 'no nested transactions');
         $this->assertSame(1, $db->commitCalls);
+    }
+
+    public static function goalCases(): iterable {
+        yield 'new learner, many new cards' => [0, 40, 5, 10];
+        yield 'new learner, 2 new cards' => [0, 2, 2, 5];
+        yield 'due 20 capped at 15' => [20, 7, 15, 30];
+        yield 'due 4 plus 5 new' => [4, 9, 9, 20];
+        yield 'all seen, nothing due: short practice round' => [0, 0, 5, 10, 30];
+        yield 'all seen, 2 cards in scope' => [0, 0, 2, 5, 2];
+        yield 'empty scope' => [0, 0, 0, 0, 0];
+    }
+
+    #[DataProvider('goalCases')]
+    public function testGoalTargetFollowsDueAndAvailableNewCards(int $due, int $new, int $target, int $minutes, int $cards = 40): void {
+        [$service, , $sessions, $events, $scope, $mastery] = $this->fixture([new FakeQueryBuilder(null, 0)]);
+        $scope->method('resolve')->willReturn(['poolIds' => [2], 'questionFilter' => [11]]);
+        $mastery->method('snapshot')->willReturn($this->snapshot($due, $new, $cards));
+        $sessions->method('insert')->willReturnCallback(static function (TutorSession $s): TutorSession {
+            $s->setId(9);
+            return $s;
+        });
+        $events->method('getNextSeq')->willReturn(1);
+        $events->method('insert')->willReturnArgument(0);
+        $goal = json_decode($service->start('alice', 7, null, 'walk', null)->getGoalJson(), true);
+        $this->assertSame($target, $goal['target_cards']);
+        $this->assertSame($minutes, $goal['minutes']);
     }
 
     public function testDeniedStartDoesNotCloseOldSessionOrReadMastery(): void {

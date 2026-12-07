@@ -48,12 +48,16 @@ class TutorMasteryService {
         $tomorrowEnd = (new \DateTimeImmutable('tomorrow'))->setTime(23, 59, 59)->getTimestamp();
         $due = 0;
         $tomorrow = 0;
+        $newIds = [];
         $groups = [];
         $objectives = [];
         foreach ($this->candidates->rows($uid, $poolIds, $questionFilter) as $row) {
             $obj = TutorCandidateRepository::objective($row);
             $objectives[(int)$row['question_id']] = $obj;
             $groups[$obj] ??= ['correct' => 0, 'incorrect' => 0, 'r' => []];
+            if (!isset($row['item_id'])) {
+                $newIds[(int)$row['question_id']] = true; // distinct: a question may carry several objective tags
+            }
             if (isset($row['item_id'], $row['next_review'])) {
                 $due += (int)((int)$row['next_review'] <= $now);
                 $tomorrow += (int)((int)$row['next_review'] <= $tomorrowEnd);
@@ -79,7 +83,7 @@ class TutorMasteryService {
             }
         }
         usort($misc, static fn(array $a, array $b): int => $b['seen_count'] <=> $a['seen_count']);
-        return ['due' => $due, 'due_tomorrow' => $tomorrow, 'mastery' => $mastery,
+        return ['due' => $due, 'due_tomorrow' => $tomorrow, 'new_available' => count($newIds), 'mastery' => $mastery,
             'misconceptions' => array_values(array_filter($misc, static fn(array $m): bool => $m['resolved_at'] === null)),
             'all_misconceptions' => $misc, 'objectives' => $objectives];
     }
