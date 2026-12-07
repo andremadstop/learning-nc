@@ -174,11 +174,19 @@ final class TutorTurnServiceTest extends TestCase {
 
     public function testHintRequestTakesPrecedenceOverRecallWordCount(): void {
         $this->s->setPhase('recall');
-        $this->model(['text' => '', 'fallback' => true, 'reason' => 'api_error']);
         $this->tools->expects(self::once())->method('dispatch')->with('learner', 9, 'turn-c1', 'give_hint', [])
             ->willReturn(['text' => 'Focus on FIRST.', 'level' => 1]);
         $result = $this->service->turn('learner', 9, 'c1', 'Please help me now', []);
         self::assertSame('Focus on FIRST.', $result['reply']['text']);
+    }
+
+    public function testHintRequestRepliesWithStoredHintAndNeverCallsModel(): void {
+        $this->ai->expects(self::never())->method('tutorTurn');
+        $this->tools->expects(self::once())->method('dispatch')->with('learner', 9, 'turn-c1', 'give_hint', [])
+            ->willReturn(['text' => 'Stored hint text.', 'level' => 2]);
+        $result = $this->service->turn('learner', 9, 'c1', 'hilf mir', []);
+        self::assertSame('Stored hint text.', $result['reply']['text']);
+        self::assertSame('template', $result['reply']['source']);
     }
 
     public function testCardHidesSolutionsBeforeCheckAndOptionsDuringRecall(): void {

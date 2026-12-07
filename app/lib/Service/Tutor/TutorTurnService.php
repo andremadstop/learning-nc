@@ -96,6 +96,9 @@ class TutorTurnService {
         if ($s->getPhase() === 'checked' && ($check['correct'] ?? false) && ($check['confidence'] ?? null) === 'sure') {
             $rich = $this->feedback->forQuestion((int)$s->getCurrentQuestionId(), $this->ai->resolveResponseLanguage($uid));
             $reply['text'] = $this->l10n->t('Correct.') . ' ' . ($rich['key_takeaway'] ?? '');
+        } elseif ($move === 'deliver_hint' && ($routed['name'] ?? '') === 'give_hint'
+            && trim((string)($routed['result']['text'] ?? '')) !== '') {
+            // The stored hint is the reply: while locked, the model's own knowledge must not replace or extend it.
         } else {
             try {
                 // GeminiService::begin delegates to the gateway. Snapshot BEFORE prompt/material reads.

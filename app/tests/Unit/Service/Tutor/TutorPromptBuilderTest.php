@@ -45,6 +45,20 @@ class TutorPromptBuilderTest extends TestCase {
         }
     }
 
+    public function testLockedPromptForbidsOwnDomainKnowledgeAndUnlockedPromptDoesNot(): void {
+        $locked = $this->builder()->build('socratic_probe', $this->card(), false, [], null, [], [], 'de');
+        foreach (['do not use your own domain knowledge', 'no explanations of facts', 'no ruling options in or out',
+            'no steering towards or away from an option', 'Socratic questions', 'hint button or issued_hints', 'quote the material block if present'] as $rule) {
+            $this->assertStringContainsString($rule, $locked);
+        }
+        $unlocked = $this->builder()->build('explain_after_wrong', $this->card(), true, [],
+            ['correct' => false, 'chosen_ids' => [2], 'rating' => 1], [], [], 'de');
+        $this->assertStringNotContainsString('do not use your own domain knowledge', $unlocked);
+        $this->assertStringNotContainsString('no explanations of facts', $unlocked);
+        $summary = $this->builder()->build('summarize', $this->card(), false, [], null, [], [], 'de');
+        $this->assertStringNotContainsString('no explanations of facts', $summary);
+    }
+
     public function testUnlockedPromptContainsOnlyChosenAndCorrectFeedbackAndServerVerdict(): void {
         $prompt = $this->builder()->build('explain_after_wrong', $this->card(), true, [],
             ['correct' => false, 'chosen_ids' => [2], 'rating' => 1], [], [], 'de');
