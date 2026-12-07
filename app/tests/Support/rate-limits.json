@@ -1329,6 +1329,48 @@
    "period": 60,
    "group": "fanout"
   },
+  "TutorController::end": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "write"
+  },
+  "TutorController::selfAssess": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "answer"
+  },
+  "TutorController::show": {
+   "kind": "user",
+   "limit": 120,
+   "period": 60,
+   "group": "read"
+  },
+  "TutorController::start": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "write"
+  },
+  "TutorController::state": {
+   "kind": "user",
+   "limit": 120,
+   "period": 60,
+   "group": "read"
+  },
+  "TutorController::tool": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "answer"
+  },
+  "TutorController::turn": {
+   "kind": "user",
+   "limit": 15,
+   "period": 60,
+   "group": "costly"
+  },
   "UserStateController::answerChallenge": {
    "kind": "user",
    "limit": 30,

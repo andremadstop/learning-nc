@@ -17,6 +17,7 @@ use OCA\Learning\Service\QuestionService;
 use OCA\Learning\Service\RagContextService;
 use OCA\Learning\Service\SupportTicketService;
 use OCA\Learning\Service\TelosService;
+use OCA\Learning\Service\VoicePreferences;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
@@ -58,41 +59,6 @@ class VirtuProfController extends Controller {
     private const NEW_USER_DEFAULT_SKIN = 'prof_lern_classic';
     private const LEGACY_USER_DEFAULT_SKIN = 'nova';
 
-    private const ALLOWED_VOICE_LANGUAGES = [
-        'de-DE',
-        'en-US',
-        'ru-RU',
-        'ar-SA',
-        'tr-TR',
-        'fr-FR',
-        'es-ES',
-        'zh-CN',
-        'ja-JP',
-        'ko-KR',
-        'pt-BR',
-        'it-IT',
-        'pl-PL',
-        'nl-NL',
-        'uk-UA',
-    ];
-    private const VOICE_LANGUAGE_MAP = [
-        'de' => 'de-DE',
-        'en' => 'en-US',
-        'ru' => 'ru-RU',
-        'ar' => 'ar-SA',
-        'tr' => 'tr-TR',
-        'fr' => 'fr-FR',
-        'es' => 'es-ES',
-        'zh' => 'zh-CN',
-        'ja' => 'ja-JP',
-        'ko' => 'ko-KR',
-        'pt' => 'pt-BR',
-        'it' => 'it-IT',
-        'pl' => 'pl-PL',
-        'nl' => 'nl-NL',
-        'uk' => 'uk-UA',
-    ];
-
     private IConfig $config;
     private ?string $userId;
     private GeminiService $geminiService;
@@ -107,6 +73,7 @@ class VirtuProfController extends Controller {
     private QuestionService $questionService;
     private LlmGateway $gateway;
     private IFactory $l10nFactory;
+    private VoicePreferences $voicePreferences;
 
     /** File intents a quick-suggestion chip can name directly, whatever language its text is in (audit #59). */
     private const FILE_INTENTS = ['summary', 'plan', 'progress'];
@@ -127,8 +94,10 @@ class VirtuProfController extends Controller {
         PoolService $poolService,
         QuestionService $questionService,
         LlmGateway $gateway,
-        IFactory $l10nFactory
+        IFactory $l10nFactory,
+        ?VoicePreferences $voicePreferences = null
     ) {
+        $this->voicePreferences = $voicePreferences ?? new VoicePreferences($config);
         $this->gateway = $gateway;
         $this->l10nFactory = $l10nFactory;
         parent::__construct($appName, $request);
@@ -222,41 +191,14 @@ class VirtuProfController extends Controller {
             ),
             'visited_tools' => is_array($visitedTools) ? array_values($visitedTools) : [],
             'ai_enabled' => $this->isAiFeatureAvailable(),
-            'tts_enabled' => $this->getTtsEnabled(),
-            'stt_enabled' => $this->getSttEnabled(),
+            'tts_enabled' => $this->voicePreferences->getTtsEnabled((string)$this->userId),
+            'stt_enabled' => $this->voicePreferences->getSttEnabled((string)$this->userId),
             'bot_sounds_enabled' => $this->config->getUserValue($this->userId, 'learning', 'virtuprof_bot_sounds_enabled', 'no') === 'yes',
-            'voice_lang' => $this->getVoiceLanguage(),
+            'voice_lang' => $this->voicePreferences->getVoiceLanguage((string)$this->userId),
             'onboarding_reminder_count' => $this->getOnboardingReminderCount(),
             'onboarding_declined' => $this->config->getUserValue($this->userId, 'learning', 'onboarding_declined', 'no') === 'yes',
             'skin' => $this->getSkin(),
         ];
-    }
-
-    private function getTtsEnabled(): bool {
-        return $this->config->getUserValue($this->userId, 'learning', 'virtuprof_tts_enabled', 'no') === 'yes';
-    }
-
-    private function getSttEnabled(): bool {
-        return $this->config->getUserValue($this->userId, 'learning', 'virtuprof_stt_enabled', 'no') === 'yes';
-    }
-
-    private function getVoiceLanguage(): string {
-        $stored = $this->normalizeVoiceLanguage(
-            $this->config->getUserValue($this->userId, 'learning', 'virtuprof_voice_lang', '')
-        );
-        if ($stored !== '') {
-            return $stored;
-        }
-
-        $contentLanguage = strtolower(trim($this->config->getUserValue($this->userId, 'learning', 'content_language', '')));
-        if (isset(self::VOICE_LANGUAGE_MAP[$contentLanguage])) {
-            return self::VOICE_LANGUAGE_MAP[$contentLanguage];
-        }
-
-        $interfaceLanguage = $this->normalizeInterfaceLanguage(
-            $this->config->getUserValue($this->userId, 'learning', 'virtuprof_language', '')
-        );
-        return self::VOICE_LANGUAGE_MAP[$interfaceLanguage] ?? '';
     }
 
     private function getOnboardingReminderCount(): int {
@@ -313,8 +255,7 @@ class VirtuProfController extends Controller {
     }
 
     private function normalizeVoiceLanguage(string $language): string {
-        $normalized = trim($language);
-        return in_array($normalized, self::ALLOWED_VOICE_LANGUAGES, true) ? $normalized : '';
+        return $this->voicePreferences->normalizeVoiceLanguage($language);
     }
 
     private function normalizeSkin(string $skin): string {

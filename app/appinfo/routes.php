@@ -1,6 +1,14 @@
 <?php
 return [
     'routes' => [
+        ['name' => 'tutor#state', 'url' => '/api/tutor/state', 'verb' => 'GET'],
+        ['name' => 'tutor#start', 'url' => '/api/tutor/sessions', 'verb' => 'POST'],
+        ['name' => 'tutor#show', 'url' => '/api/tutor/sessions/{id}', 'verb' => 'GET'],
+        ['name' => 'tutor#tool', 'url' => '/api/tutor/sessions/{id}/tool', 'verb' => 'POST'],
+        ['name' => 'tutor#turn', 'url' => '/api/tutor/sessions/{id}/turn', 'verb' => 'POST'],
+        ['name' => 'tutor#selfAssess', 'url' => '/api/tutor/sessions/{id}/self-assess', 'verb' => 'POST'],
+        ['name' => 'tutor#end', 'url' => '/api/tutor/sessions/{id}/end', 'verb' => 'POST'],
+
         // Pages
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
         ['name' => 'page#privacy', 'url' => '/privacy', 'verb' => 'GET'],

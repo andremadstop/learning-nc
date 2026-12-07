@@ -46,9 +46,9 @@ class TutorCandidateRepository {
         }
         $qb = $this->db->getQueryBuilder();
         $e = $qb->expr();
-        $qb->select('q.pool_id', 'q.type', 'q.text', 'q.chapter_key', 'li.box', 'li.next_review',
+        $qb->select('q.pool_id', 'q.text', 'q.chapter_key', 'li.box', 'li.next_review',
             'li.last_reviewed', 'li.stability', 'li.correct_count', 'li.incorrect_count')
-            ->selectAlias('q.id', 'question_id')->selectAlias('li.id', 'item_id')
+            ->selectAlias('q.question_type', 'type')->selectAlias('q.id', 'question_id')->selectAlias('li.id', 'item_id')
             ->selectAlias('tag.tag_key', 'objective')
             ->from('learning_questions', 'q')
             ->leftJoin('q', 'learning_leitner_items', 'li', $e->andX(
@@ -58,7 +58,7 @@ class TutorCandidateRepository {
                 $e->eq('tag.question_id', 'q.id'), $e->eq('tag.kind', $qb->createNamedParameter('objective')),
             ))
             ->where($e->in('q.pool_id', $qb->createNamedParameter($poolIds, IQueryBuilder::PARAM_INT_ARRAY)))
-            ->andWhere($e->neq('q.type', $qb->createNamedParameter('pbq')))
+            ->andWhere($e->neq('q.question_type', $qb->createNamedParameter('pbq')))
             // Same NULL order on MySQL and PG; new questions follow scheduled items.
             ->orderBy($qb->createFunction('CASE WHEN li.next_review IS NULL THEN 1 ELSE 0 END'), 'ASC')
             ->addOrderBy('li.next_review', 'ASC')->addOrderBy('q.id', 'ASC');

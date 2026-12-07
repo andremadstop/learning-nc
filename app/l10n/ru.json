@@ -4252,6 +4252,14 @@
         "Q%1$s: %2$s invalid tag(s) discarded": "В%1$s: отброшено недопустимых тегов: %2$s",
         "What is the core problem in the scenario?": "В чём основная проблема в этом сценарии?",
         "Focus on the word %s. What does it ask you to prioritize or exclude?": "Обрати внимание на слово %s. Что оно предлагает поставить на первое место или исключить?",
-        "Rule out this option and compare the remaining choices.": "Исключи этот вариант и сравни оставшиеся."
+        "Rule out this option and compare the remaining choices.": "Исключи этот вариант и сравни оставшиеся.",
+        "How sure are you — sure or unsure?": "Насколько ты уверен — уверен или не уверен?",
+        "Correct.": "Верно.",
+        "Compare your choice with the correct answer. What is the key difference?": "Сравни свой выбор с правильным ответом. В чём главное отличие?",
+        "Compare your answer with the model answer, then assess what you recalled.": "Сравни свой ответ с образцом, затем оцени, что ты вспомнил.",
+        "Explain the key idea in your own words.": "Объясни основную мысль своими словами.",
+        "What do you recall about this problem?": "Что ты помнишь об этой задаче?",
+        "Compare the options. Which one best addresses the question?": "Сравни варианты. Какой из них лучше всего отвечает на вопрос?",
+        "Continue with the next card when you are ready.": "Переходи к следующей карточке, когда будешь готов."
     }
 }

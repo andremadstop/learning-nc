@@ -183,7 +183,7 @@ class TutorToolService {
             'item_issued_at' => time(), 'attempts_on_item' => 0, 'hints_used' => 0, 'confidence' => null,
             'last_check_json' => null, 'new_in_session' => $s->getNewInSession() + (int)$isNew,
         ], 'card_open');
-        $card = ['questionId' => $candidate->questionId, 'type' => $q['type'], 'question' => $q['text'],
+        $card = ['questionId' => $candidate->questionId, 'type' => $q['question_type'] ?? 'single', 'question' => $q['text'],
             'objective' => ['key' => $candidate->objective, 'title' => $candidate->objective],
             'format' => $pick['format'], 'new' => $isNew];
         if (!empty($q['scenario'])) {
@@ -259,7 +259,7 @@ class TutorToolService {
         if (!isset($args['confidence'])) {
             throw new TutorDeniedException('confidence_required', 400);
         }
-        $multi = $q['type'] === 'multi';
+        $multi = ($q['question_type'] ?? 'single') === 'multi';
         $chosen = $this->matcher->match($args['answer'], $options, $multi);
         $order = array_column($options, 'id');
         if ($chosen === null || array_diff($chosen, $order) !== []) {

@@ -84,7 +84,7 @@ final class TutorToolServiceTest extends TestCase {
             $this->s->{'set' . $key}(0);
         }
         $this->s->setRecentJson('[]');
-        $this->q = ['id' => 10, 'pool_id' => 2, 'type' => 'single', 'text' => 'Which is BEST?',
+        $this->q = ['id' => 10, 'pool_id' => 2, 'question_type' => 'single', 'text' => 'Which is BEST?',
             'explanation' => 'Secret explanation', 'hint' => 'Compare the constraints', 'scenario' => 'A scenario',
             'correct_answer_id' => 101, 'instructor_note' => 'Private note', 'option_feedback' => [],
             'answers' => [
@@ -294,7 +294,7 @@ final class TutorToolServiceTest extends TestCase {
     }
 
     public function testMultiAnswerUsesDisplayedOrderAndPassesOnlyItsIds(): void {
-        $this->q['type'] = 'multi';
+        $this->q['question_type'] = 'multi';
         $this->leitner->expects(self::once())->method('answerQuestion')
             ->with(90, null, 'learner', [102, 101], null, null, 2, false, 'en')
             ->willReturn(['correct' => true, 'correct_answer_ids' => [101, 102], 'interval_days' => 2]);
@@ -380,7 +380,7 @@ final class TutorToolServiceTest extends TestCase {
 
     public function testOpenAnswerOnlyPreviewsAndNeverPersistsLearnerText(): void {
         $this->s->setPhase('open_input');
-        $this->q['type'] = 'open';
+        $this->q['question_type'] = 'open';
         $this->leitner->expects(self::once())->method('answerQuestion')->with(90, null, 'learner', null, 'Private prose', null, null, true, 'en')
             ->willReturn(['correct_answer_text' => 'Model solution', 'user_answer_text' => 'Private prose']);
         $r = $this->answer(['answer' => 'Private prose']);

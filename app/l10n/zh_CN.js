@@ -4201,5 +4201,13 @@ OC.L10N.register(
     "What is the core problem in the scenario?" : "这个情境中的核心问题是什么？",
     "Focus on the word %s. What does it ask you to prioritize or exclude?" : "注意关键词 %s。它要求你优先考虑或排除什么？",
     "Rule out this option and compare the remaining choices." : "排除这个选项，然后比较其余选项。",
+    "How sure are you — sure or unsure?" : "你有多确定——确定还是不确定？",
+    "Correct." : "正确。",
+    "Compare your choice with the correct answer. What is the key difference?" : "比较你的选择与正确答案。关键区别是什么？",
+    "Compare your answer with the model answer, then assess what you recalled." : "将你的回答与参考答案比较，然后评估你回忆出了哪些内容。",
+    "Explain the key idea in your own words." : "用自己的话解释核心观点。",
+    "What do you recall about this problem?" : "关于这个问题，你能回忆起什么？",
+    "Compare the options. Which one best addresses the question?" : "比较各个选项。哪一个最能回答这个问题？",
+    "Continue with the next card when you are ready." : "准备好后，继续下一张卡片。",
 },
 "nplurals=1; plural=0;");

@@ -4201,5 +4201,13 @@ OC.L10N.register(
     "What is the core problem in the scenario?" : "В чём основная проблема в этом сценарии?",
     "Focus on the word %s. What does it ask you to prioritize or exclude?" : "Обрати внимание на слово %s. Что оно предлагает поставить на первое место или исключить?",
     "Rule out this option and compare the remaining choices." : "Исключи этот вариант и сравни оставшиеся.",
+    "How sure are you — sure or unsure?" : "Насколько ты уверен — уверен или не уверен?",
+    "Correct." : "Верно.",
+    "Compare your choice with the correct answer. What is the key difference?" : "Сравни свой выбор с правильным ответом. В чём главное отличие?",
+    "Compare your answer with the model answer, then assess what you recalled." : "Сравни свой ответ с образцом, затем оцени, что ты вспомнил.",
+    "Explain the key idea in your own words." : "Объясни основную мысль своими словами.",
+    "What do you recall about this problem?" : "Что ты помнишь об этой задаче?",
+    "Compare the options. Which one best addresses the question?" : "Сравни варианты. Какой из них лучше всего отвечает на вопрос?",
+    "Continue with the next card when you are ready." : "Переходи к следующей карточке, когда будешь готов.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

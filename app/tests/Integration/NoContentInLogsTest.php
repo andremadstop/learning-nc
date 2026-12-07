@@ -6,6 +6,9 @@ namespace OCA\Learning\Tests\Integration;
 use OCA\Learning\Controller\NoteGeneratorController;
 use OCA\Learning\Controller\SupportTicketController;
 use OCA\Learning\Controller\VirtuProfController;
+use OCA\Learning\Controller\TutorController;
+use OCA\Learning\Service\QuestionService;
+use OCA\Learning\Service\TrainingService;
 use OCA\Learning\Service\Llm\ApiKeyStore;
 use OCA\Learning\Service\Llm\ConnectionStore;
 use OCA\Learning\Service\Llm\ConsentService;
@@ -303,6 +306,89 @@ final class NoContentInLogsTest extends TestCase {
         $this->assertSame(['chat', 'note', 'ticket_triage'], $purposes, 'the gateway audited each call');
 
         $this->assertNoMarkerLeaked();
+    }
+
+    public function testTutorReviewExamLockAndDialogueMetadataOnRealDatabase(): void {
+        $this->connectAndConsent(self::ollamaOnMock());
+        MockLlmServer::setReply('Feedback ' . $this->replyMarker);
+        $poolId = $this->container->get(PoolService::class)->create('S11 tutor', 'Integration fixture', $this->uid)->getId();
+        $questionIds = [];
+        try {
+            $question = $this->container->get(QuestionService::class)->create($poolId, $this->uid,
+                'Pick the control.', 'A firewall filters traffic.', 'easy', [
+                    ['text' => 'Firewall', 'is_correct' => true], ['text' => 'Backup', 'is_correct' => false],
+                ], 'single');
+            $questionIds[] = (int)$question['id'];
+            $controller = $this->controller(TutorController::class);
+            $start = $controller->start(null, $poolId);
+            self::assertSame(201, $start->getStatus());
+            $id = $start->getData()['session']['id'];
+            $next = $controller->tool($id, 'integration-next', 'next_card');
+            self::assertSame(200, $next->getStatus());
+            self::assertSame('awaiting_answer', $next->getData()['state']['phase']);
+
+            // A free dialogue reaches the provider, but never writes an FSRS review.
+            $turn = $controller->turn($id, 'integration-turn', 'What is the core problem? ' . $this->promptMarker);
+            self::assertSame(200, $turn->getStatus());
+            self::assertSame('model', $turn->getData()['reply']['source']);
+            self::assertStringContainsString($this->replyMarker, $turn->getData()['reply']['text']);
+            self::assertStringContainsString($this->promptMarker, $this->requestBodies());
+            self::assertSame(['tutor'], array_column($this->aiCalls(), 'purpose'));
+            $items = $this->tutorRows('learning_leitner_items');
+            self::assertCount(1, $items);
+            self::assertSame(0, (int)$items[0]['correct_count']);
+            self::assertSame(0, (int)$items[0]['incorrect_count']);
+
+            // Display order is shuffled: select by text, not a stored answer index.
+            $check = $controller->tool($id, 'integration-answer', 'check_answer', ['answer' => 'Firewall', 'confidence' => 'sure']);
+            self::assertSame(200, $check->getStatus());
+            self::assertSame(3, $check->getData()['result']['rating']);
+            $reviewed = $this->tutorRows('learning_leitner_items');
+            self::assertCount(1, $reviewed);
+            self::assertSame(3, (int)$reviewed[0]['last_rating']);
+            self::assertSame(1, (int)$reviewed[0]['correct_count']);
+            self::assertNotSame($items, $reviewed);
+            self::assertSame(200, $controller->tool($id, 'integration-answer', 'check_answer',
+                ['answer' => 'Firewall', 'confidence' => 'sure'])->getStatus());
+            self::assertSame($reviewed, $this->tutorRows('learning_leitner_items'), 'retry cannot schedule twice');
+
+            $this->container->get(TrainingService::class)->startSession($poolId, $this->uid, 1, 'exam');
+            $locked = $controller->tool($id, 'integration-locked', 'next_card');
+            self::assertSame(423, $locked->getStatus());
+            self::assertSame('exam_active', $locked->getData()['error']);
+            self::assertSame($reviewed, $this->tutorRows('learning_leitner_items'), 'exam denial cannot change FSRS');
+
+            $events = $this->tutorRows('learning_tutor_events');
+            $turnEvents = array_filter($events, static fn(array $e): bool => $e['call_id'] === 'msg-integration-turn');
+            self::assertCount(1, $turnEvents);
+            $event = array_values($turnEvents)[0];
+            self::assertSame(['move' => 'socratic_probe', 'source' => 'model'], json_decode($event['payload_json'], true));
+            foreach ([$this->promptMarker, $this->replyMarker] as $marker) {
+                self::assertStringNotContainsString($marker, json_encode($events, JSON_THROW_ON_ERROR));
+                self::assertStringNotContainsString($marker, json_encode($this->tutorRows('learning_tutor_sessions'), JSON_THROW_ON_ERROR));
+            }
+            $this->assertNoMarkerLeaked();
+        } finally {
+            foreach (['learning_tutor_events', 'learning_tutor_miscon', 'learning_tutor_sessions', 'learning_leitner_items'] as $table) {
+                $this->deleteWhere($table, 'user_id', [$this->uid]);
+            }
+            $this->deleteWhere('learning_sessions', 'pool_id', [$poolId]);
+            if ($questionIds !== []) {
+                $this->deleteWhere('learning_answers', 'question_id', $questionIds);
+                $this->deleteWhere('learning_questions', 'id', $questionIds);
+            }
+        }
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function tutorRows(string $table): array {
+        $qb = $this->db->getQueryBuilder();
+        $result = $qb->select('*')->from($table)
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($this->uid)))
+            ->orderBy('id')->executeQuery();
+        $rows = $result->fetchAll();
+        $result->closeCursor();
+        return $rows;
     }
 
     public function testProviderErrorAndConnectionTestLeaveNoContentOrKeyInLogOrAudit(): void {

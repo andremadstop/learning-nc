@@ -1764,6 +1764,55 @@
   "TranslationController::translatedQuestion": {
    "NoAdminRequired": true
   },
+  "TutorController::end": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "TutorController::selfAssess": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "TutorController::show": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    120,
+    60
+   ]
+  },
+  "TutorController::start": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "TutorController::state": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    120,
+    60
+   ]
+  },
+  "TutorController::tool": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "TutorController::turn": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    15,
+    60
+   ]
+  },
   "UserStateController::answerChallenge": {
    "NoAdminRequired": true,
    "userRateLimit": [

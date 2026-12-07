@@ -4201,5 +4201,13 @@ OC.L10N.register(
     "What is the core problem in the scenario?" : "Was ist das Kernproblem im Szenario?",
     "Focus on the word %s. What does it ask you to prioritize or exclude?" : "Achte auf das Wort %s. Was sollst du damit priorisieren oder ausschließen?",
     "Rule out this option and compare the remaining choices." : "Schließe diese Option aus und vergleiche die verbleibenden Möglichkeiten.",
+    "How sure are you — sure or unsure?" : "Wie sicher bist du — sicher oder unsicher?",
+    "Correct." : "Richtig.",
+    "Compare your choice with the correct answer. What is the key difference?" : "Vergleiche deine Auswahl mit der richtigen Antwort. Was ist der entscheidende Unterschied?",
+    "Compare your answer with the model answer, then assess what you recalled." : "Vergleiche deine Antwort mit der Musterlösung und bewerte dann, woran du dich erinnert hast.",
+    "Explain the key idea in your own words." : "Erkläre die Kernaussage in deinen eigenen Worten.",
+    "What do you recall about this problem?" : "Woran erinnerst du dich bei diesem Problem?",
+    "Compare the options. Which one best addresses the question?" : "Vergleiche die Optionen. Welche beantwortet die Frage am besten?",
+    "Continue with the next card when you are ready." : "Mach mit der nächsten Karte weiter, wenn du bereit bist.",
 },
 "nplurals=2; plural=(n != 1);");

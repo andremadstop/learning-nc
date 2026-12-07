@@ -4201,5 +4201,13 @@ OC.L10N.register(
     "What is the core problem in the scenario?" : "What is the core problem in the scenario?",
     "Focus on the word %s. What does it ask you to prioritize or exclude?" : "Focus on the word %s. What does it ask you to prioritize or exclude?",
     "Rule out this option and compare the remaining choices." : "Rule out this option and compare the remaining choices.",
+    "How sure are you — sure or unsure?" : "How sure are you — sure or unsure?",
+    "Correct." : "Correct.",
+    "Compare your choice with the correct answer. What is the key difference?" : "Compare your choice with the correct answer. What is the key difference?",
+    "Compare your answer with the model answer, then assess what you recalled." : "Compare your answer with the model answer, then assess what you recalled.",
+    "Explain the key idea in your own words." : "Explain the key idea in your own words.",
+    "What do you recall about this problem?" : "What do you recall about this problem?",
+    "Compare the options. Which one best addresses the question?" : "Compare the options. Which one best addresses the question?",
+    "Continue with the next card when you are ready." : "Continue with the next card when you are ready.",
 },
 "nplurals=2; plural=(n != 1);");

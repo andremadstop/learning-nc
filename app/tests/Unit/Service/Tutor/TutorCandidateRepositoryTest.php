@@ -46,7 +46,7 @@ class TutorCandidateRepositoryTest extends TestCase {
             $byField[$c['type'] . ':' . $c['left']] = $c['right']['value'];
         }
         $this->assertSame([2], $byField['in:q.pool_id']);
-        $this->assertSame('pbq', $byField['neq:q.type']);
+        $this->assertSame('pbq', $byField['neq:q.question_type']);
         $this->assertSame([11, 12], $byField['in:q.id']);
         $this->assertSame([13], $byField['notIn:q.id']);
         $join = json_encode($qb->joins[0]);
