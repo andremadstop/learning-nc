@@ -26,6 +26,7 @@ return [
         ['name' => 'page#index', 'url' => '/dashboard', 'verb' => 'GET', 'postfix' => 'dashboard'],
         ['name' => 'page#index', 'url' => '/virtuprof', 'verb' => 'GET', 'postfix' => 'virtuprof'],
         ['name' => 'page#index', 'url' => '/pools', 'verb' => 'GET', 'postfix' => 'pools'],
+        ['name' => 'page#index', 'url' => '/tutor', 'verb' => 'GET', 'postfix' => 'tutor'],
 
         // Pools
         ['name' => 'pool#index', 'url' => '/api/pools', 'verb' => 'GET'],

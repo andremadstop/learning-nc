@@ -227,6 +227,7 @@ Error: page#index: Missing @return annotation
 Error: page#index: Missing @return annotation
 Error: page#index: Missing @return annotation
 Error: page#index: Missing @return annotation
+Error: page#index: Missing @return annotation
 Error: pool#create: Missing @return annotation
 Error: pool#destroy: Missing @return annotation
 Error: pool#inMyCourses: Missing @return annotation
