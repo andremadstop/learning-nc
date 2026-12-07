@@ -32,7 +32,7 @@ class LeitnerService {
     private FsrsService $fsrsService;
     private RichFeedbackService $richFeedbackService;
 
-    public function __construct(IDBConnection $db, PoolMapper $poolMapper, PoolShareMapper $shareMapper, BadgeService $badgeService, StreakService $streakService, XpService $xpService, ICacheFactory $cacheFactory, TranslationService $translationService, IConfig $config, CourseService $courseService, LernprofilService $lernprofilService, FsrsService $fsrsService, ?RichFeedbackService $richFeedbackService = null, private ?QuestionMediaService $questionMediaService = null) {
+    public function __construct(IDBConnection $db, PoolMapper $poolMapper, PoolShareMapper $shareMapper, BadgeService $badgeService, StreakService $streakService, XpService $xpService, ICacheFactory $cacheFactory, TranslationService $translationService, IConfig $config, CourseService $courseService, LernprofilService $lernprofilService, FsrsService $fsrsService, ?RichFeedbackService $richFeedbackService = null, private ?QuestionMediaService $questionMediaService = null, private ?QuestionService $questionService = null) {
         $this->richFeedbackService = $richFeedbackService ?? new RichFeedbackService($db, $translationService);
         $this->db = $db;
         $this->poolMapper = $poolMapper;
@@ -551,177 +551,30 @@ class LeitnerService {
             $correct = filter_var($ansRow['is_correct'], FILTER_VALIDATE_BOOLEAN);
         }
 
-        $currentBox = (int)$item['box'];
-        $firstFsrsReview = !isset($item['last_rating']) || $item['last_rating'] === '';
-        $rating = !$preview ? $this->resolveRating($correct, $rating) : null;
-        $fsrsResult = null;
-        $newBox = $currentBox;
-        $nextReview = (int)$item['next_review'];
-
-        if (!$preview) {
-            $fsrsResult = $this->resolveFsrsResult($item, (int)$rating);
-            $newBox = $this->mapRatingToBox($currentBox, (int)$rating);
-            $nextReview = time() + ((int)$fsrsResult['interval_days'] * 86400);
+        if ($preview) {
+            $levelBefore = $this->xpService->calculateXp($userId)['level'];
+            $response = [
+                'old_box' => (int)$item['box'],
+                'new_box' => (int)$item['box'],
+                'next_review' => (int)$item['next_review'],
+                'correct' => $correct,
+                'preview' => true,
+                'awaiting_rating' => true,
+                'first_fsrs_review' => !isset($item['last_rating']) || $item['last_rating'] === '',
+                'rating' => null,
+                'stability' => null,
+                'difficulty' => null,
+                'retrievability' => null,
+                'interval_days' => null,
+                'newly_earned_badges' => [],
+                'level_before' => $levelBefore,
+                'level_after' => $levelBefore,
+            ];
+        } else {
+            $response = $this->applyReview($item, $userId, $correct, $this->resolveRating($correct, $rating), $streakDays);
         }
-
-        $correctCount = (int)$item['correct_count'] + ($correct ? 1 : 0);
-        $incorrectCount = (int)$item['incorrect_count'] + ($correct ? 0 : 1);
-
-        // Read level before XP increment for level-up detection
-        $levelBefore = $this->xpService->calculateXp($userId)['level'];
-
-        $response = [
-            'old_box' => $currentBox,
-            'new_box' => $newBox,
-            'next_review' => $nextReview,
-            'correct' => $correct,
-            'preview' => $preview,
-            'awaiting_rating' => $preview,
-            'first_fsrs_review' => $firstFsrsReview,
-            'rating' => $rating,
-            'stability' => $fsrsResult['stability'] ?? null,
-            'difficulty' => $fsrsResult['difficulty'] ?? null,
-            'retrievability' => $fsrsResult['retrievability'] ?? null,
-            'interval_days' => $fsrsResult['interval_days'] ?? null,
-            'newly_earned_badges' => [],
-            'level_before' => $levelBefore,
-            'level_after' => $levelBefore,
-            'pbq_points' => $pbqPoints ?? null,
-            'pbq_max_points' => $pbqMaxPoints ?? null,
-        ];
-
-        $xpAwarded = false;
-
-        if (!$preview) {
-            // === Write phase (all atomic) ===
-            $this->db->beginTransaction();
-            try {
-            // Optimistic update on Leitner item — guards box AND correct_count for Box-5→5 safety (R2 #1+#2)
-                $qb = $this->db->getQueryBuilder();
-                $qb->update('learning_leitner_items')
-                   ->set('box', $qb->createNamedParameter($newBox))
-                   ->set('next_review', $qb->createNamedParameter($nextReview))
-                   ->set('last_reviewed', $qb->createNamedParameter(time()))
-                   ->set('stability', $qb->createNamedParameter($fsrsResult['stability']))
-                   ->set('difficulty', $qb->createNamedParameter($fsrsResult['difficulty']))
-                   ->set('last_rating', $qb->createNamedParameter($rating))
-                   ->set('correct_count', $qb->createNamedParameter($correctCount))
-                   ->set('incorrect_count', $qb->createNamedParameter($incorrectCount))
-                   ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
-                   ->andWhere($qb->expr()->eq('box', $qb->createNamedParameter($currentBox)))
-                   ->andWhere($qb->expr()->eq('correct_count', $qb->createNamedParameter((int)$item['correct_count'])))
-                   ->andWhere($qb->expr()->eq('incorrect_count', $qb->createNamedParameter((int)$item['incorrect_count'])));
-                $affected = $qb->executeStatement();
-
-                if ($affected === 0) {
-                    // R2 #3: single rollback point — let catch handle it
-                    throw new \Exception('Concurrent modification — please retry');
-                }
-
-                // Demotion handling AFTER item update (recalc sees correct box value)
-                if ($currentBox === 5 && $newBox < 5) {
-                    $dqb = $this->db->getQueryBuilder();
-                    $dqb->update('learning_user_stats')
-                        ->set('total_mastered', $dqb->createFunction('CASE WHEN total_mastered > 0 THEN total_mastered - 1 ELSE 0 END'))
-                        ->set('updated_at', $dqb->createNamedParameter(time()))
-                        ->where($dqb->expr()->eq('user_id', $dqb->createNamedParameter($userId)));
-                    $demoted = $dqb->executeStatement();
-
-                    if ($demoted === 0) {
-                        $this->xpService->updateUserStats($userId);
-                    }
-                }
-
-                // Award Leitner XP: rating-based XP (Again=0, Hard=2, Good=5, Easy=7)
-                if ($correct) {
-                    $leitnerXp = $this->xpService->applyMultiplier($this->resolveLeitnerBaseXp((int)$rating), $streakDays);
-
-                    // R2 #1: Only award mastery bonus on actual promotion (Box <5 → 5), not Box 5→5
-                    if ($currentBox < 5 && $newBox === 5) {
-                        $leitnerXp += $this->xpService->applyMultiplier(25, $streakDays);
-                        // DB-only badge insert, no notifications (post-commit pattern)
-                        $response['newly_earned_badges'] = $this->badgeService->checkAndAward($userId, 'leitner_mastery', [], false);
-
-                        // Increment denormalized mastered count
-                        $mqb = $this->db->getQueryBuilder();
-                        $mqb->update('learning_user_stats')
-                            ->set('total_mastered', $mqb->createFunction('total_mastered + 1'))
-                            ->set('updated_at', $mqb->createNamedParameter(time()))
-                            ->where($mqb->expr()->eq('user_id', $mqb->createNamedParameter($userId)));
-                        $mqb->executeStatement();
-                    }
-
-                    // Skip syncLevel inside transaction (defer to after commit)
-                    if ($leitnerXp > 0) {
-                        $this->xpService->incrementLeitnerXp($userId, $leitnerXp, true);
-                        $xpAwarded = true;
-                    }
-                }
-
-                $this->db->commit();
-            } catch (\Throwable $e) {
-                $this->db->rollBack();
-                throw $e;
-            }
-        }
-
-        if (!$preview) {
-            // === Post-commit side effects ===
-
-            // Sync level after XP increment (Gemini #2: outside transaction)
-            if ($correct) {
-                if ($xpAwarded) {
-                    $this->xpService->syncLevel($userId);
-                    $response['level_after'] = $this->xpService->calculateXp($userId)['level'];
-                }
-
-                // trouble_fixer badge: correct answer promoting from box 1
-                if ($currentBox === 1 && $newBox >= 2) {
-                    // notify=false: the dispatchNotifications() call below sends every badge of
-                    // this answer once; notifying here as well sent this one twice (audit #76).
-                    $troubleBadges = $this->badgeService->checkAndAward($userId, 'trouble_fix', [], false);
-                    $response['newly_earned_badges'] = array_merge($response['newly_earned_badges'], $troubleBadges);
-                }
-            }
-
-            // Daily goal XP bonus: +10 XP when daily goal reached for the first time today
-            $todayStart = strtotime('today midnight');
-            $qb = $this->db->getQueryBuilder();
-            $qb->select($qb->createFunction('COUNT(*) as cnt'))
-               ->from('learning_leitner_items')
-               ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-               ->andWhere($qb->expr()->gte('last_reviewed', $qb->createNamedParameter($todayStart)));
-            $result = $qb->executeQuery();
-            $cardsToday = (int)$result->fetch()['cnt'];
-            $result->closeCursor();
-
-            // Check daily goal
-            $qb = $this->db->getQueryBuilder();
-            $qb->select('daily_goal')
-               ->from('learning_user_stats')
-               ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
-            $result = $qb->executeQuery();
-            $goalRow = $result->fetch();
-            $result->closeCursor();
-            $dailyGoal = (int)($goalRow['daily_goal'] ?? 20);
-
-            // Award bonus exactly when crossing the threshold (cardsToday == dailyGoal)
-            if ($cardsToday === $dailyGoal) {
-                $goalBonus = $this->xpService->applyMultiplier(10, $streakDays);
-                $this->xpService->incrementLeitnerXp($userId, $goalBonus);
-            }
-
-            // Dispatch badge notifications after commit (Codex #2)
-            if (!empty($response['newly_earned_badges'])) {
-                $this->badgeService->dispatchNotifications($userId, $response['newly_earned_badges']);
-            }
-
-            // Invalidate cache AFTER commit
-            $this->cacheFactory->createDistributed('learning')->remove('user_state_' . $userId);
-
-            // PROF-04: Passively invalidate Lernprofil cache so next GET /api/profile is fresh
-            $this->lernprofilService->invalidateCache($userId);
-        }
+        $response['pbq_points'] = $pbqPoints ?? null;
+        $response['pbq_max_points'] = $pbqMaxPoints ?? null;
 
         // SECURITY: Suppress correct answer details during active exam to prevent oracle attack
         $poolId = (int)$item['pool_id'];
@@ -766,6 +619,257 @@ class LeitnerService {
         $response['correct_answer_texts'] = $allCorrectTexts;
 
         return $response + $this->richFeedbackFor($questionId, $contentLanguage, $userId);
+    }
+
+    /** Record the learner's explicit self-assessment without scoring their answer again. */
+    public function recordSelfRatedReview(int $itemId, string $userId, int $rating, ?string $lang = null): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+           ->from('learning_leitner_items')
+           ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
+           ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $result = $qb->executeQuery();
+        $item = $result->fetch();
+        $result->closeCursor();
+        if (!$item) {
+            throw new \Exception('Item not found');
+        }
+        $poolId = (int)$item['pool_id'];
+        $this->assertLeitnerOpen($poolId, $userId);
+        if (ExamLock::isActiveOnPool($this->db, $poolId, $userId)) {
+            throw new ForbiddenException('Self-assessment is unavailable during an active exam');
+        }
+        if (!in_array($rating, [1, 2, 3], true)) {
+            throw new \InvalidArgumentException('Self-assessment rating must be between 1 and 3');
+        }
+
+        $streak = $this->streakService->getStreak($userId);
+        // The review result has no solution texts to translate; lang is reserved for callers.
+        return $this->applyReview($item, $userId, $rating >= 2, $rating, $streak['current_streak']);
+    }
+
+    /** Find or create the user's item; the unique key deliberately does not include pool_id. */
+    public function ensureItem(string $userId, int $poolId, int $questionId): int {
+        // Optional only for existing hand-built services; never bypass access without it.
+        if ($this->questionService === null || !$this->questionService->hasPoolAccess($poolId, $userId)) {
+            throw new ForbiddenException('Pool not found or no access');
+        }
+        // Do not let an accessible pool authorize an unrelated question, even for an existing item.
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id')->from('learning_questions')
+           ->where($qb->expr()->eq('id', $qb->createNamedParameter($questionId)))
+           ->andWhere($qb->expr()->eq('pool_id', $qb->createNamedParameter($poolId)));
+        $result = $qb->executeQuery();
+        $question = $result->fetch();
+        $result->closeCursor();
+        if (!$question) {
+            throw new \InvalidArgumentException('Question not found in pool');
+        }
+
+        $existingId = $this->findItemId($userId, $questionId);
+        if ($existingId !== null) {
+            return $existingId;
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->insert('learning_leitner_items')->values([
+                'user_id' => $qb->createNamedParameter($userId),
+                'pool_id' => $qb->createNamedParameter($poolId),
+                'question_id' => $qb->createNamedParameter($questionId),
+                'box' => $qb->createNamedParameter(1),
+                'next_review' => $qb->createNamedParameter(time()),
+                'correct_count' => $qb->createNamedParameter(0),
+                'incorrect_count' => $qb->createNamedParameter(0),
+            ]);
+            $qb->executeStatement();
+            $id = (int)$qb->getLastInsertId();
+            $this->db->commit();
+            return $id;
+        } catch (\Throwable $e) {
+            // Roll back before re-reading so a UNIQUE violation does not poison PostgreSQL.
+            $this->db->rollBack();
+            if ($e instanceof \OCP\DB\Exception && $e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                $existingId = $this->findItemId($userId, $questionId);
+                if ($existingId !== null) {
+                    return $existingId;
+                }
+            }
+            throw $e;
+        }
+    }
+
+    private function findItemId(string $userId, int $questionId): ?int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id')->from('learning_leitner_items')
+           ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+           ->andWhere($qb->expr()->eq('question_id', $qb->createNamedParameter($questionId)));
+        $result = $qb->executeQuery();
+        $row = $result->fetch();
+        $result->closeCursor();
+        return $row === false ? null : (int)$row['id'];
+    }
+
+    /** Apply one review atomically, then dispatch the existing post-commit effects. */
+    private function applyReview(array $item, string $userId, bool $correct, int $rating, int $streakDays): array {
+        $itemId = (int)$item['id'];
+        $currentBox = (int)$item['box'];
+        $firstFsrsReview = !isset($item['last_rating']) || $item['last_rating'] === '';
+        $fsrsResult = $this->resolveFsrsResult($item, $rating);
+        $newBox = $this->mapRatingToBox($currentBox, $rating);
+        $nextReview = time() + ((int)$fsrsResult['interval_days'] * 86400);
+        $correctCount = (int)$item['correct_count'] + ($correct ? 1 : 0);
+        $incorrectCount = (int)$item['incorrect_count'] + ($correct ? 0 : 1);
+        $levelBefore = $this->xpService->calculateXp($userId)['level'];
+
+        $response = [
+            'old_box' => $currentBox,
+            'new_box' => $newBox,
+            'next_review' => $nextReview,
+            'correct' => $correct,
+            'preview' => false,
+            'awaiting_rating' => false,
+            'first_fsrs_review' => $firstFsrsReview,
+            'rating' => $rating,
+            'stability' => $fsrsResult['stability'],
+            'difficulty' => $fsrsResult['difficulty'],
+            'retrievability' => $fsrsResult['retrievability'],
+            'interval_days' => $fsrsResult['interval_days'],
+            'newly_earned_badges' => [],
+            'level_before' => $levelBefore,
+            'level_after' => $levelBefore,
+        ];
+        $xpAwarded = false;
+
+        // === Write phase (all atomic) ===
+        $this->db->beginTransaction();
+        try {
+            // Optimistic update on Leitner item — guards box AND correct_count for Box-5→5 safety (R2 #1+#2)
+            $qb = $this->db->getQueryBuilder();
+            $qb->update('learning_leitner_items')
+               ->set('box', $qb->createNamedParameter($newBox))
+               ->set('next_review', $qb->createNamedParameter($nextReview))
+               ->set('last_reviewed', $qb->createNamedParameter(time()))
+               ->set('stability', $qb->createNamedParameter($fsrsResult['stability']))
+               ->set('difficulty', $qb->createNamedParameter($fsrsResult['difficulty']))
+               ->set('last_rating', $qb->createNamedParameter($rating))
+               ->set('correct_count', $qb->createNamedParameter($correctCount))
+               ->set('incorrect_count', $qb->createNamedParameter($incorrectCount))
+               ->where($qb->expr()->eq('id', $qb->createNamedParameter($itemId)))
+               ->andWhere($qb->expr()->eq('box', $qb->createNamedParameter($currentBox)))
+               ->andWhere($qb->expr()->eq('correct_count', $qb->createNamedParameter((int)$item['correct_count'])))
+               ->andWhere($qb->expr()->eq('incorrect_count', $qb->createNamedParameter((int)$item['incorrect_count'])));
+            $affected = $qb->executeStatement();
+
+            if ($affected === 0) {
+                // R2 #3: single rollback point — let catch handle it
+                throw new \Exception('Concurrent modification — please retry');
+            }
+
+            // Demotion handling AFTER item update (recalc sees correct box value)
+            if ($currentBox === 5 && $newBox < 5) {
+                $dqb = $this->db->getQueryBuilder();
+                $dqb->update('learning_user_stats')
+                    ->set('total_mastered', $dqb->createFunction('CASE WHEN total_mastered > 0 THEN total_mastered - 1 ELSE 0 END'))
+                    ->set('updated_at', $dqb->createNamedParameter(time()))
+                    ->where($dqb->expr()->eq('user_id', $dqb->createNamedParameter($userId)));
+                $demoted = $dqb->executeStatement();
+
+                if ($demoted === 0) {
+                    $this->xpService->updateUserStats($userId);
+                }
+            }
+
+            // Award Leitner XP: rating-based XP (Again=0, Hard=2, Good=5, Easy=7)
+            if ($correct) {
+                $leitnerXp = $this->xpService->applyMultiplier($this->resolveLeitnerBaseXp((int)$rating), $streakDays);
+
+                // R2 #1: Only award mastery bonus on actual promotion (Box <5 → 5), not Box 5→5
+                if ($currentBox < 5 && $newBox === 5) {
+                    $leitnerXp += $this->xpService->applyMultiplier(25, $streakDays);
+                    // DB-only badge insert, no notifications (post-commit pattern)
+                    $response['newly_earned_badges'] = $this->badgeService->checkAndAward($userId, 'leitner_mastery', [], false);
+
+                    // Increment denormalized mastered count
+                    $mqb = $this->db->getQueryBuilder();
+                    $mqb->update('learning_user_stats')
+                        ->set('total_mastered', $mqb->createFunction('total_mastered + 1'))
+                        ->set('updated_at', $mqb->createNamedParameter(time()))
+                        ->where($mqb->expr()->eq('user_id', $mqb->createNamedParameter($userId)));
+                    $mqb->executeStatement();
+                }
+
+                // Skip syncLevel inside transaction (defer to after commit)
+                if ($leitnerXp > 0) {
+                    $this->xpService->incrementLeitnerXp($userId, $leitnerXp, true);
+                    $xpAwarded = true;
+                }
+            }
+
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+
+        // === Post-commit side effects ===
+
+        // Sync level after XP increment (Gemini #2: outside transaction)
+        if ($correct) {
+            if ($xpAwarded) {
+                $this->xpService->syncLevel($userId);
+                $response['level_after'] = $this->xpService->calculateXp($userId)['level'];
+            }
+
+            // trouble_fixer badge: correct answer promoting from box 1
+            if ($currentBox === 1 && $newBox >= 2) {
+                // notify=false: the dispatchNotifications() call below sends every badge of
+                // this answer once; notifying here as well sent this one twice (audit #76).
+                $troubleBadges = $this->badgeService->checkAndAward($userId, 'trouble_fix', [], false);
+                $response['newly_earned_badges'] = array_merge($response['newly_earned_badges'], $troubleBadges);
+            }
+        }
+
+        // Daily goal XP bonus: +10 XP when daily goal reached for the first time today
+        $todayStart = strtotime('today midnight');
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->createFunction('COUNT(*) as cnt'))
+           ->from('learning_leitner_items')
+           ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+           ->andWhere($qb->expr()->gte('last_reviewed', $qb->createNamedParameter($todayStart)));
+        $result = $qb->executeQuery();
+        $cardsToday = (int)$result->fetch()['cnt'];
+        $result->closeCursor();
+
+        // Check daily goal
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('daily_goal')
+           ->from('learning_user_stats')
+           ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        $result = $qb->executeQuery();
+        $goalRow = $result->fetch();
+        $result->closeCursor();
+        $dailyGoal = (int)($goalRow['daily_goal'] ?? 20);
+
+        // Award bonus exactly when crossing the threshold (cardsToday == dailyGoal)
+        if ($cardsToday === $dailyGoal) {
+            $goalBonus = $this->xpService->applyMultiplier(10, $streakDays);
+            $this->xpService->incrementLeitnerXp($userId, $goalBonus);
+        }
+
+        // Dispatch badge notifications after commit (Codex #2)
+        if (!empty($response['newly_earned_badges'])) {
+            $this->badgeService->dispatchNotifications($userId, $response['newly_earned_badges']);
+        }
+
+        // Invalidate cache AFTER commit
+        $this->cacheFactory->createDistributed('learning')->remove('user_state_' . $userId);
+
+        // PROF-04: Passively invalidate Lernprofil cache so next GET /api/profile is fresh
+        $this->lernprofilService->invalidateCache($userId);
+
+        return $response;
     }
 
     /**
