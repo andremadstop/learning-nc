@@ -6,6 +6,11 @@
           <h2>{{ effectiveUserRole === 'student' ? t('learning', 'Learning') : t('learning', 'Learning - Spaced Repetition') }}</h2>
         </div>
 
+        <!-- The tutor sent the learner here: one click goes back to the open session. -->
+        <NcButton v-if="tutorReturnPending" variant="secondary" class="tutor-return-btn" @click="backToTutor">
+          {{ t('learning', 'Back to the tutor') }}
+        </NcButton>
+
         <!-- GitHub #34: the student view hides Manage, pool creation and import. It is
              persisted in localStorage, so it must stay visible and switchable from every page. -->
         <NcNoteCard v-if="studentViewActive" type="warning" class="student-view-banner">
@@ -561,6 +566,7 @@ import { useOptionalQuestionMediaPrefsStore } from './stores/questionMediaPrefsS
 import { setCelebrationGate } from './confetti.js';
 import { moveTablistFocus } from './utils/tablistKeydown.js';
 import { getState as getTutorState, tutorTabVisible } from './services/TutorService.js';
+import { tutorReturn, clearTutorReturn } from './utils/tutorReturn.js';
 
 // GitHub #46: the pool window's learner modes, hidden for editors behind the practise switch.
 const LEARNER_POOL_MODES = ['train', 'leitner', 'exam', 'gameshow'];
@@ -688,6 +694,9 @@ export default {
     };
   },
   computed: {
+    tutorReturnPending() {
+      return tutorReturn.value !== null && this.$route?.name !== 'tutor';
+    },
     effectiveUserRole() {
       return this.studentViewOverride && this.userRole === 'instructor' ? 'student' : this.userRole;
     },
@@ -980,8 +989,14 @@ export default {
         this.handleTutorAvailability(visible);
       }
     },
+    backToTutor() {
+      this.pushAppRoute({ name: 'tutor' });
+    },
     handleTutorAvailability(visible) {
       this.tutorAvailable = visible === true;
+      if (!this.tutorAvailable) {
+        clearTutorReturn();
+      }
       if (!this.tutorAvailable && this.mainView === 'tutor') {
         this.pushAppRoute(this.routeLocationForView(this.userRole === 'student' ? 'dashboard' : 'courses'), true);
       }

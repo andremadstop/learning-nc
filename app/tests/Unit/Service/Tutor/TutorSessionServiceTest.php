@@ -231,6 +231,11 @@ class TutorSessionServiceTest extends TestCase {
         yield ['recall_given', ['len' => 'private text'], null];
         yield ['unknown', [], null];
         yield ['answer_checked', [], ['nested' => ['answer_text' => 'private text']]];
+        yield ['material_ref', ['ref' => 'm' . '0123456789abcdef0123456789abcdef', 'kind' => 'chunk', 'src' => 'Some prose about the topic', 'id' => 5], null];
+        yield ['material_ref', ['ref' => 'm0123456789abcdef0123456789abcdef', 'kind' => 'chunk', 'src' => 'course_material', 'id' => -1], null];
+        yield ['material_ref', ['ref' => 'm0123456789abcdef0123456789abcdef', 'kind' => 'chunk', 'src' => 'course_material', 'id' => 5, 'title' => 'x'], null];
+        yield ['material_ref', ['ref' => 'm0123456789abcdef0123456789abcdef', 'kind' => 'chunk', 'src' => 'course_material', 'id' => 'five'], null];
+        yield ['navigated', ['view' => 'a view with spaces'], null];
     }
 
     #[DataProvider('invalidEvents')]

@@ -237,6 +237,7 @@ final class TutorTurnServiceTest extends TestCase {
                 self::assertTrue($unlocked);
                 self::assertCount(1, $material);
                 self::assertSame('Own material', $material[0]['text']);
+                self::assertSame('course_material', $material[0]['origin']);
                 return 'safe prompt';
             });
         $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);

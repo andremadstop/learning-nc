@@ -37,7 +37,7 @@ function findIn(root, sel) {
 	return el ? elementWrapper(el) : { exists: () => false }
 }
 
-export function mount(component, { props = {} } = {}) {
+export function mount(component, { props = {}, globals = {} } = {}) {
 	const state = reactive({ ...props })
 	const events = {}
 	const handlers = {}
@@ -51,6 +51,7 @@ export function mount(component, { props = {} } = {}) {
 	const app = createApp({ render: () => h(component, { ...state, ...handlers }) })
 	// The app registers t() as a template global (main.js); some components rely on it.
 	app.config.globalProperties.t = (a, text, vars) => (vars ? text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k])) : text)
+	Object.assign(app.config.globalProperties, globals)
 	app.mount(host)
 	return {
 		...elementWrapper(host),

@@ -149,8 +149,8 @@ class TutorTurnService {
                 && $chunk->getUserId() !== $uid) {
                 continue;
             }
-            $material[] = ['text' => $clean($chunk->getText()), 'source' => $clean($chunk->getSourceFile()),
-                'chapter' => $clean($chunk->getChapter() ?? '')];
+            $material[] = ['origin' => 'course_material', 'text' => $clean($chunk->getText()),
+                'source' => $clean($chunk->getSourceFile()), 'chapter' => $clean($chunk->getChapter() ?? '')];
         }
         return $material;
     }

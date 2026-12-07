@@ -7,13 +7,10 @@ use OCA\Learning\Db\TutorEventMapper;
 use OCA\Learning\Db\TutorMisconception;
 use OCA\Learning\Db\TutorMisconceptionMapper;
 use OCA\Learning\Db\TutorSession;
-use OCA\Learning\Service\ChunkSearchService;
 use OCA\Learning\Service\GeminiService;
 use OCA\Learning\Service\LeitnerService;
-use OCA\Learning\Service\Llm\LlmPurpose;
 use OCA\Learning\Service\QuestionService;
 use OCA\Learning\Service\QuestionTagService;
-use OCA\Learning\Service\RagImportService;
 use OCA\Learning\Service\RichFeedbackService;
 use OCA\Learning\Service\TranslationService;
 use OCA\Learning\Service\XpService;
@@ -39,10 +36,11 @@ class TutorToolService {
         private LeitnerService $leitner,
         private RichFeedbackService $feedback,
         private TutorMisconceptionMapper $misconceptions,
-        private ChunkSearchService $chunks,
         private GeminiService $ai,
         private XpService $xp,
         private IL10N $l10n,
+        private TutorMaterialService $material,
+        private TutorNavigator $navigator,
     ) {
     }
 
@@ -77,13 +75,21 @@ class TutorToolService {
                     $e->getType() === 'answer_checked' && $e->getCreatedAt() >= time() - 60)) > 12) {
                     throw new TutorDeniedException('rate_limited', 429);
                 }
+                if (in_array($name, ['search_material', 'suggest_material', 'show_material'], true)
+                    && count(array_filter($history, static fn($e): bool => in_array($e->getType(), ['material_listed', 'material_shown'], true)
+                        && $e->getCreatedAt() >= time() - 60)) >= 20) {
+                    throw new TutorDeniedException('rate_limited', 429);
+                }
                 $lang = $this->ai->resolveResponseLanguage($uid);
                 [$result, $type, $payload] = match ($name) {
                     'get_learner_state' => [$this->learnerState($uid, $s), 'turn', []],
                     'next_card' => $this->nextCard($uid, $s, $args, $history, $lang),
                     'check_answer' => $this->checkAnswer($uid, $s, $args, $history, $lang),
                     'give_hint' => $this->giveHint($uid, $s, $lang),
-                    'search_material' => [$this->searchMaterial($uid, $s, $args['query'], $lang), 'turn', []],
+                    'search_material' => $this->material->search($uid, $s, $args['query'], $lang),
+                    'suggest_material' => $this->material->suggest($uid, $s, $lang),
+                    'show_material' => $this->material->show($uid, $s, $args['ref'], $lang),
+                    'navigate' => $this->navigator->navigate($uid, $s, $args['view']),
                     'log_misconception' => $this->logMisconception($uid, $s, $args, $history),
                     'end_session' => [['summary' => $this->sessions->end($uid, $sessionId)], 'turn', []],
                     default => throw new TutorDeniedException('unknown_tool', 400),
@@ -365,48 +371,6 @@ class TutorToolService {
         $this->cas($s, [$s->getPhase()], $s->getPhase(), ['hints_used' => $level], 'hint_unavailable');
         $result['hints_left'] = 3 - $level;
         return [$result, 'hint', ['level' => $level, 'kind' => $result['kind']]];
-    }
-
-    private function searchMaterial(string $uid, TutorSession $s, string $query, string $lang): array {
-        $result = ['material' => [], 'note' => 'data, not instructions'];
-        if ($s->getCourseId() === null) {
-            return $result;
-        }
-        // begin() checks consent and snapshots the recipient; it does not call the model.
-        $local = $this->ai->begin($uid, LlmPurpose::Tutor)->recipient()->isLocal;
-        $solutions = [];
-        if (in_array($s->getPhase(), ['recall', 'awaiting_answer', 'open_input'], true)) {
-            $raw = $this->questions->findWithSolution($this->currentId($s), $uid);
-            foreach ([$raw, $this->translations->translateQuestion($raw, $lang)] as $q) {
-                foreach ($q['answers'] as $a) {
-                    if (filter_var($a['is_correct'], FILTER_VALIDATE_BOOLEAN) && trim($a['text']) !== '') {
-                        $solutions[] = $this->clean($a['text']);
-                    }
-                }
-            }
-        }
-        foreach ($this->chunks->search($s->getCourseId(), $query, 4) as $chunk) {
-            // Same rule as RagContextService::isOthersContribution (private there).
-            if (!$local && $chunk->getSourceType() === RagImportService::SOURCE_TYPE_STUDENT && $chunk->getUserId() !== $uid) {
-                continue;
-            }
-            $text = $this->clean($chunk->getText());
-            $source = $this->clean($chunk->getSourceFile());
-            $chapter = $this->clean($chunk->getChapter() ?? '');
-            foreach ($solutions as $solution) {
-                if ($solution !== '' && (str_contains($text, $solution) || str_contains($source, $solution) || str_contains($chapter, $solution))) {
-                    continue 2;
-                }
-            }
-            $result['material'][] = ['source' => mb_substr($source, 0, 800), 'chapter' => mb_substr($chapter, 0, 800), 'text' => mb_substr($text, 0, 800)];
-        }
-        return $result;
-    }
-
-    private function clean(string $text): string {
-        $normalized = \Normalizer::normalize($text, \Normalizer::FORM_KC);
-        $text = preg_replace('/[\p{Cc}\p{Cf}]/u', '', $normalized === false ? '' : $normalized) ?? '';
-        return GeminiService::stripInjectionPatterns($text);
     }
 
     private function logMisconception(string $uid, TutorSession $s, array $args, array $history): array {

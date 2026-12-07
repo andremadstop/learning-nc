@@ -146,6 +146,27 @@ final class TutorControllerTest extends TestCase {
             $this->controller->tool(9, 'c1', 'next_card')->getData());
     }
 
+    public function testShowMaterialEnvelopeCarriesTheUiAction(): void {
+        $action = ['type' => 'show_image', 'label' => 'Picture', 'target' => ['origin' => 'course_media', 'title' => 'Picture', 'url' => '/apps/learning/x', 'alt' => 'Picture']];
+        $ref = 'm' . str_repeat('a', 32);
+        $this->tools->expects(self::once())->method('dispatch')->with('learner', 9, 'c2', 'show_material', ['ref' => $ref])->willReturn(['ui_action' => $action]);
+        $data = $this->controller->tool(9, 'c2', 'show_material', ['ref' => $ref])->getData();
+        self::assertTrue($data['ok']);
+        self::assertSame($action, $data['result']['ui_action']);
+    }
+
+    public static function materialDenials(): array {
+        return [['unknown_ref', 404], ['view_unavailable', 404], ['invalid_args', 400], ['rate_limited', 429]];
+    }
+
+    #[DataProvider('materialDenials')]
+    public function testMaterialDenialsComeThroughAsOkFalse(string $error, int $http): void {
+        $this->tools->method('dispatch')->willThrowException(new TutorDeniedException($error, $http));
+        $response = $this->controller->tool(9, 'c2', 'show_material', ['ref' => 'x']);
+        self::assertSame($http, $response->getStatus());
+        self::assertSame(['ok' => false, 'error' => $error], $response->getData());
+    }
+
     public function testTurnForwardsRoutedToolAndTemplate(): void {
         $body = ['reply' => ['text' => 'Correct.', 'source' => 'template'],
             'routed_tool' => ['name' => 'check_answer', 'result' => ['rating' => 3]], 'state' => self::STATE, 'rag_sources' => []];

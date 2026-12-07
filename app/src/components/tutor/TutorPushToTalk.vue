@@ -24,7 +24,19 @@
       <p class="tutor-ptt__status" role="status">{{ statusText }}</p>
       <details class="tutor-ptt__privacy">
         <summary>{{ t('learning', 'Privacy: speech recognition') }}</summary>
-        <p>{{ t('learning', 'Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.') }}</p>
+        <p v-if="onDevice" class="tutor-ptt__privacy-note">{{ t('learning', 'Speech recognition runs on this device; the audio does not leave it. The tutor only receives the text.') }}</p>
+        <p v-else class="tutor-ptt__privacy-note">{{ t('learning', 'Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.') }}</p>
+        <NcButton
+          v-if="downloadable"
+          type="button"
+          variant="secondary"
+          class="tutor-ptt__install"
+          :disabled="installing"
+          @click="install">
+          {{ t('learning', 'Download speech recognition for offline use') }}
+        </NcButton>
+        <p v-if="downloading || installing" class="tutor-ptt__privacy-note" role="status">{{ t('learning', 'Downloading speech recognition …') }}</p>
+        <p v-else-if="installFailed" class="tutor-ptt__privacy-note" role="status">{{ t('learning', 'Download failed. Please try again.') }}</p>
       </details>
     </template>
   </div>
@@ -32,7 +44,8 @@
 
 <script>
 import { t } from '@nextcloud/l10n'
-import { createRecognizer, isSttSupported } from '../../utils/speech.js'
+import NcButton from '@nextcloud/vue/components/NcButton'
+import { createRecognizer, getOnDeviceStatus, installOnDevice, isSttSupported } from '../../utils/speech.js'
 import { useOptionalA11yStore } from '../../stores/a11yStore.js'
 
 let pttCounter = 0
@@ -44,6 +57,7 @@ let pttCounter = 0
  */
 export default {
   name: 'TutorPushToTalk',
+  components: { NcButton },
   props: {
     lang: { type: String, default: '' },
     // the speaker of the tutor view; cancelled when the learner starts talking
@@ -59,6 +73,11 @@ export default {
       listening: false,
       noCatch: false,
       failed: false,
+      onDevice: false,
+      downloadable: false,
+      installing: false,
+      downloading: false,
+      installFailed: false,
       supported: isSttSupported(),
       hintId: 'tutor-ptt-hint-' + pttCounter,
       a11y: useOptionalA11yStore(),
@@ -82,6 +101,7 @@ export default {
   watch: {
     lang(next) {
       this.recognizer?.setLang(next)
+      this.checkStatus()
     },
   },
   mounted() {
@@ -91,6 +111,9 @@ export default {
     this.gotFinal = false
     this.recognizer = createRecognizer({
       lang: this.lang,
+      onModeChange: (value) => {
+        this.onDevice = value
+      },
       onFinal: (text) => {
         this.gotFinal = true
         if (text) {
@@ -120,7 +143,10 @@ export default {
     })
     if (!this.recognizer) {
       this.supported = false
+      return
     }
+    this.onDevice = this.recognizer.onDevice
+    this.checkStatus()
   },
   beforeUnmount() {
     this.speaker?.cancel()
@@ -128,6 +154,40 @@ export default {
   },
   methods: {
     t,
+    async checkStatus() {
+      const recognizer = this.recognizer
+      if (!recognizer) {
+        return
+      }
+      const lang = this.lang
+      await recognizer.ready
+      const status = await getOnDeviceStatus(lang)
+      if (recognizer === this.recognizer && lang === this.lang) {
+        this.onDevice = recognizer.onDevice
+        this.downloadable = status === 'downloadable'
+        this.downloading = status === 'downloading'
+      }
+    },
+    // Explicit user action only: downloads the on-device language pack.
+    async install() {
+      if (this.installing || !this.recognizer) {
+        return
+      }
+      this.installing = true
+      this.installFailed = false
+      try {
+        const ok = await installOnDevice(this.lang)
+        if (!ok) {
+          this.installFailed = true
+        }
+        await this.recognizer?.refreshOnDevice()
+        await this.checkStatus()
+      } catch (e) {
+        this.installFailed = true
+      } finally {
+        this.installing = false
+      }
+    },
     begin() {
       if (this.pressed || !this.recognizer) {
         return

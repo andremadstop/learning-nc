@@ -32,6 +32,8 @@ class TutorSessionService {
         'misconception' => ['concept', 'source', 'resolved', 'count'], 'practice_only' => ['correct'],
         'tool_denied' => ['name', 'code'], 'locked' => ['reason'], 'turn' => ['move', 'source', 'tokens'],
         'session_ended' => ['cards', 'first_try'],
+        'material_ref' => ['ref', 'kind', 'src', 'id'], 'material_listed' => ['count'],
+        'material_shown' => ['kind'], 'navigated' => ['view'],
     ];
 
     public function __construct(
@@ -174,7 +176,7 @@ class TutorSessionService {
         }
         // Metadata values cannot smuggle learner prose through an otherwise allowed key.
         foreach ($payload as $key => $value) {
-            if (in_array($key, ['target_cards', 'len', 'rating', 'level', 'count', 'tokens', 'cards', 'first_try'], true)
+            if (in_array($key, ['target_cards', 'len', 'rating', 'level', 'count', 'tokens', 'cards', 'first_try', 'id'], true)
                 && (!is_int($value) || $value < 0)) {
                 throw new \InvalidArgumentException('Event counter must be a nonnegative integer');
             }

@@ -26,6 +26,11 @@ final class TutorToolCatalog {
                 'concept' => $string(64), 'note' => $string(200),
             ], ['concept']),
             $tool('end_session', 'Close the session and return its learning summary.'),
+            $tool('suggest_material', 'Suggest material for the current or last card; never anything that reveals an open solution.'),
+            $tool('show_material', 'Show one material item by a ref returned earlier in this session.', ['ref' => $string(64)], ['ref']),
+            $tool('navigate', 'Open an allowed app view for the learner; the server checks access.', [
+                'view' => ['type' => 'string', 'enum' => ['tutor', 'skill_map', 'course_materials', 'course_training', 'course_leitner', 'course_progress']],
+            ], ['view']),
         ];
     }
 }

@@ -25,6 +25,7 @@ import { mount, flush as flushPromises } from './helpers/mountLite.js'
 import { createPinia, setActivePinia } from 'pinia'
 import * as svc from '../../src/services/TutorService.js'
 import { useVirtuProfStore } from '../../src/stores/virtuProfStore.js'
+import { tutorReturn, setTutorReturn, clearTutorReturn } from '../../src/utils/tutorReturn.js'
 import TutorView from '../../src/components/tutor/TutorView.vue'
 
 const consent = vi.hoisted(() => ({ emit: null, source: null }))
@@ -43,7 +44,9 @@ vi.mock('../../src/components/AiConsentPrompt.vue', async () => {
 		}),
 	}
 })
-const mountView = () => mount(TutorView)
+const mountView = (globals = {}) => mount(TutorView, { globals })
+// the chips fetch suggest_material after some steps; those calls are asserted separately
+const stepCalls = () => svc.callTool.mock.calls.filter((c) => c[2] !== 'suggest_material')
 const stateOk = (extra = {}) => ({
 	available: true, voice: {}, gamification_enabled: false, courses: [{ id: 1, name: 'Course' }], ...extra,
 })
@@ -87,7 +90,7 @@ describe('TutorView', () => {
 			name: 'next_card', result: { card: { questionId: 5, type: 'single', question: 'Why?', format: 'recall' } }, state: env('recall'),
 		})
 		await startWalk(w)
-		expect(svc.callTool.mock.calls[0].slice(2)).toEqual(['next_card', {}])
+		expect(stepCalls()[0].slice(2)).toEqual(['next_card', {}])
 		// recall: no options at all
 		expect(w.find('.tutor-card__options').exists()).toBe(false)
 		expect(w.text()).toContain('Answer in your own words')
@@ -98,7 +101,7 @@ describe('TutorView', () => {
 		await w.find('textarea').setValue('my own idea')
 		await w.find('form.tutor-card__free').trigger('submit')
 		await flushPromises()
-		expect(svc.callTool.mock.calls[1].slice(2)).toEqual(['check_answer', { answer: 'my own idea' }])
+		expect(stepCalls()[1].slice(2)).toEqual(['check_answer', { answer: 'my own idea' }])
 		expect(w.findAll('.tutor-card__option')).toHaveLength(2)
 
 		// sure/unsure is mandatory
@@ -116,7 +119,7 @@ describe('TutorView', () => {
 		})
 		await buttonByText(w, 'Check answer').trigger('click')
 		await flushPromises()
-		expect(svc.callTool.mock.calls[2].slice(2)).toEqual(['check_answer', { answer: 'B', confidence: 'sure' }])
+		expect(stepCalls()[2].slice(2)).toEqual(['check_answer', { answer: 'B', confidence: 'sure' }])
 		expect(w.findAll('.tutor-card__option--correct')).toHaveLength(1)
 		expect(buttonByText(w, 'I had it')).toBeUndefined()
 
@@ -125,7 +128,7 @@ describe('TutorView', () => {
 		})
 		await buttonByText(w, 'Next card').trigger('click')
 		await flushPromises()
-		expect(svc.callTool.mock.calls[3].slice(2)).toEqual(['next_card', {}])
+		expect(stepCalls()[3].slice(2)).toEqual(['next_card', {}])
 		expect(w.text()).toContain('Next?')
 		expect(buttonByText(w, 'Next card')).toBeUndefined()
 	})
@@ -284,7 +287,7 @@ describe('TutorView', () => {
 		expect(stage.exists()).toBe(true)
 		expect(stage.element.classList.contains('tutor-view__stage--split')).toBe(true)
 		expect(stage.find('.tutor-card').exists()).toBe(true)
-		expect(stage.find('.tutor-transcript.tutor-view__side').exists()).toBe(true)
+		expect(stage.find('.tutor-view__side .tutor-transcript').exists()).toBe(true)
 		expect(w.find('.tutor-view').element.classList.contains('tutor-view--wide')).toBe(true)
 	})
 
@@ -298,5 +301,212 @@ describe('TutorView', () => {
 		expect(stage.exists()).toBe(true)
 		expect(stage.find('.tutor-card').exists()).toBe(false)
 		expect(stage.element.classList.contains('tutor-view__stage--split')).toBe(false)
+	})
+	describe('material and ui actions', () => {
+		const REF = 'm' + 'b'.repeat(32)
+		const items = [{ ref: REF, kind: 'document', origin: 'course_material', title: 'Chapter 2', detail: null }]
+		const card = (extra = {}) => ({ name: 'next_card', result: { card: { questionId: 5, type: 'single', question: 'Q?', options: [{ key: 'A', text: 'one' }] } }, state: env('awaiting_answer'), ...extra })
+		const suggest = (its = items) => ({ name: 'suggest_material', result: { items: its }, state: env('awaiting_answer') })
+		const docAction = { type: 'open_document', label: 'Chapter 2', target: { origin: 'course_material', title: 'Chapter 2', chapter: 'Ch', excerpt: 'Shown excerpt', url: null, file_type: null } }
+		const shown = (ui) => ({ name: 'show_material', result: { ui_action: ui }, state: env('awaiting_answer') })
+
+		beforeEach(() => clearTutorReturn())
+
+		async function withCard(globals) {
+			svc.getState.mockResolvedValue(stateOk())
+			const w = mountView(globals)
+			await flushPromises()
+			svc.callTool.mockResolvedValueOnce(card()).mockResolvedValueOnce(suggest())
+			await startWalk(w)
+			return w
+		}
+
+		it('asks for suggestions after a card and shows the chips', async () => {
+			const w = await withCard()
+			expect(svc.callTool.mock.calls[1].slice(2)).toEqual(['suggest_material', {}])
+			expect(w.text()).toContain('Material for this card')
+			expect(w.text()).toContain('Chapter 2')
+		})
+
+		it('a chip click shows the material panel through show_material', async () => {
+			const w = await withCard()
+			svc.callTool.mockResolvedValueOnce(shown(docAction))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises(); await flushPromises()
+			expect(svc.callTool.mock.calls[2].slice(2)).toEqual(['show_material', { ref: REF }])
+			// The panel is an async component: its first import can take more than a few ticks under load.
+			await vi.waitFor(() => expect(w.find('.tutor-panel').exists()).toBe(true))
+			expect(w.find('.tutor-panel blockquote').text()).toBe('Shown excerpt')
+		})
+
+		it('an unknown ui_action type neither opens a panel nor navigates', async () => {
+			const push = vi.fn()
+			const w = await withCard({ $router: { push } })
+			svc.callTool.mockResolvedValueOnce(shown({ type: 'run_js', label: 'x', target: {} }))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises()
+			expect(w.find('.tutor-panel').exists()).toBe(false)
+			expect(push).not.toHaveBeenCalled()
+		})
+
+		it('navigate pushes the mapped route and remembers the session', async () => {
+			const push = vi.fn()
+			const w = await withCard({ $router: { push } })
+			expect(push).not.toHaveBeenCalled() // never without a server ui_action
+			svc.callTool.mockResolvedValueOnce(shown({ type: 'navigate', view: 'course_leitner', params: { courseId: 4 }, label: 'Leitner' }))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises()
+			expect(push).toHaveBeenCalledWith({ name: 'course-tab', params: { id: '4', tab: 'leitner' } })
+			expect(tutorReturn.value).toEqual({ sessionId: 9 })
+		})
+
+		it('navigate to the tutor itself is ignored', async () => {
+			const push = vi.fn()
+			const w = await withCard({ $router: { push } })
+			svc.callTool.mockResolvedValueOnce(shown({ type: 'navigate', view: 'tutor', params: { courseId: null }, label: 'Tutor' }))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises()
+			expect(push).not.toHaveBeenCalled()
+			expect(tutorReturn.value).toBeNull()
+		})
+
+		it('a failing suggest_material stays silent; 423 locks', async () => {
+			svc.getState.mockResolvedValue(stateOk())
+			let w = mountView()
+			await flushPromises()
+			svc.callTool.mockResolvedValueOnce(card()).mockRejectedValueOnce(errorOf(500, 'boom'))
+			await startWalk(w)
+			expect(w.text()).not.toContain('Something went wrong')
+			expect(w.find('.tutor-chips').exists()).toBe(false)
+			expect(w.text()).toContain('Q?')
+			w.unmount()
+
+			w = mountView()
+			await flushPromises()
+			svc.callTool.mockResolvedValueOnce(card()).mockRejectedValueOnce(errorOf(423, 'exam_active'))
+			await startWalk(w)
+			expect(w.text()).toContain('A graded exam is running')
+		})
+
+		it('show_material 404 shows a notice, drops the chip and does not refresh the card', async () => {
+			const w = await withCard()
+			svc.callTool.mockRejectedValueOnce(errorOf(404, 'unknown_ref'))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises()
+			expect(w.text()).toContain('This material is no longer available.')
+			expect(w.find('.tutor-chips__chip').exists()).toBe(false)
+			expect(svc.getSession).not.toHaveBeenCalled()
+		})
+
+		it('show_material 409 does not refresh the card either', async () => {
+			const w = await withCard()
+			svc.callTool.mockRejectedValueOnce(errorOf(409, 'wrong_phase'))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises()
+			expect(svc.getSession).not.toHaveBeenCalled()
+		})
+
+		it('resumes the open session after coming back from a tutor-opened view', async () => {
+			setTutorReturn(12)
+			svc.getState.mockResolvedValue(stateOk({ open_session: { id: 12, goal: {} } }))
+			svc.getSession.mockResolvedValue({ session: { id: 12, phase: 'awaiting_answer', goal: {} }, progress: { cards: 1, first_try: 0, target_cards: 5 }, card: { questionId: 5, type: 'single', question: 'Back card', options: [{ key: 'A', text: 'one' }] } })
+			svc.callTool.mockResolvedValue(suggest([]))
+			const w = mountView()
+			await flushPromises(); await flushPromises()
+			expect(svc.getSession).toHaveBeenCalledWith(12)
+			expect(w.text()).toContain('Back card')
+			expect(tutorReturn.value).toBeNull()
+		})
+
+		it('without a tutor return the open session is not resumed automatically', async () => {
+			svc.getState.mockResolvedValue(stateOk({ open_session: { id: 12, goal: {} } }))
+			mountView()
+			await flushPromises()
+			expect(svc.getSession).not.toHaveBeenCalled()
+		})
+
+		const suggestCount = () => svc.callTool.mock.calls.filter((c) => c[2] === 'suggest_material').length
+
+		it('asks for suggestions again after a checked answer', async () => {
+			const w = await withCard()
+			expect(suggestCount()).toBe(1)
+			await w.find('.tutor-card__option').trigger('click')
+			await buttonByText(w, 'Sure').trigger('click')
+			svc.callTool.mockResolvedValueOnce({ name: 'check_answer', result: { correct: true, chosen: ['A'], correct_keys: ['A'], rating: 3 }, state: env('checked') }).mockResolvedValueOnce(suggest([]))
+			svc.getSession.mockResolvedValueOnce({ session: { id: 9, phase: 'checked', goal: {} }, progress: { cards: 1, first_try: 1, target_cards: 5 }, card: { questionId: 5, type: 'single', question: 'Q?', options: [{ id: 1, key: 'A', text: 'one', is_correct: true }] } })
+			await buttonByText(w, 'Check answer').trigger('click')
+			await flushPromises()
+			expect(suggestCount()).toBe(2)
+			expect(w.find('.tutor-chips').exists()).toBe(false) // fresh (empty) suggestions replaced the old chips
+		})
+
+		it('asks for suggestions after a review answer and after a self-assessment', async () => {
+			svc.getState.mockResolvedValue(stateOk())
+			const w = mountView()
+			await flushPromises()
+			svc.callTool.mockResolvedValueOnce({ name: 'next_card', result: { card: { questionId: 7, type: 'open', question: 'Explain.', format: 'open_input' } }, state: env('open_input') }).mockResolvedValueOnce(suggest())
+			await startWalk(w)
+			expect(suggestCount()).toBe(1)
+			svc.callTool.mockResolvedValueOnce({ name: 'check_answer', result: { needs_review: true, model_answer: 'M', explanation: null }, state: env('needs_review') }).mockResolvedValueOnce(suggest())
+			await w.find('textarea').setValue('mine')
+			await w.find('form.tutor-card__free').trigger('submit')
+			await flushPromises()
+			expect(suggestCount()).toBe(2)
+			svc.selfAssess.mockResolvedValue({ result: { rating: 3 }, state: env('checked') })
+			svc.callTool.mockResolvedValueOnce(suggest())
+			await buttonByText(w, 'I had it').trigger('click')
+			await flushPromises()
+			expect(suggestCount()).toBe(3)
+		})
+
+		it('Close puts focus back on the chip that opened the panel', async () => {
+			const w = await withCard()
+			svc.callTool.mockResolvedValueOnce(shown(docAction))
+			const chip = w.find('.tutor-chips__chip').element
+			chip.focus()
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises(); await flushPromises()
+			await vi.waitFor(() => expect(w.find('.tutor-panel__close').exists()).toBe(true))
+			await w.find('.tutor-panel__close').trigger('click')
+			await flushPromises()
+			expect(w.find('.tutor-panel').exists()).toBe(false)
+			expect(document.activeElement).toBe(chip)
+		})
+
+		it('a routed turn tool result with a ui_action opens the panel; an unknown one does not', async () => {
+			const w = await withCard()
+			svc.sendTurn.mockResolvedValueOnce({ reply: { text: 'Here.', source: 'template' }, routed_tool: { name: 'show_material', result: { ui_action: { type: 'run_js', label: 'x', target: {} } } }, state: env('awaiting_answer'), rag_sources: [] })
+			await w.find('.tutor-composer textarea').setValue('show me')
+			await w.find('form.tutor-composer').trigger('submit')
+			await flushPromises()
+			expect(w.find('.tutor-panel').exists()).toBe(false)
+			svc.sendTurn.mockResolvedValueOnce({ reply: { text: 'Here.', source: 'template' }, routed_tool: { name: 'show_material', result: { ui_action: docAction } }, state: env('awaiting_answer'), rag_sources: [] })
+			await w.find('.tutor-composer textarea').setValue('again')
+			await w.find('form.tutor-composer').trigger('submit')
+			await flushPromises(); await flushPromises()
+			await vi.waitFor(() => expect(w.find('.tutor-panel blockquote').exists()).toBe(true))
+			expect(w.find('.tutor-panel blockquote').text()).toBe('Shown excerpt')
+		})
+
+		it('a refused navigation does not leave a return button behind', async () => {
+			const push = vi.fn().mockResolvedValue({ type: 4 })
+			const w = await withCard({ $router: { push } })
+			svc.callTool.mockResolvedValueOnce(shown({ type: 'navigate', view: 'skill_map', params: { courseId: null }, label: 'Skill map' }))
+			await w.find('.tutor-chips__chip').trigger('click')
+			await flushPromises()
+			expect(push).toHaveBeenCalledWith({ name: 'skill-map' })
+			expect(tutorReturn.value).toBeNull()
+		})
+
+		it('resuming after the return path asks for suggestions for the open card', async () => {
+			setTutorReturn(12)
+			svc.getState.mockResolvedValue(stateOk({ open_session: { id: 12, goal: {} } }))
+			svc.getSession.mockResolvedValue({ session: { id: 12, phase: 'awaiting_answer', goal: {} }, progress: { cards: 1, first_try: 0, target_cards: 5 }, card: { questionId: 5, type: 'single', question: 'Back card', options: [{ key: 'A', text: 'one' }] } })
+			svc.callTool.mockResolvedValue(suggest())
+			const w = mountView()
+			await flushPromises(); await flushPromises()
+			expect(suggestCount()).toBe(1)
+			expect(w.text()).toContain('Chapter 2')
+		})
 	})
 })

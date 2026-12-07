@@ -53,7 +53,14 @@
           @hint="requestHint"
           @self-assess="assess"
           @next="nextCard" />
-        <TutorTranscript :entries="transcript" class="tutor-view__side" />
+        <div class="tutor-view__side">
+          <TutorMaterialChips :items="materialItems" :busy="busy" @open="openMaterial" />
+          <TutorMaterialPanel
+            v-if="materialAction"
+            :action="materialAction"
+            @close="closeMaterial" />
+          <TutorTranscript :entries="transcript" />
+        </div>
         </div>
         <TutorComposer
           v-if="card"
@@ -87,7 +94,7 @@
 </template>
 
 <script>
-import { toRaw } from 'vue'
+import { toRaw, defineAsyncComponent } from 'vue'
 import { t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import AiConsentPrompt from '../AiConsentPrompt.vue'
@@ -96,6 +103,9 @@ import TutorCard from './TutorCard.vue'
 import TutorTranscript from './TutorTranscript.vue'
 import TutorComposer from './TutorComposer.vue'
 import TutorSummary from './TutorSummary.vue'
+import TutorMaterialChips from './TutorMaterialChips.vue'
+import { normalizeMaterialItems, normalizeUiAction, routeForNavigate } from '../../utils/tutorUiAction.js'
+import { setTutorReturn, takeTutorReturn, clearTutorReturn } from '../../utils/tutorReturn.js'
 import { useOptionalVirtuProfStore } from '../../stores/virtuProfStore.js'
 import { createSpeaker, isTtsSupported } from '../../utils/speech.js'
 import { cardSpeechText, stripMarkdown } from '../../utils/speechText.js'
@@ -114,7 +124,10 @@ const SPEAKING_POLL_MS = 300
  */
 export default {
   name: 'TutorView',
-  components: { NcButton, AiConsentPrompt, TutorSessionStart, TutorCard, TutorTranscript, TutorComposer, TutorSummary },
+  components: {
+    NcButton, AiConsentPrompt, TutorSessionStart, TutorCard, TutorTranscript, TutorComposer, TutorSummary, TutorMaterialChips,
+    TutorMaterialPanel: defineAsyncComponent(() => import('./TutorMaterialPanel.vue')),
+  },
   emits: ['availability-change'],
   data() {
     return {
@@ -137,6 +150,8 @@ export default {
       pending: null,
       speaking: false,
       weakObjectives: [],
+      materialItems: [],
+      materialAction: null,
       store: useOptionalVirtuProfStore(),
     }
   },
@@ -220,7 +235,12 @@ export default {
     if (this.examMode) {
       this.locked = true
     }
+    // Back from a view the tutor opened: pick the open session up again.
+    const back = takeTutorReturn()
     await this.loadState()
+    if (back && this.state?.open_session?.id === back) {
+      await this.resume(back)
+    }
   },
   methods: {
     t,
@@ -341,6 +361,8 @@ export default {
       this.transcript = []
       this.summary = null
       this.notice = ''
+      this.materialItems = []
+      this.materialAction = null
     },
     addEntry(role, text, extra = {}) {
       entryCounter += 1
@@ -444,6 +466,7 @@ export default {
         this.hintsLeft = 3
         if (response.card && response.card.questionId) {
           this.card = response.card
+          await this.refreshSuggestions()
         } else {
           await this.fetchNextCard()
         }
@@ -472,8 +495,11 @@ export default {
       if (name === 'next_card') {
         this.result = null
         this.eliminated = []
+        this.materialItems = []
+        this.materialAction = null
         if (result.card) {
           this.card = result.card
+          await this.refreshSuggestions()
         } else {
           this.card = null
           this.notice = t('learning', 'Nothing is due right now. You can end the session.')
@@ -483,10 +509,12 @@ export default {
           this.card = { ...this.card, options: result.options }
         } else if (result.needs_review) {
           this.card = { ...this.card, model_answer: result.model_answer, explanation: result.explanation }
+          await this.refreshSuggestions()
         } else {
           this.result = result
           // The server unlocked the solution: fetch the card with it.
           await this.refreshCard()
+          await this.refreshSuggestions()
         }
       } else if (name === 'give_hint') {
         if (echoHint && result.text) {
@@ -496,6 +524,76 @@ export default {
           this.eliminated = [...this.eliminated, result.eliminated]
         }
         this.hintsLeft = result.hints_left ?? this.hintsLeft
+      } else if (name === 'suggest_material') {
+        this.materialItems = normalizeMaterialItems(result?.items)
+      }
+      // Whatever the server asks the page to show or open; null (unknown, unsafe) does nothing.
+      const action = normalizeUiAction(result?.ui_action)
+      if (action) {
+        this.applyUiAction(action)
+      }
+    },
+    // Chips are optional: only a locked exam matters, everything else stays silent.
+    async refreshSuggestions() {
+      if (!this.session) return
+      try {
+        const response = await callTool(this.session.id, newCallId(), 'suggest_material', {})
+        this.materialItems = normalizeMaterialItems(response?.result?.items)
+      } catch (e) {
+        if (tutorErrorInfo(e).status === 423) {
+          this.lock()
+        }
+      }
+    },
+    openMaterial(ref) {
+      this._materialTrigger = document.activeElement
+      const run = () => this.guard(async () => {
+        try {
+          const response = await callTool(this.session.id, newCallId(), 'show_material', { ref })
+          await this.applyTool(response.name, response.result, response.state)
+        } catch (e) {
+          const { status } = tutorErrorInfo(e)
+          if (status === 404) {
+            this.materialItems = this.materialItems.filter((i) => i.ref !== ref)
+            this.notice = t('learning', 'This material is no longer available.')
+            return
+          }
+          if (status === 409) {
+            // no card refresh for material: just say it did not work
+            this.notice = t('learning', 'Something went wrong. Please try again.')
+            return
+          }
+          throw e
+        }
+      }, run)
+      return run()
+    },
+    // Closing must not drop focus to <body>: back to the chip that opened it, else the chips heading.
+    closeMaterial() {
+      this.materialAction = null
+      const trigger = this._materialTrigger
+      this._materialTrigger = null
+      this.$nextTick(() => {
+        const el = trigger && trigger.isConnected ? trigger : this.$el.querySelector?.('.tutor-chips__chip')
+        el?.focus?.()
+      })
+    },
+    applyUiAction(action) {
+      if (action.type !== 'navigate') {
+        this.materialAction = action
+        return
+      }
+      if (action.view === 'tutor') return
+      const route = routeForNavigate(action)
+      if (route && this.$router) {
+        this.stopSpeaking()
+        const sessionId = this.session.id
+        setTutorReturn(sessionId)
+        const nav = this.$router.push(route)
+        // A refused or failed navigation must not leave a "Back to the tutor" button behind.
+        Promise.resolve(nav).then((failure) => {
+          if (failure) clearTutorReturn()
+        }, () => clearTutorReturn())
       }
     },
     async runTool(name, args, learnerText) {
@@ -524,6 +622,7 @@ export default {
         const response = await selfAssess(this.session.id, verdict)
         this.result = response.result
         this.applyState(response.state)
+        await this.refreshSuggestions()
       }, run)
       await run()
     },
@@ -578,8 +677,9 @@ export default {
 @media (min-width: 900px) {
   .tutor-view--wide { max-width: 1200px; }
   .tutor-view__stage--split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-  .tutor-view__stage .tutor-view__side { position: sticky; top: 16px; max-height: 70vh; }
+  .tutor-view__stage .tutor-view__side { position: sticky; top: 16px; max-height: 70vh; overflow-y: auto; }
 }
+.tutor-view__side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .tutor-view__title { margin: 0; }
 .tutor-view__ai-note { margin: -8px 0 0; font-size: 0.9em; color: var(--color-text-maxcontrast); }
 .tutor-view__quiet { color: var(--color-text-maxcontrast); }

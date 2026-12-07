@@ -53,6 +53,9 @@ export async function getSession(id) {
 
 /**
  * One deterministic tutor tool (next_card, check_answer, give_hint, ...).
+ * `result.items` (suggest_material: {ref, kind, origin, title, detail}) and `result.ui_action`
+ * (show_material, navigate: {type, label, target|view+params}) are server data: the caller must
+ * pass them through normalizeMaterialItems() / normalizeUiAction() before use.
  * @return {Promise<{ok: boolean, name: string, callId: string, result: object, state: object}>}
  */
 export async function callTool(id, callId, name, args) {

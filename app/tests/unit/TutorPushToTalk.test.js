@@ -146,6 +146,92 @@ describe('TutorPushToTalk', () => {
 		expect(w.find('details').exists()).toBe(true)
 		expect(w.find('details').text()).toContain('Chrome sends the audio')
 	})
+
+	describe('privacy note and on-device download', () => {
+		const NOTE_CLOUD = 'Chrome sends the audio'
+		const NOTE_LOCAL = 'runs on this device; the audio does not leave it'
+		const withStatus = (status, install = vi.fn(async () => true)) => {
+			let current = status
+			class Rec extends FakeRecognition {
+				static available = vi.fn(async () => current)
+				static install = install
+				get processLocally() { return this._pl }
+				set processLocally(v) { this._pl = v }
+			}
+			window.SpeechRecognition = Rec
+			return { setStatus: (s) => { current = s }, install }
+		}
+		const installButton = (w) => w.findAll('button').find((b) => b.text().includes('Download speech recognition for offline use'))
+
+		it('keeps the cloud note and offers no download when on-device is unsupported', async () => {
+			const w = mount(TutorPushToTalk, { props: { lang: 'en-US' } })
+			await flush()
+			expect(w.text()).toContain(NOTE_CLOUD)
+			expect(w.text()).not.toContain(NOTE_LOCAL)
+			expect(installButton(w)).toBeUndefined()
+		})
+
+		it('says the audio stays on the device when the pack is installed', async () => {
+			withStatus('available')
+			const w = mount(TutorPushToTalk, { props: { lang: 'en-US' } })
+			await flush()
+			await flush()
+			expect(w.text()).toContain(NOTE_LOCAL)
+			expect(w.text()).not.toContain(NOTE_CLOUD)
+			expect(installButton(w)).toBeUndefined()
+		})
+
+		it('offers an explicit download when downloadable, installs, then switches the note', async () => {
+			const ctl = withStatus('downloadable')
+			const w = mount(TutorPushToTalk, { props: { lang: 'en-US' } })
+			await flush()
+			await flush()
+			expect(w.text()).toContain(NOTE_CLOUD)
+			expect(ctl.install).not.toHaveBeenCalled()
+			const button = installButton(w)
+			expect(button).toBeDefined()
+			ctl.setStatus('available')
+			await button.trigger('click')
+			await flush()
+			await flush()
+			expect(ctl.install).toHaveBeenCalledWith({ langs: ['en-US'], processLocally: true })
+			expect(w.text()).toContain(NOTE_LOCAL)
+			expect(installButton(w)).toBeUndefined()
+		})
+
+		it('shows a status when the download reports failure and re-enables the button', async () => {
+			withStatus('downloadable', vi.fn(async () => false))
+			const w = mount(TutorPushToTalk, { props: { lang: 'en-US' } })
+			await flush()
+			await flush()
+			await installButton(w).trigger('click')
+			await flush()
+			await flush()
+			expect(w.text()).toContain('Download failed')
+			expect(installButton(w).attributes('disabled')).toBeUndefined()
+		})
+
+		it('does not leave an unhandled rejection when the install throws', async () => {
+			withStatus('downloadable', vi.fn(async () => { throw new Error('refused') }))
+			const w = mount(TutorPushToTalk, { props: { lang: 'en-US' } })
+			await flush()
+			await flush()
+			await installButton(w).trigger('click')
+			await flush()
+			await flush()
+			expect(w.text()).toContain('Download failed')
+			expect(installButton(w).attributes('disabled')).toBeUndefined()
+		})
+
+		it('shows progress text while Chrome reports downloading', async () => {
+			withStatus('downloading')
+			const w = mount(TutorPushToTalk, { props: { lang: 'en-US' } })
+			await flush()
+			await flush()
+			expect(w.text()).toContain('Downloading speech recognition')
+			expect(installButton(w)).toBeUndefined()
+		})
+	})
 })
 
 describe('TutorComposer voice', () => {

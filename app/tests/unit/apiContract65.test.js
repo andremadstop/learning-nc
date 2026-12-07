@@ -38,6 +38,10 @@ const UNRESOLVED_ALLOWED = {
 	'components/PrivacyInfo.vue :href(privacyUrl)': 'prop from the server-rendered page (linkToRoute)',
 	'components/PrivacyPage.vue :href(appUrl)': 'prop from the server-rendered page (linkToRoute)',
 	'components/PrivacyPage.vue :href(imprintUrl)': 'prop from the server-rendered page (linkToRoute)',
+	// S19: the tutor material panel only renders targets that normalizeUiAction() let through
+	// (isSafeAppUrl: same-origin /apps/learning/ paths, no dot segments, no encoded slashes).
+	'components/tutor/TutorMaterialPanel.vue :href(target.url)': 'normalizeUiAction + isSafeAppUrl',
+	'components/tutor/TutorMaterialPanel.vue :src(target.url)': 'normalizeUiAction + isSafeAppUrl',
 	// The SSE wrapper: its URL is the caller's, checked at each createSseClient(url) call site.
 	'utils/sse-client.js new window.EventSource(withRequestToken(url))': 'createSseClient(url) callers are checked',
 	// Downloads of content generated in the browser.
