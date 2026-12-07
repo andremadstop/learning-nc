@@ -13,9 +13,9 @@
     <template v-if="!compact">
       <p v-if="openSession" class="tutor-start__resume">
         {{ t('learning', 'You have an unfinished session.') }}
-        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('resume', openSession.id)">
+        <NcButton type="button" :disabled="busy" @click="$emit('resume', openSession.id)" variant="secondary">
           {{ t('learning', 'Continue') }}
-        </button>
+        </NcButton>
       </p>
       <div v-if="courses.length > 1" class="tutor-start__field">
         <label :for="courseId">{{ t('learning', 'Course') }}</label>
@@ -35,15 +35,16 @@
         </select>
         <input v-else :id="focusId" v-model="focusKey" type="text" dir="auto" maxlength="64">
       </div>
-      <button type="button" class="tutor-btn tutor-btn--primary" :disabled="!canStart" @click="start">
+      <NcButton type="button" :disabled="!canStart" @click="start" variant="primary">
         {{ t('learning', 'Start') }}
-      </button>
+      </NcButton>
     </template>
   </section>
 </template>
 
 <script>
 import { n, t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 
 /**
  * Choose course and mode and start. With `goal` (the server's goal of a running session) it shows
@@ -52,6 +53,7 @@ import { n, t } from '@nextcloud/l10n'
  */
 export default {
   name: 'TutorSessionStart',
+  components: { NcButton },
   props: {
     courses: { type: Array, default: () => [] },
     openSession: { type: Object, default: null },
@@ -102,12 +104,4 @@ export default {
 <style scoped>
 .tutor-start__field { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; border: 0; padding: 0; }
 .tutor-start__field label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
-.tutor-btn {
-  min-height: 44px; padding: 6px 16px; border-radius: var(--border-radius-element, 8px);
-  border: 1px solid var(--color-border-maxcontrast); background: var(--color-main-background);
-  color: var(--color-main-text); cursor: pointer;
-}
-.tutor-btn--primary { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: transparent; }
-.tutor-btn.tutor-btn--primary:hover, .tutor-btn.tutor-btn--primary:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
-.tutor-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

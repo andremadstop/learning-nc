@@ -4274,6 +4274,8 @@ OC.L10N.register(
     "Privacy: speech recognition" : "Confidentialité : reconnaissance vocale",
     "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text." : "La reconnaissance vocale s'exécute dans votre navigateur. Chrome envoie l'audio à l'éditeur du navigateur pour le convertir en texte. Le tuteur ne reçoit que le texte.",
     "Stop" : "Arrêter",
+    "AI tutor" : "Tuteur IA",
+    "AI tutor — answers can be wrong." : "Tuteur IA — les réponses peuvent être fausses.",
     "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again." : "N’importe quel ID de modèle Gemini (gemini-…). Laissez vide pour le modèle par défaut recommandé, enregistré sous cet ID. Changer de modèle ne redemande pas le consentement des utilisateurs.",
     "Gemini API terms" : "Conditions de l’API Gemini",
     "Gemini model" : "Modèle Gemini",

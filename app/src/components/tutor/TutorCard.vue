@@ -19,9 +19,9 @@
         {{ phase === 'recall' ? t('learning', 'Answer in your own words') : t('learning', 'Your answer') }}
       </label>
       <textarea :id="freeId" v-model="freeText" dir="auto" rows="3" maxlength="1000" :disabled="busy" />
-      <button type="submit" class="tutor-btn tutor-btn--primary" :disabled="busy || !freeText.trim()">
+      <NcButton type="submit" :disabled="busy || !freeText.trim()" variant="primary">
         {{ t('learning', 'Submit') }}
-      </button>
+      </NcButton>
     </form>
 
     <!-- awaiting_answer and after the check: the options -->
@@ -46,45 +46,42 @@
 
     <div v-if="phase === 'awaiting_answer'" class="tutor-card__confidence" role="radiogroup" :aria-label="t('learning', 'How sure are you?')">
       <span class="tutor-card__confidence-label">{{ t('learning', 'How sure are you?') }}</span>
-      <button
+      <NcButton
         v-for="level in confidenceLevels"
         :key="level.value"
         type="button"
         role="radio"
-        class="tutor-btn"
-        :class="{ 'tutor-btn--active': confidence === level.value }"
+        :variant="confidence === level.value ? 'primary' : 'secondary'"
         :aria-checked="confidence === level.value ? 'true' : 'false'"
         :disabled="busy"
         @click="confidence = level.value">
         {{ level.label }}
-      </button>
+      </NcButton>
     </div>
-    <button
+    <NcButton
       v-if="phase === 'awaiting_answer'"
       type="button"
-      class="tutor-btn tutor-btn--primary"
       :disabled="busy || selectedKeys.length === 0 || confidence === ''"
-      @click="submitChoice">
+      @click="submitChoice" variant="primary">
       {{ t('learning', 'Check answer') }}
-    </button>
+    </NcButton>
 
-    <button
+    <NcButton
       v-if="phase === 'recall' || phase === 'awaiting_answer'"
       type="button"
-      class="tutor-btn"
       :disabled="busy || hintsLeft <= 0"
-      @click="$emit('hint')">
+      @click="$emit('hint')" variant="secondary">
       {{ t('learning', 'Hint ({count} left)', { count: hintsLeft }) }}
-    </button>
+    </NcButton>
 
     <!-- needs_review: model answer and self-assessment -->
     <section v-if="phase === 'needs_review'" class="tutor-card__review">
       <p v-if="card.model_answer" dir="auto"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ card.model_answer }}</p>
       <p>{{ t('learning', 'Compare your answer with the model answer. How well did you recall it?') }}</p>
       <div class="tutor-card__assess">
-        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('self-assess', 'had_it')">{{ t('learning', 'I had it') }}</button>
-        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('self-assess', 'partly')">{{ t('learning', 'Partly') }}</button>
-        <button type="button" class="tutor-btn" :disabled="busy" @click="$emit('self-assess', 'missed')">{{ t('learning', 'Missed it') }}</button>
+        <NcButton type="button" :disabled="busy" @click="$emit('self-assess', 'had_it')" variant="secondary">{{ t('learning', 'I had it') }}</NcButton>
+        <NcButton type="button" :disabled="busy" @click="$emit('self-assess', 'partly')" variant="secondary">{{ t('learning', 'Partly') }}</NcButton>
+        <NcButton type="button" :disabled="busy" @click="$emit('self-assess', 'missed')" variant="secondary">{{ t('learning', 'Missed it') }}</NcButton>
       </div>
     </section>
 
@@ -99,15 +96,16 @@
       <p v-if="gamification && typeof xp === 'number' && xp > 0" class="tutor-card__note">{{ t('learning', '+{xp} XP', { xp }) }}</p>
       <RichFeedbackPanel v-if="rich" :rich="rich" :answers="options" :selected-ids="selectedIds" />
       <p v-if="card.explanation" class="tutor-card__explanation" dir="auto">{{ card.explanation }}</p>
-      <button type="button" class="tutor-btn tutor-btn--primary" :disabled="busy" @click="$emit('next')">
+      <NcButton type="button" :disabled="busy" @click="$emit('next')" variant="primary">
         {{ t('learning', 'Next card') }}
-      </button>
+      </NcButton>
     </section>
   </article>
 </template>
 
 <script>
 import { n, t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import RichFeedbackPanel from '../RichFeedbackPanel.vue'
 
 let cardCounter = 0
@@ -119,7 +117,7 @@ let cardCounter = 0
  */
 export default {
   name: 'TutorCard',
-  components: { RichFeedbackPanel },
+  components: { NcButton, RichFeedbackPanel },
   props: {
     card: { type: Object, required: true },
     // recall | awaiting_answer | open_input | needs_review | checked
@@ -266,14 +264,11 @@ export default {
 .tutor-card__result, .tutor-card__review { display: flex; flex-direction: column; gap: 8px; width: 100%; align-items: flex-start; }
 .tutor-card__verdict { font-weight: 600; }
 .tutor-card__explanation { white-space: pre-line; }
+.tutor-card__result { min-width: 0; }
+.tutor-card__result :deep(.rich-feedback) { width: 100%; }
+/* Scannable feedback (visual order only; the DOM/reading order stays as in the shared RichFeedbackPanel, a documented exception): the correct option first, wrong ones compact below it (the list is a flex column). */
+.tutor-card__result :deep(.rich-feedback__option--correct) { order: -1; }
+.tutor-card__result :deep(.rich-feedback__option--wrong) { padding: 6px 12px; font-size: 0.95em; }
+.tutor-card__result :deep(.rich-feedback__option--wrong .rich-feedback__text) { margin-top: 2px; }
 .tutor-card__note { color: var(--color-text-maxcontrast); }
-.tutor-btn {
-  min-height: 44px; padding: 6px 16px; border-radius: var(--border-radius-element, 8px);
-  border: 1px solid var(--color-border-maxcontrast); background: var(--color-main-background);
-  color: var(--color-main-text); cursor: pointer;
-}
-.tutor-btn--primary, .tutor-btn--active { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: transparent; }
-.tutor-btn.tutor-btn--primary:hover, .tutor-btn.tutor-btn--primary:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
-.tutor-btn.tutor-btn--active:hover, .tutor-btn.tutor-btn--active:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
-.tutor-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

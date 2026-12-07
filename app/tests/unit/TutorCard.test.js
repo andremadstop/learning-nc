@@ -120,4 +120,21 @@ describe('TutorCard', () => {
 		const three = mountCard({ card, phase: 'checked', result: { correct: true, chosen: ['A'], next_review_days: 3 } })
 		expect(three.text()).toContain('Next review in 3 days.')
 	})
+
+	it('shows no XP line for 0 or a missing xp, even with gamification on', () => {
+		const card = choiceCard()
+		for (const xp of [0, undefined]) {
+			const w = mountCard({ card, phase: 'checked', result: { correct: true, chosen: ['A'], xp }, gamification: true })
+			expect(w.text()).not.toContain('XP')
+		}
+	})
+
+	it('its buttons are NcButtons (same look as the rest of the app)', () => {
+		const w = mountCard({ card: choiceCard(), phase: 'awaiting_answer' })
+		const check = buttonByText(w, 'Check answer')
+		const sure = buttonByText(w, 'Sure')
+		expect(check.element.classList.contains('button-vue')).toBe(true)
+		expect(sure.element.classList.contains('button-vue')).toBe(true)
+		expect(sure.attributes('role')).toBe('radio')
+	})
 })

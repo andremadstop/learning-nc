@@ -1,6 +1,9 @@
 <template>
-  <div class="tutor-view" @keydown.esc="stopSpeaking">
+  <div class="tutor-view" :class="{ 'tutor-view--wide': !!session && !summary }" @keydown.esc="stopSpeaking">
     <h2 class="tutor-view__title">{{ t('learning', 'Tutor') }}</h2>
+    <p v-if="state && state.available" class="tutor-view__ai-note">
+      {{ t('learning', 'AI tutor — answers can be wrong.') }}
+    </p>
 
     <AiConsentPrompt
       v-if="showConsent"
@@ -18,13 +21,13 @@
 
     <template v-else-if="!state || !state.available">
       <p class="tutor-view__quiet" role="status">{{ unavailableText }}</p>
-      <button
+      <NcButton
         v-if="state && state.reason === 'consent_required'"
         type="button"
-        class="tutor-btn tutor-btn--primary"
-        @click="openConsent(null)">
+        class="tutor-view__btn"
+        @click="openConsent(null)" variant="primary">
         {{ t('learning', 'Review the AI consent') }}
-      </button>
+      </NcButton>
     </template>
 
     <template v-else>
@@ -34,6 +37,7 @@
 
       <template v-else-if="session">
         <TutorSessionStart :goal="goal" compact />
+        <div class="tutor-view__stage" :class="{ 'tutor-view__stage--split': !!card }">
         <TutorCard
           v-if="card"
           :card="card"
@@ -49,7 +53,8 @@
           @hint="requestHint"
           @self-assess="assess"
           @next="nextCard" />
-        <TutorTranscript :entries="transcript" />
+        <TutorTranscript :entries="transcript" class="tutor-view__side" />
+        </div>
         <TutorComposer
           v-if="card"
           :disabled="busy"
@@ -59,9 +64,9 @@
           :speaking="speaking"
           @send="sendMessage"
           @stop="stopSpeaking" />
-        <button type="button" class="tutor-btn" :disabled="busy" @click="finish">
+        <NcButton type="button" class="tutor-view__btn" :disabled="busy" @click="finish" variant="secondary">
           {{ t('learning', 'End session') }}
-        </button>
+        </NcButton>
       </template>
 
       <template v-else>
@@ -84,6 +89,7 @@
 <script>
 import { toRaw } from 'vue'
 import { t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import AiConsentPrompt from '../AiConsentPrompt.vue'
 import TutorSessionStart from './TutorSessionStart.vue'
 import TutorCard from './TutorCard.vue'
@@ -108,7 +114,7 @@ const SPEAKING_POLL_MS = 300
  */
 export default {
   name: 'TutorView',
-  components: { AiConsentPrompt, TutorSessionStart, TutorCard, TutorTranscript, TutorComposer, TutorSummary },
+  components: { NcButton, AiConsentPrompt, TutorSessionStart, TutorCard, TutorTranscript, TutorComposer, TutorSummary },
   emits: ['availability-change'],
   data() {
     return {
@@ -272,6 +278,13 @@ export default {
           if (queue.length === 0) {
             return
           }
+          // Something is still being read (the reply, before a card that arrives after a further
+          // await): wait for it instead of cutting it off. A new user turn calls stopSpeaking() first.
+          if (this.speaking && this._speaker?.speaking()) {
+            this._deferred = [...(this._deferred || []), ...queue]
+            this.startPolling()
+            return
+          }
           this.getSpeaker().speak(queue)
           this.speaking = true
           this.startPolling()
@@ -280,6 +293,7 @@ export default {
     },
     stopSpeaking() {
       this._segQueue = null
+      this._deferred = null
       this._speaker?.cancel()
       this.speaking = false
       this.stopPolling()
@@ -290,6 +304,12 @@ export default {
       }
       this._pollTimer = setInterval(() => {
         if (!this._speaker?.speaking()) {
+          const next = this._deferred
+          this._deferred = null
+          if (next && next.length) {
+            this._speaker.speak(next)
+            return
+          }
           this.speaking = false
           this.stopPolling()
         }
@@ -441,7 +461,10 @@ export default {
       await this.applyTool(response.name, response.result, response.state)
     },
     async nextCard() {
-      const run = () => this.guard(() => this.fetchNextCard(), run)
+      const run = () => this.guard(() => {
+        this.stopSpeaking()
+        return this.fetchNextCard()
+      }, run)
       await run()
     },
     async applyTool(name, result, state, { echoHint = true } = {}) {
@@ -477,6 +500,7 @@ export default {
     },
     async runTool(name, args, learnerText) {
       const run = () => this.guard(async () => {
+        this.stopSpeaking() // a new user turn interrupts what is being read
         if (learnerText) {
           this.addEntry('learner', learnerText)
         }
@@ -496,6 +520,7 @@ export default {
     },
     async assess(verdict) {
       const run = () => this.guard(async () => {
+        this.stopSpeaking() // barge-in: a self-assessment is a user turn too
         const response = await selfAssess(this.session.id, verdict)
         this.result = response.result
         this.applyState(response.state)
@@ -512,6 +537,7 @@ export default {
           .filter((e) => e.role === 'learner' || e.role === 'tutor')
           .slice(-8)
           .map((e) => ({ role: e.role, text: e.text.slice(0, 300) }))
+        this.stopSpeaking() // barge-in: a new user turn interrupts what is being read
         this.addEntry('learner', message)
         const response = await sendTurn(this.session.id, { callId: newCallId(), message, history })
         // Added before the routed tool runs, so a reply and a card it brings arrive in one update.
@@ -547,15 +573,16 @@ export default {
 
 <style scoped>
 .tutor-view { display: flex; flex-direction: column; gap: 16px; padding: 16px; max-width: 760px; }
-.tutor-view__title { margin: 0; }
-.tutor-view__quiet { color: var(--color-text-maxcontrast); }
-.tutor-view__notice { padding: 8px 12px; border-radius: var(--border-radius-large); background: var(--color-background-dark); }
-.tutor-btn {
-  align-self: flex-start; min-height: 44px; padding: 6px 16px; border-radius: var(--border-radius-element, 8px);
-  border: 1px solid var(--color-border-maxcontrast); background: var(--color-main-background);
-  color: var(--color-main-text); cursor: pointer;
+/* Wide screens: the card and the conversation sit side by side; below 900px one column. */
+.tutor-view__stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 900px) {
+  .tutor-view--wide { max-width: 1200px; }
+  .tutor-view__stage--split { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .tutor-view__stage .tutor-view__side { position: sticky; top: 16px; max-height: 70vh; }
 }
-.tutor-btn--primary { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: transparent; }
-.tutor-btn.tutor-btn--primary:hover, .tutor-btn.tutor-btn--primary:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
-.tutor-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.tutor-view__title { margin: 0; }
+.tutor-view__ai-note { margin: -8px 0 0; font-size: 0.9em; color: var(--color-text-maxcontrast); }
+.tutor-view__quiet { color: var(--color-text-maxcontrast); }
+.tutor-view__btn { align-self: flex-start; }
+.tutor-view__notice { padding: 8px 12px; border-radius: var(--border-radius-large); background: var(--color-background-dark); }
 </style>

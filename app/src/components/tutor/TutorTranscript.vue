@@ -55,7 +55,7 @@ export default {
     t,
     whoLabel(role) {
       if (role === 'learner') return t('learning', 'You')
-      if (role === 'tutor') return t('learning', 'Tutor')
+      if (role === 'tutor') return t('learning', 'AI tutor')
       return ''
     },
   },

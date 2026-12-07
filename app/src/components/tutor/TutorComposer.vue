@@ -10,9 +10,9 @@
         maxlength="1000"
         :disabled="disabled"
         @keydown.enter.exact.prevent="send" />
-      <button type="submit" class="tutor-btn tutor-btn--primary" :disabled="disabled || !trimmed">
+      <NcButton type="submit" :disabled="disabled || !trimmed" variant="primary">
         {{ t('learning', 'Send') }}
-      </button>
+      </NcButton>
     </div>
     <div v-if="voice.stt_enabled || voice.tts_enabled" class="tutor-composer__voice">
       <TutorPushToTalk
@@ -23,15 +23,16 @@
         :speaking="speaking"
         @final="sendVoice" />
       <p v-else-if="speaking" class="tutor-composer__status" role="status">{{ t('learning', 'Speaking …') }}</p>
-      <button v-if="speaking" type="button" class="tutor-btn" @click="$emit('stop')">
+      <NcButton v-if="speaking" type="button" @click="$emit('stop')" variant="secondary">
         {{ t('learning', 'Stop') }}
-      </button>
+      </NcButton>
     </div>
   </form>
 </template>
 
 <script>
 import { t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 import TutorPushToTalk from './TutorPushToTalk.vue'
 
 let composerCounter = 0
@@ -39,7 +40,7 @@ let composerCounter = 0
 /** Free text to the dialogue turn; the server decides whether it is an answer, a hint request or a question. */
 export default {
   name: 'TutorComposer',
-  components: { TutorPushToTalk },
+  components: { NcButton, TutorPushToTalk },
   props: {
     disabled: { type: Boolean, default: false },
     // {tts_enabled, stt_enabled, voice_lang} from the tutor state
@@ -84,12 +85,4 @@ export default {
 .tutor-composer__voice { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 8px; }
 .tutor-composer__status { margin: 0; color: var(--color-text-maxcontrast); }
 .tutor-composer__row textarea { flex: 1; min-width: 0; }
-.tutor-btn {
-  min-height: 44px; padding: 6px 16px; border-radius: var(--border-radius-element, 8px);
-  border: 1px solid var(--color-border-maxcontrast); background: var(--color-main-background);
-  color: var(--color-main-text); cursor: pointer;
-}
-.tutor-btn--primary { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: transparent; }
-.tutor-btn.tutor-btn--primary:hover, .tutor-btn.tutor-btn--primary:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
-.tutor-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

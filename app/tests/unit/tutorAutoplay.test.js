@@ -151,4 +151,78 @@ describe('tutor automatic read-aloud', () => {
 		await ask(w, 'Again')
 		expect(speaker.speak).not.toHaveBeenCalled()
 	})
+
+	// Stands in for any card change that lands in a later tick than the reply (resume, a routed
+	// next_card set after an await); the card id differs so the card watcher fires.
+	it('a card that arrives after the reply (later await) waits and does not cut the reply off', async () => {
+		svc.getState.mockResolvedValue(stateOk(true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		speaker.speak.mockClear()
+		speaker.cancel.mockClear()
+		speaker.speaking.mockReturnValue(true)
+		svc.sendTurn.mockResolvedValue({
+			reply: { text: 'Here is the explanation.' },
+			routed_tool: { name: 'check_answer', result: { correct: true, chosen: ['A'] } },
+			state: env,
+		})
+		svc.getSession.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({
+			session: { id: 9, phase: 'checked' }, progress: env.progress,
+			card: { questionId: 7, type: 'single', question: 'Later?', options: [{ key: 'A', text: 'x' }] },
+		}), 20)))
+		await ask(w, 'check it')
+		await new Promise((r) => setTimeout(r, 60))
+		await flush()
+		// only the reply was handed to the speaker so far; the card is queued behind it
+		expect(speaker.speak).toHaveBeenCalledTimes(1)
+		expect(speaker.speak.mock.calls[0][0]).toEqual([{ text: 'Here is the explanation.', lang: 'de-DE' }])
+		// once the reply is finished the card is read
+		speaker.speaking.mockReturnValue(false)
+		await new Promise((r) => setTimeout(r, 400))
+		expect(speaker.speak).toHaveBeenCalledTimes(2)
+		expect(speaker.speak.mock.calls[1][0]).toEqual([{ text: 'Later?. A. x', lang: 'de-DE' }])
+		speaker.speaking.mockReturnValue(true)
+	})
+
+	it('a new user turn (barge-in) interrupts what is being read and drops the queued rest', async () => {
+		svc.getState.mockResolvedValue(stateOk(true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		speaker.speaking.mockReturnValue(true)
+		speaker.cancel.mockClear()
+		svc.sendTurn.mockResolvedValue({ reply: { text: 'Answer.' }, state: env })
+		await ask(w, 'question')
+		expect(speaker.cancel).toHaveBeenCalled()
+	})
+
+	it('a new user turn drops a card read that was queued behind the reply', async () => {
+		svc.getState.mockResolvedValue(stateOk(true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		speaker.speak.mockClear()
+		speaker.speaking.mockReturnValue(true)
+		svc.sendTurn.mockResolvedValueOnce({
+			reply: { text: 'Here is the explanation.' },
+			routed_tool: { name: 'check_answer', result: { correct: true, chosen: ['A'] } },
+			state: env,
+		})
+		svc.getSession.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({
+			session: { id: 9, phase: 'checked' }, progress: env.progress,
+			card: { questionId: 7, type: 'single', question: 'Later?', options: [{ key: 'A', text: 'x' }] },
+		}), 20)))
+		await ask(w, 'check it')
+		await new Promise((r) => setTimeout(r, 60))
+		await flush()
+		// the stale card read is queued; the learner now speaks again before the poll fires
+		svc.sendTurn.mockResolvedValueOnce({ reply: { text: 'Fresh.' }, state: env })
+		await ask(w, 'another')
+		speaker.speaking.mockReturnValue(false)
+		await new Promise((r) => setTimeout(r, 400))
+		const spoken = speaker.speak.mock.calls.map((c) => JSON.stringify(c[0])).join('|')
+		expect(spoken).not.toContain('Later?')
+		speaker.speaking.mockReturnValue(true)
+	})
 })

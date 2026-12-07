@@ -21,14 +21,15 @@
         {{ row.key }}: {{ row.before }} → {{ row.after }}
       </li>
     </ul>
-    <button type="button" class="tutor-btn tutor-btn--primary" @click="$emit('restart')">
+    <NcButton type="button" @click="$emit('restart')" variant="primary">
       {{ t('learning', 'Start a new session') }}
-    </button>
+    </NcButton>
   </section>
 </template>
 
 <script>
 import { t } from '@nextcloud/l10n'
+import NcButton from '@nextcloud/vue/components/NcButton'
 
 const percentOf = (m) => {
   const value = typeof m === 'number' ? m : (m && m.known !== false ? m.value : null)
@@ -38,6 +39,7 @@ const percentOf = (m) => {
 /** The balance of a closed session, as the server computed it. */
 export default {
   name: 'TutorSummary',
+  components: { NcButton },
   props: {
     summary: { type: Object, required: true },
   },
@@ -58,11 +60,4 @@ export default {
 
 <style scoped>
 .tutor-summary__facts, .tutor-summary__mastery { padding-inline-start: 20px; margin: 8px 0 16px; }
-.tutor-btn {
-  min-height: 44px; padding: 6px 16px; border-radius: var(--border-radius-element, 8px);
-  border: 1px solid var(--color-border-maxcontrast); background: var(--color-main-background);
-  color: var(--color-main-text); cursor: pointer;
-}
-.tutor-btn--primary { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: transparent; }
-.tutor-btn.tutor-btn--primary:hover, .tutor-btn.tutor-btn--primary:focus { background: var(--color-primary-element-hover); color: var(--color-primary-element-text); }
 </style>

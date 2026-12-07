@@ -4274,6 +4274,8 @@ OC.L10N.register(
     "Privacy: speech recognition" : "الخصوصية: التعرّف على الكلام",
     "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text." : "يعمل التعرّف على الكلام في متصفحك. يرسل Chrome الصوت إلى الجهة المطوّرة للمتصفح لتحويله إلى نص. يتلقى المعلّم الخصوصي النص فقط.",
     "Stop" : "إيقاف",
+    "AI tutor" : "المدرّس الذكي",
+    "AI tutor — answers can be wrong." : "المدرّس الذكي — قد تكون الإجابات خاطئة.",
     "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again." : "أي معرّف لنموذج Gemini (gemini-…). اتركه فارغًا لاستخدام النموذج الافتراضي الموصى به، ويُحفظ بهذا المعرّف. تغيير النموذج لا يطلب موافقة المستخدمين مرة أخرى.",
     "Gemini API terms" : "شروط واجهة Gemini البرمجية",
     "Gemini model" : "نموذج Gemini",

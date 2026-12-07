@@ -4322,6 +4322,8 @@
         "Privacy: speech recognition": "Datenschutz: Spracherkennung",
         "Speech recognition runs in your browser. Chrome sends the audio to the browser vendor to turn it into text. The tutor only receives the text.": "Die Spracherkennung läuft in deinem Browser. Chrome schickt das Audio an den Browser-Hersteller, damit es in Text umgewandelt wird. Der Tutor erhält nur den Text.",
         "Stop": "Stopp",
+        "AI tutor": "KI-Tutor",
+        "AI tutor — answers can be wrong.": "KI-Tutor – Antworten können falsch sein.",
         "Any Gemini model ID (gemini-…). Leave blank for the recommended default, which is saved as that model ID. Changing the model does not ask users for consent again.": "Beliebige Gemini-Modell-ID (gemini-…). Leer lassen für den empfohlenen Standard, der als diese Modell-ID gespeichert wird. Ein Modellwechsel fragt die Nutzer nicht erneut um Einwilligung.",
         "Gemini API terms": "Gemini-API-Bedingungen",
         "Gemini model": "Gemini-Modell",

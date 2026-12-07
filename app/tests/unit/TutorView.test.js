@@ -248,4 +248,55 @@ describe('TutorView', () => {
 		expect(w.text()).toContain('A graded exam is running')
 		expect(w.find('.tutor-card').exists()).toBe(false)
 	})
+
+	it('says plainly that the tutor is an AI whose answers can be wrong, and labels its lines as AI', async () => {
+		svc.getState.mockResolvedValue(stateOk())
+		const w = mountView()
+		await flushPromises()
+		expect(w.find('.tutor-view__ai-note').text()).toBe('AI tutor — answers can be wrong.')
+		svc.callTool.mockResolvedValueOnce({
+			name: 'next_card', result: { card: { questionId: 5, type: 'single', question: 'Q?', options: [{ key: 'A', text: 'one' }] } }, state: env('awaiting_answer'),
+		})
+		await startWalk(w)
+		svc.sendTurn.mockResolvedValue({ reply: { text: 'Hello.' }, state: env('awaiting_answer') })
+		await w.find('.tutor-composer textarea').setValue('Hi')
+		await w.find('form.tutor-composer').trigger('submit')
+		await flushPromises()
+		expect(w.find('.tutor-transcript__entry--tutor .tutor-transcript__who').text()).toBe('AI tutor')
+	})
+
+	it('no AI note while the tutor is unavailable', async () => {
+		svc.getState.mockResolvedValue({ available: false, reason: 'disabled', voice: {}, courses: [] })
+		const w = mountView()
+		await flushPromises()
+		expect(w.find('.tutor-view__ai-note').exists()).toBe(false)
+	})
+
+	it('puts card and conversation into one stage (side by side on wide screens)', async () => {
+		svc.getState.mockResolvedValue(stateOk())
+		const w = mountView()
+		await flushPromises()
+		svc.callTool.mockResolvedValueOnce({
+			name: 'next_card', result: { card: { questionId: 5, type: 'single', question: 'Q?', options: [{ key: 'A', text: 'one' }] } }, state: env('awaiting_answer'),
+		})
+		await startWalk(w)
+		const stage = w.find('.tutor-view__stage')
+		expect(stage.exists()).toBe(true)
+		expect(stage.element.classList.contains('tutor-view__stage--split')).toBe(true)
+		expect(stage.find('.tutor-card').exists()).toBe(true)
+		expect(stage.find('.tutor-transcript.tutor-view__side').exists()).toBe(true)
+		expect(w.find('.tutor-view').element.classList.contains('tutor-view--wide')).toBe(true)
+	})
+
+	it('does not use the two-column stage when no card is due', async () => {
+		svc.getState.mockResolvedValue(stateOk())
+		const w = mountView()
+		await flushPromises()
+		svc.callTool.mockResolvedValueOnce({ name: 'next_card', result: { card: null }, state: env('idle') })
+		await startWalk(w)
+		const stage = w.find('.tutor-view__stage')
+		expect(stage.exists()).toBe(true)
+		expect(stage.find('.tutor-card').exists()).toBe(false)
+		expect(stage.element.classList.contains('tutor-view__stage--split')).toBe(false)
+	})
 })
