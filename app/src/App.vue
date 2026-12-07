@@ -80,7 +80,7 @@
             {{ t('learning', 'Erklärbot') }}
           </button>
           <button
-            v-if="virtuProfAiEnabled && tutorAvailable"
+            v-if="tutorAvailable"
             :class="['main-nav-btn', { active: mainView === 'tutor' }]"
             role="tab"
             :aria-selected="mainView === 'tutor' ? 'true' : 'false'"
@@ -667,7 +667,8 @@ export default {
       // has said so the ExplainBot tab stays hidden: off is the safe side for a chat (GitHub #36).
       virtuProfAiEnabled: false,
       // The tutor tab: shown while GET /api/tutor/state says the tutor is available or waits for
-      // something the learner can resolve (consent, a running exam).
+      // something the learner can resolve (consent, a running exam). Read at startup, independent of
+      // the VirtuProf dock (the server state already encodes AI availability).
       tutorAvailable: false,
       appInitialized: false,
       initialVirtuProfHintsTriggered: false,
@@ -829,6 +830,7 @@ export default {
     }
     await Promise.all([this.fetchRole(), this.fetchPersonalSettings(), this.fetchEnabledTools()]);
     this.appInitialized = true;
+    this.fetchTutorAvailability();
     this.checkOnboarding();
     this.checkInstructorOnboarding();
     const openedAdventureRoute = this.applyInitialAdventureRoute();
@@ -962,17 +964,20 @@ export default {
       if (!this.virtuProfAiEnabled && this.mainView === 'virtuprof-fullscreen') {
         this.closeVirtuProfFullscreen();
       }
-      if (this.virtuProfAiEnabled) {
-        this.fetchTutorAvailability();
-      } else {
-        this.handleTutorAvailability(false);
-      }
+      // The tutor state encodes AI availability and consent: refetch instead of guessing.
+      this.fetchTutorAvailability();
     },
     async fetchTutorAvailability() {
+      // Latest request wins: startup and the dock's ai-enabled-change can overlap.
+      const seq = (this.tutorStateSeq = (this.tutorStateSeq || 0) + 1);
+      let visible;
       try {
-        this.handleTutorAvailability(tutorTabVisible(await getTutorState()));
+        visible = tutorTabVisible(await getTutorState());
       } catch (e) {
-        this.handleTutorAvailability(false);
+        visible = false;
+      }
+      if (seq === this.tutorStateSeq) {
+        this.handleTutorAvailability(visible);
       }
     },
     handleTutorAvailability(visible) {
