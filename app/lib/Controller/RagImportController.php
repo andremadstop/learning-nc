@@ -320,6 +320,12 @@ class RagImportController extends Controller {
                 return new DataResponse(['error' => 'Chunk not in this course'], Http::STATUS_NOT_FOUND);
             }
 
+            // Only student contributions are moderated. Imports, material folders and knowledge
+            // folders are not: "rejecting" one hid it until the next re-index.
+            if ($chunk->getSourceType() !== RagImportService::SOURCE_TYPE_STUDENT) {
+                return new DataResponse(['error' => 'Chunk not found'], Http::STATUS_NOT_FOUND);
+            }
+
             $previousStatus = $chunk->getStatus();
             $newStatus = $action === 'approve' ? 'approved' : 'rejected';
 
