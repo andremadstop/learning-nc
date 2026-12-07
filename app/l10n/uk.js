@@ -4198,5 +4198,8 @@ OC.L10N.register(
     "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang." : "Цей PDF-файл містить підписане посвідчення (JSON) як вкладення.",
     "Item %1$s: %2$s invalid tag(s) discarded" : "Елемент %1$s: відкинуто недійсних тегів: %2$s",
     "Q%1$s: %2$s invalid tag(s) discarded" : "П%1$s: відкинуто недійсних тегів: %2$s",
+    "What is the core problem in the scenario?" : "У чому основна проблема в цьому сценарії?",
+    "Focus on the word %s. What does it ask you to prioritize or exclude?" : "Зверни увагу на слово %s. Що воно пропонує поставити на перше місце або виключити?",
+    "Rule out this option and compare the remaining choices." : "Виключи цей варіант і порівняй решту.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

@@ -4198,5 +4198,8 @@ OC.L10N.register(
     "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang." : "This PDF file contains the signed credential (JSON) as an attachment.",
     "Item %1$s: %2$s invalid tag(s) discarded" : "Item %1$s: %2$s invalid tag(s) discarded",
     "Q%1$s: %2$s invalid tag(s) discarded" : "Q%1$s: %2$s invalid tag(s) discarded",
+    "What is the core problem in the scenario?" : "What is the core problem in the scenario?",
+    "Focus on the word %s. What does it ask you to prioritize or exclude?" : "Focus on the word %s. What does it ask you to prioritize or exclude?",
+    "Rule out this option and compare the remaining choices." : "Rule out this option and compare the remaining choices.",
 },
 "nplurals=2; plural=(n != 1);");

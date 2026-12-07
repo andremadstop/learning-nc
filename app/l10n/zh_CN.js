@@ -4198,5 +4198,8 @@ OC.L10N.register(
     "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang." : "本 PDF 文件附带已签名的凭证（JSON）。",
     "Item %1$s: %2$s invalid tag(s) discarded" : "条目 %1$s：已丢弃 %2$s 个无效标签",
     "Q%1$s: %2$s invalid tag(s) discarded" : "题 %1$s：已丢弃 %2$s 个无效标签",
+    "What is the core problem in the scenario?" : "这个情境中的核心问题是什么？",
+    "Focus on the word %s. What does it ask you to prioritize or exclude?" : "注意关键词 %s。它要求你优先考虑或排除什么？",
+    "Rule out this option and compare the remaining choices." : "排除这个选项，然后比较其余选项。",
 },
 "nplurals=1; plural=0;");
