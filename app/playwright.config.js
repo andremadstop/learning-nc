@@ -25,7 +25,8 @@ module.exports = defineConfig({
       name: 'chromium',
       dependencies: ['setup'],
       // public-verify is logged-OUT: exclude it here so it never pulls in the admin auth setup.
-      testIgnore: [/auth\.setup\.js/, /public-verify\.spec\.js/],
+      // tutor.spec.js needs an AI-on instance with learners: it has its own tests/e2e/tutor.config.cjs.
+      testIgnore: [/auth\.setup\.js/, /public-verify\.spec\.js/, /tutor\.spec\.js/],
       use: { storageState: path.join(__dirname, 'tests/e2e/.auth/admin.json') },
     },
     {
