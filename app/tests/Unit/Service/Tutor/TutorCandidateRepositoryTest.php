@@ -69,4 +69,23 @@ class TutorCandidateRepositoryTest extends TestCase {
         $this->assertNull($db->issuedBuilders[0]->maxResults, 'mastery must not be capped at 400');
         $this->assertSame('chapter', TutorCandidateRepository::objective(['chapter_key' => 'chapter', 'pool_id' => 2]));
     }
+
+    public function testAFreeTextChapterKeyBecomesAKeySafeObjectiveThatEventsAccept(): void {
+        foreach (['Kapitel 1', 'Grundlagen/IT', 'Übung 3', str_repeat('k', 65)] as $chapter) {
+            $objective = TutorCandidateRepository::objective(['objective' => null, 'chapter_key' => $chapter, 'pool_id' => 2]);
+            // The pattern appendEvent() enforces on every string value of a payload.
+            $this->assertMatchesRegularExpression('/^[a-zA-Z0-9_.:\-]{1,64}$/D', $objective, $chapter);
+            $this->assertSame($objective, TutorCandidateRepository::fallbackObjective($chapter, 2), 'stable');
+        }
+        $this->assertNotSame(
+            TutorCandidateRepository::fallbackObjective('Kapitel 1', 2),
+            TutorCandidateRepository::fallbackObjective('Kapitel 2', 2),
+        );
+        $this->assertSame('kapitel-1', TutorCandidateRepository::fallbackObjective('Kapitel 1', 2), 'readable: the learner sees and types it');
+        $this->assertMatchesRegularExpression('/^ch:[0-9a-f]{16}$/D', TutorCandidateRepository::fallbackObjective('Übung 3', 2), 'hash only as a last resort');
+        $this->assertSame('net-1.2', TutorCandidateRepository::fallbackObjective('net-1.2', 2), 'a safe key is kept');
+        $this->assertSame('pool:2', TutorCandidateRepository::fallbackObjective('', 2));
+        $this->assertSame('pool:2', TutorCandidateRepository::fallbackObjective(null, 2));
+        $this->assertSame('2.4', TutorCandidateRepository::objective(['objective' => '2.4', 'chapter_key' => 'Kapitel 1', 'pool_id' => 2]));
+    }
 }

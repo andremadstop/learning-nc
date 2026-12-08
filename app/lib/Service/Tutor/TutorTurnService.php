@@ -57,32 +57,46 @@ class TutorTurnService {
             $entry = ['role' => $entry['role'], 'text' => $this->sanitizeInput($entry['text'], 300)];
         }
         unset($entry);
-        $hint = preg_match('/hint|tipp|hinweis|help me|hilf/i', $message) === 1;
+        $hint = self::isHintRequest($message);
         $routed = null;
         // Reuse a tool receipt before interpreting a changed phase (retry after a lost response).
         $receipt = $this->events->findBySessionAndCallId($sessionId, 'turn-' . $callId);
+        $answer = null;
+        if ($receipt === null && $s->getPhase() === 'awaiting_answer') {
+            // A message that is clearly an answer ("ich tippe auf B") wins over the hint words in it.
+            $card = $this->card($uid, $s);
+            $answer = $this->parseAnswer($message, $card['options'] ?? [], ($card['type'] ?? '') === 'multi');
+            if ($answer !== null) {
+                $hint = false;
+            }
+        }
+        // With no hint left the request is an ordinary message for the tutor, not a 409 and not a
+        // recall answer: it must not reach the "recall && 3+ words" route below.
+        $hintExhausted = $hint && $s->getHintsUsed() >= 3;
+        if ($hintExhausted) {
+            $hint = false;
+        }
         if ($receipt !== null) {
             $name = $receipt->getType() === 'hint' ? 'give_hint' : 'check_answer';
             $routed = ['name' => $name, 'result' => $this->tools->dispatch($uid, $sessionId, 'turn-' . $callId, $name, [])];
         } elseif ($hint && in_array($s->getPhase(), ['recall', 'awaiting_answer'], true)) {
-            $routed = $this->route($uid, $sessionId, $callId, 'give_hint', []);
-        } elseif ($s->getPhase() === 'awaiting_answer') {
-            $card = $this->card($uid, $s);
-            $confidence = null;
-            if (preg_match('/\b(unsicher|unsure|not\s+sure|glaube|sicher|sure)\b/iu', $message, $word) === 1) {
-                $confidence = in_array(mb_strtolower($word[1]), ['sicher', 'sure'], true) ? 'sure' : 'unsure';
-            }
-            $answer = trim(preg_replace('/\b(unsicher|unsure|not\s+sure|glaube|sicher|sure)\b/iu', '', $message) ?? '', " \t\n\r,;.!-");
-            $chosen = $this->matcher->match($answer, $card['options'] ?? [], ($card['type'] ?? '') === 'multi');
-            if ($chosen !== null) {
-                if ($confidence === null) {
-                    return ['reply' => [
-                        'text' => $this->l10n->t('How sure are you — sure or unsure?'), 'source' => 'template',
-                    ], 'state' => $this->state($s), 'rag_sources' => []];
+            try {
+                $routed = $this->route($uid, $sessionId, $callId, 'give_hint', []);
+            } catch (TutorDeniedException $e) {
+                if ($e->error !== 'hint_unavailable') {
+                    throw $e;
                 }
-                $routed = $this->route($uid, $sessionId, $callId, 'check_answer', ['answer' => $answer, 'confidence' => $confidence]);
+                // Nothing left to give (e.g. two options): the model answers the message instead of a 409.
+                $hint = false;
             }
-        } elseif ($s->getPhase() === 'recall' && count(preg_split('/\s+/u', $message) ?: []) >= 3) {
+        } elseif ($answer !== null) {
+            if ($answer['confidence'] === null) {
+                return ['reply' => [
+                    'text' => $this->l10n->t('How sure are you — sure or unsure?'), 'source' => 'template',
+                ], 'state' => $this->state($s), 'rag_sources' => []];
+            }
+            $routed = $this->route($uid, $sessionId, $callId, 'check_answer', ['answer' => $answer['answer'], 'confidence' => $answer['confidence']]);
+        } elseif (!$hintExhausted && $s->getPhase() === 'recall' && count(preg_split('/\s+/u', $message) ?: []) >= 3) {
             $routed = $this->route($uid, $sessionId, $callId, 'check_answer', ['answer' => $message]);
         }
         $s = $this->sessions->get($uid, $sessionId);
@@ -188,6 +202,44 @@ class TutorTurnService {
         return $material;
     }
 
+    /**
+     * Whole words and explicit phrases only: "Ich tippe auf B", "dahinter" or "Hintergrund" are not hint
+     * requests ("tippe" is not "tipp"), and neither is "hilfreich".
+     */
+    public static function isHintRequest(string $message): bool {
+        return preg_match('/(?<![\p{L}\p{N}])(?:hints?|tipps?|a\s+tip|hinweise?|hilfe|hilf\s+mir|help\s+me|give\s+me\s+a\s+hint|gib\s+mir\s+(?:einen\s+)?(?:tipp|hinweis))(?![\p{L}\p{N}])/iu', $message) === 1;
+    }
+
+    /**
+     * Reads "B, sicher", "ich tippe auf B", "Antwort C, unsicher" or "B, weil ... sicher" as an answer
+     * to the displayed options. Null when the message does not name an option.
+     *
+     * @param list<array<string,mixed>> $options
+     * @return array{answer: string, confidence: ?string}|null
+     */
+    private function parseAnswer(string $message, array $options, bool $multi): ?array {
+        $word = 'unsicher|unsure|not\s+sure|glaube|sicher|sure';
+        $confidence = null;
+        if (preg_match('/\b(' . $word . ')\b/iu', $message, $found) === 1) {
+            $confidence = in_array(mb_strtolower($found[1]), ['sicher', 'sure'], true) ? 'sure' : 'unsure';
+        }
+        $text = trim(preg_replace('/\b(?:' . $word . ')\b/iu', '', $message) ?? '', " \t\n\r,;.!-");
+        $lead = '/^(?:(?:ich|i(?:[\'’](?:ll|d))?)\s+)?(?:(?:tippe\s+auf|nehme|wähle|denke|sage|pick|choose|think|say|guess|go\s+with)\s+|(?:meine\s+antwort\s+ist|die\s+antwort\s+ist|my\s+answer\s+is)\s+)?/iu';
+        $clean = trim(preg_replace($lead, '', $text) ?? $text, " \t\n\r,;.!-");
+        $candidates = [$clean];
+        // "B, weil ...": the leading option letter(s) before a comma or a reason.
+        $letter = '(?:(?:antwort|answer|option)\s+)?[a-z]';
+        if (preg_match('/^(' . $letter . '(?:\s*(?:,|und|and)\s*' . $letter . ')*)\s*(?:[,;:.!]|\s+(?:weil|because|since|denn)\b)/iu', $clean, $head) === 1) {
+            $candidates[] = $head[1];
+        }
+        foreach ($candidates as $candidate) {
+            if ($candidate !== '' && $this->matcher->match($candidate, $options, $multi) !== null) {
+                return ['answer' => $candidate, 'confidence' => $confidence];
+            }
+        }
+        return null;
+    }
+
     private function route(string $uid, int $id, string $callId, string $name, array $args): array {
         return ['name' => $name, 'result' => $this->tools->dispatch($uid, $id, 'turn-' . $callId, $name, $args)];
     }
@@ -254,10 +306,23 @@ class TutorTurnService {
             return [];
         }
         $lang = $this->ai->resolveResponseLanguage($uid);
-        $q = $this->translations->translateQuestion($this->questions->findWithSolution($s->getCurrentQuestionId(), $uid), $lang);
+        try {
+            $raw = $this->questions->findWithSolution($s->getCurrentQuestionId(), $uid);
+        } catch (\Exception $e) {
+            if ($e::class !== \Exception::class) {
+                throw $e;
+            }
+            // Deleted question or lost pool access: release the card so next_card works again.
+            $this->sessions->casPhase($s, ['recall', 'awaiting_answer', 'open_input', 'needs_review', 'checked'], 'idle', [
+                'current_question_id' => null, 'current_item_id' => null, 'current_format' => null, 'option_order' => null,
+                'confidence' => null, 'last_check_json' => null,
+            ]);
+            throw new TutorCardGoneException();
+        }
+        $q = $this->translations->translateQuestion($raw, $lang);
         $card = ['questionId' => $s->getCurrentQuestionId(), 'type' => $q['question_type'] ?? 'single', 'text' => $q['text'],
             'question' => $q['text'], 'scenario' => $q['scenario'] ?? null, 'format' => $s->getCurrentFormat(),
-            'objective' => ($q['chapter_key'] ?? '') ?: 'pool:' . $q['pool_id']];
+            'objective' => TutorCandidateRepository::fallbackObjective($q['chapter_key'] ?? null, (int)$q['pool_id'])];
         foreach ($this->events->findBySession($s->getId()) as $event) {
             if ($event->getQuestionId() === $s->getCurrentQuestionId() && $event->getType() === 'card_issued') {
                 $issued = json_decode($event->getPayloadJson() ?? '{}', true, 512, JSON_THROW_ON_ERROR);
@@ -312,22 +377,41 @@ class TutorTurnService {
             if ($obj !== null) {
                 $this->styles->attribute($history, (int)$s->getCurrentQuestionId(), $obj, $rating >= 2);
             }
-            $review = $this->leitner->recordSelfRatedReview($s->getCurrentItemId(), $uid, $rating, $this->ai->resolveResponseLanguage($uid));
-            $result = ['rating' => $rating, 'next_review_days' => $review['interval_days'] ?? null];
+            // Practice (rated earlier, or served although not due): no review, no first-try credit.
+            $practice = TutorPractice::isPractice($history, (int)$s->getCurrentQuestionId());
+            $result = ['rating' => $rating, 'next_review_days' => null];
+            if ($practice) {
+                $result['practice_only'] = true;
+            } else {
+                $review = $this->leitner->recordSelfRatedReview($s->getCurrentItemId(), $uid, $rating, $this->ai->resolveResponseLanguage($uid));
+                $result['next_review_days'] = $review['interval_days'] ?? null;
+            }
             $check = ['correct' => $rating >= 2, 'rating' => $rating];
             if (!$this->sessions->casPhase($s, ['checked'], 'checked', [
                 'cards_done' => $s->getCardsDone() + 1,
-                'cards_first_try' => $s->getCardsFirstTry() + (int)($verdict === 'had_it'),
+                'cards_first_try' => $s->getCardsFirstTry() + (int)($verdict === 'had_it' && !$practice),
                 'last_check_json' => json_encode($check, JSON_THROW_ON_ERROR),
             ])) {
                 throw new TutorDeniedException('already_checked', 409);
             }
-            $this->sessions->appendEvent($s, 'self_assessed', $s->getCurrentQuestionId(), null,
-                ['verdict' => $verdict, 'rating' => $rating], null);
+            if ($practice) {
+                $this->sessions->appendEvent($s, 'practice_only', $s->getCurrentQuestionId(), null, ['correct' => $rating >= 2], null);
+            } else {
+                $this->sessions->appendEvent($s, 'self_assessed', $s->getCurrentQuestionId(), null,
+                    ['verdict' => $verdict, 'rating' => $rating], null);
+            }
             $this->db->commit();
             return ['result' => $result, 'state' => $this->state($s)];
         } catch (\Throwable $e) {
             $this->db->rollBack();
+            // The guard closes a session inside this transaction; the rollback undid that, so redo it outside.
+            if ($e instanceof TutorDeniedException && in_array($e->error, ['exam_active', 'session_closed'], true)) {
+                try {
+                    $this->guard->assert($uid, $this->sessions->get($uid, $id), false);
+                } catch (TutorDeniedException) {
+                    // Closed (or already closed): the original error is the answer.
+                }
+            }
             throw $e;
         }
     }

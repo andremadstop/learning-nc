@@ -35,6 +35,7 @@ final class KnowledgeFolderIndexJobTest extends TestCase {
         });
         $this->service->method('accessCheck')->willReturnCallback(function (KnowledgeFolder $f): void {
             $this->calls[] = 'check:' . $f->getId();
+            $f->setLastCheckedAt(self::NOW); // as the real accessCheck does
         });
         $time = $this->createMock(ITimeFactory::class);
         $time->method('getTime')->willReturn(self::NOW);
@@ -93,18 +94,66 @@ final class KnowledgeFolderIndexJobTest extends TestCase {
         $this->assertSame(self::NOW - 600, $running->getClaimedAt());
     }
 
-    public function testAccessChecksRunForFoldersNotCheckedForAnHourWithATwentyPerRunLimit(): void {
+    public function testAccessChecksRunInBatchesUntilNobodyIsDueSoTheRevocationWindowDoesNotGrow(): void {
         $fresh = $this->folder('ok', 1, null, self::NOW - 600, self::NOW - 600);
-        $ids = [];
-        for ($i = 0; $i < 25; $i++) {
-            $ids[] = (int)$this->folder('ok', 100 + $i, null, self::NOW - 4000 - $i, self::NOW - 4000)->getId();
+        for ($i = 0; $i < 45; $i++) {
+            $this->folder('ok', 100 + $i, null, self::NOW - 4000 - $i, self::NOW - 4000);
         }
 
         $this->runJob();
 
         $checked = array_values(array_filter($this->calls, static fn(string $c): bool => str_starts_with($c, 'check:')));
-        $this->assertCount(KnowledgeFolderIndexJob::ACCESS_CHECKS_PER_RUN, $checked);
+        $this->assertCount(45, $checked, 'more than one batch of ' . KnowledgeFolderIndexJob::ACCESS_CHECKS_PER_RUN);
+        $this->assertSame($checked, array_values(array_unique($checked)), 'each folder once per run');
         $this->assertNotContains('check:' . $fresh->getId(), $checked, 'checked ten minutes ago: not yet due');
+    }
+
+    public function testAFolderThatCannotBeStampedDoesNotLoopTheAccessChecksForever(): void {
+        $service = $this->createMock(KnowledgeFolderService::class);
+        $n = 0;
+        $service->method('accessCheck')->willReturnCallback(function () use (&$n): void {
+            $n++; // never stamps last_checked_at (storage down)
+        });
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn(self::NOW);
+        $job = new KnowledgeFolderIndexJob($time, $this->folders, $this->chunks, $service, $this->createMock(LoggerInterface::class));
+        for ($i = 0; $i < 3; $i++) {
+            $this->folder('ok', 200 + $i, null, null, self::NOW - 600);
+        }
+
+        $run = new \ReflectionMethod($job, 'run');
+        $run->invoke($job, null);
+
+        $this->assertSame(3, $n);
+    }
+
+    public function testManyUnstampableFoldersAtTheHeadDoNotStarveTheDueOnesBehindThem(): void {
+        $service = $this->createMock(KnowledgeFolderService::class);
+        $checked = [];
+        $service->method('accessCheck')->willReturnCallback(function (KnowledgeFolder $f) use (&$checked): void {
+            $checked[] = $f->getFileId();
+            if ($f->getFileId() >= 300) {
+                $f->setLastCheckedAt(self::NOW); // only these can be stamped; 200..224 have storage down
+            }
+        });
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn(self::NOW);
+        $job = new KnowledgeFolderIndexJob($time, $this->folders, $this->chunks, $service, $this->createMock(LoggerInterface::class));
+        for ($i = 0; $i < 25; $i++) {
+            $this->folder('ok', 200 + $i, null, null, self::NOW - 600);
+        }
+        for ($i = 0; $i < 5; $i++) {
+            $this->folder('ok', 300 + $i, null, self::NOW - 4000, self::NOW - 600);
+        }
+
+        $run = new \ReflectionMethod($job, 'run');
+        $run->invoke($job, null);
+
+        $this->assertSame(30, count($checked));
+        $this->assertSame(30, count(array_unique($checked)), 'each folder once');
+        foreach ([300, 301, 302, 303, 304] as $fileId) {
+            $this->assertContains($fileId, $checked);
+        }
     }
 
     public function testAgeBasedReindexTakesTwoFoldersIndexedMoreThanADayAgo(): void {
@@ -173,6 +222,7 @@ final class KnowledgeFolderIndexJobTest extends TestCase {
         });
         $this->service->method('accessCheck')->willReturnCallback(function (KnowledgeFolder $f): void {
             $this->calls[] = 'check:' . $f->getId();
+            $f->setLastCheckedAt(self::NOW); // as the real accessCheck does
         });
         $time = $this->createMock(ITimeFactory::class);
         $time->method('getTime')->willReturn(self::NOW);

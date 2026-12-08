@@ -158,6 +158,20 @@ final class QuestionHintsTest extends TestCase {
 		$this->assertSame(['seg'], $this->hints()['hints'][0]['concepts']);
 	}
 
+	public function testObservationsOfAnotherCourseAndResolvedOnesDoNotCount(): void {
+		$this->seed(12, 5, 24);
+		$this->tag($this->questionId, 'concept', 'seg');
+		$this->tag($this->questionId, 'concept', 'other');
+		$this->tag($this->questionId, 'concept', 'done');
+		foreach (['s1', 's2', 's3', 's4', 's5'] as $s) {
+			$this->misconception('qh-' . $s, 'seg');
+			// The same pool seen through another course, and an observation the learner has outgrown.
+			$this->misconception('qh-' . $s, 'other', $this->courseId + 100000);
+			$this->misconception('qh-' . $s, 'done', null, time());
+		}
+		$this->assertSame(['seg'], $this->hints()['hints'][0]['concepts']);
+	}
+
 	public function testConceptsAloneNeverMakeAHint(): void {
 		$this->tag($this->questionId, 'concept', 'seg');
 		foreach (['s1', 's2', 's3', 's4', 's5'] as $s) {
@@ -233,12 +247,16 @@ final class QuestionHintsTest extends TestCase {
 		$this->insert('learning_question_tags', ['question_id' => $questionId, 'kind' => $kind, 'tag_key' => $key]);
 	}
 
-	private function misconception(string $user, string $concept): void {
+	private function misconception(string $user, string $concept, ?int $courseId = null, ?int $resolvedAt = null): void {
 		$now = time();
-		$this->insert('learning_tutor_miscon', [
-			'user_id' => $user, 'concept_key' => $concept, 'concept_hash' => sha1($concept), 'question_id' => $this->questionId,
+		$values = [
+			'user_id' => $user, 'course_id' => $courseId ?? $this->courseId, 'concept_key' => $concept, 'concept_hash' => sha1($concept), 'question_id' => $this->questionId,
 			'source' => 'model', 'note' => 'note ' . $user, 'seen_count' => 1, 'first_seen' => $now, 'last_seen' => $now, 'correct_streak' => 0,
-		]);
+		];
+		if ($resolvedAt !== null) {
+			$values['resolved_at'] = $resolvedAt;
+		}
+		$this->insert('learning_tutor_miscon', $values);
 	}
 
 	/** @param array<string, int|string|bool> $values */

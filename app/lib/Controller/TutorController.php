@@ -73,7 +73,9 @@ class TutorController extends Controller {
         } else {
             $available = $this->courses->findAll($uid);
             foreach (array_merge($available['own'], $available['enrolled']) as $course) {
-                if (CourseService::isModeEnabledInConfig($course['mode_config'] ?? null, 'tutor')) {
+                // TutorScope resolves to nothing unless Leitner is on as well: such a course would only give empty sessions.
+                if (CourseService::isModeEnabledInConfig($course['mode_config'] ?? null, 'tutor')
+                    && CourseService::isModeEnabledInConfig($course['mode_config'] ?? null, 'leitner')) {
                     $data['courses'][] = ['id' => (int)$course['id'], 'name' => $course['title']];
                 }
             }

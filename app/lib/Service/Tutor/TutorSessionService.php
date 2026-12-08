@@ -26,7 +26,7 @@ class TutorSessionService {
         'recent_json' => 'setRecentJson',
     ];
     private const EVENT_KEYS = [
-        'session_started' => ['mode', 'target_cards'], 'card_issued' => ['format', 'new', 'obj'],
+        'session_started' => ['mode', 'target_cards'], 'card_issued' => ['format', 'new', 'due', 'obj'],
         'recall_given' => ['len'], 'answer_checked' => ['correct', 'rating', 'confidence', 'chosen_ids'],
         'self_assessed' => ['verdict', 'rating'], 'hint' => ['level', 'kind'],
         'misconception' => ['concept', 'source', 'resolved', 'count'], 'practice_only' => ['correct'],
@@ -182,7 +182,7 @@ class TutorSessionService {
                 && (!is_int($value) || $value < 0)) {
                 throw new \InvalidArgumentException('Event counter must be a nonnegative integer');
             }
-            if (in_array($key, ['new', 'correct', 'resolved'], true) && !is_bool($value)) {
+            if (in_array($key, ['new', 'due', 'correct', 'resolved'], true) && !is_bool($value)) {
                 throw new \InvalidArgumentException('Event flag must be boolean');
             }
             if (is_string($value) && preg_match('/^[a-zA-Z0-9_.:\-]{1,64}$/D', $value) !== 1) {

@@ -1322,6 +1322,9 @@ namespace OCP\Files {
 
             public function getOwner();
 
+            // Knowledge folders: group folder / external / incoming-share mounts are refused (FileInfo.php).
+            public function getMountPoint(): \OCP\Files\Mount\IMountPoint;
+
             public function getPermissions();
         }
     }
@@ -1365,6 +1368,19 @@ namespace OCP\Files {
     }
     if (!class_exists(GenericFileException::class)) {
         class GenericFileException extends \Exception {
+        }
+    }
+}
+
+// Knowledge folders: mount type guard (NC 33 lib/public/Files/Mount/{IMountPoint,IShareOwnerlessMount}.php).
+namespace OCP\Files\Mount {
+    if (!interface_exists(IMountPoint::class)) {
+        interface IMountPoint {
+            public function getMountType();
+        }
+    }
+    if (!interface_exists(IShareOwnerlessMount::class)) {
+        interface IShareOwnerlessMount {
         }
     }
 }
@@ -1654,6 +1670,8 @@ namespace OCP\Share {
             public function limitEnumerationToPhone(): bool;
             // Knowledge folders: outgoing shares of a node (NC 33 IManager::getSharesBy).
             public function getSharesBy($userId, $shareType, $path = null, $reshares = false, $limit = 50, $offset = 0);
+            // Shares on the children of a folder, keyed by file id (NC 33 IManager::getSharesInFolder).
+            public function getSharesInFolder($userId, $node, $reshares = false, $shallow = true): array;
         }
     }
 }

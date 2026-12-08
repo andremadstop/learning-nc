@@ -32,12 +32,12 @@ final class LearnerPreferencePolicy {
      * Threat Intelligence, disable SELinux, kernel panic, incremental backup, health check, stress test,
      * Moodle.
      */
-    private const SENSITIVE_PATTERN = '/(adhd|adhs|autis|asperger|dyslex|legasthen|dyskalk|depress|anxi|angst|(?<!kernel )\bpanic\b|panik|burnout|trauma|therap|medikament|medicat|\bdiagnos(?!e\b|ing\b|tic)|krank|illness|\bdisab(?!le)|behinder|handicap|\bhealth(?!\s+check)|gesundheit|schwanger|pregnan|\bmental|psych|introvert|extrovert|narzis|personality|persönlichkeit|\bcharakter(?!istik)|temperament|emotion|gefühl|feeling|\bmood(?!le)|stimmung|frustr|wütend|angry|traurig|sad\b|nervös|nervous|\bstress(?!\s+test)|überfordert|overwhelm|ängstlich|\bfaul(?!t)|lazy|\bdumm(?!y)|stupid|\bintelligen(?!ce\b)|\biq\b|religi|politi|sexu|ethni|herkunft'
-        . '|déprim|angoiss|santé|médic|thérap|timide|paresseu|colère|triste|nerveu|surmené|handicapé'
-        . '|тревог|депресс|стресс|паник|аутизм|дислекс|здоровь|болезн|раздраж|злост|груст|нервн|ленив|глуп|тупой|психо|психи|диагноз|личност|инвалид|политик|сдвг'
-        . '|тривог|депрес|стрес|хвор|гнів|сумн|нервов|лінив|дурн|психі|діагноз|особистіс|інвалід|релігі|політик'
+    private const SENSITIVE_PATTERN = '/(adhd|adhs|autis|asperger|dyslex|legasthen|dyskalk|depress|anxi|angst|(?<!kernel )\bpanic\b|panik|burnout|trauma|therap|medikament|medicat|\bdiagnos(?!e\b|ing\b|tic)|krank|illness|\bdisab(?!le)|behinder|handicap|\bhealth(?!\s+check)|gesundheit|schwanger|pregnan|\bmental|psych|introvert|extrovert|narzis|personality|persönlichkeit|\bcharakter(?!istik)|temperament|emotion|gefühl|feeling|\bmood(?!le)|stimmung|frustr|wütend|angry|traurig|sad\b|nervös|nervous|\bstress(?!\s+test)|überfordert|overwhelm|ängstlich|\bupset|\bworri|\bbored|\btired|\bexhausted|\bscared|\bafraid|\bfear(?:s|ed|ful)?\b(?!,?\s+uncertainty)|besorgt|\bsorgen\s+mach|mach\w*\s+(?:mir\s+|dir\s+|sich\s+|uns\s+)?sorgen|ich\s+sorge\s+mich|\bmüde|erschöpft|gelangweilt|\bfaul(?!t)|lazy|\bdumm(?!y)|stupid|\bintelligen(?!ce\b)|\biq\b|religi|politi|sexu|ethni|herkunft'
+        . '|inquiet|(?<!alert )(?<!alarm )fatigu|ennuyé|\bpeur\b|déprim|angoiss|santé|médic|thérap|timide|paresseu|colère|triste|nerveu|surmené|handicapé'
+        . '|устал|боюсь|скучн|беспоко|тревог|депресс|стресс|паник|аутизм|дислекс|здоровь|болезн|раздраж|злост|груст|нервн|ленив|глуп|тупой|психо|психи|диагноз|личност|инвалид|политик|сдвг'
+        . '|втомл|нудн|хвилюєт|хвилюв|хвилюю|тривог|депрес|стрес|хвор|гнів|сумн|нервов|лінив|дурн|психі|діагноз|особистіс|інвалід|релігі|політик'
         . '|قلق|اكتئاب|توتر|توحد|عسر القراءة|مرض|الصحة|غضب|حزين|كسول|غبي|نفسي|تشخيص|شخصية|إعاقة|ديني|سياس'
-        . '|焦虑|抑郁|压力|恐慌|自闭|阅读障碍|健康|疾病|生病|愤怒|沮丧|悲伤|紧张|懒|笨|心理|诊断|性格|人格|残疾|宗教|政治|多动)/iu';
+        . '|疲惫|害怕|担心|无聊|恐惧|焦虑|抑郁|压力|恐慌|自闭|阅读障碍|健康|疾病|生病|愤怒|沮丧|悲伤|紧张|懒|笨|心理|诊断|性格|人格|残疾|宗教|政治|多动)/iu';
 
     private const LINK_PATTERN = '~(https?://|ftp://|www\.|[\w.+-]+@[\w-]+\.[\w.-]+|\b[\p{L}\d-]+\.(com|de|org|net|io|info|ru|uk|fr|cn|me|ly)\b)~iu';
 

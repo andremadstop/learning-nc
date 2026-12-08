@@ -332,7 +332,9 @@ class DataExportServiceTest extends TestCase {
             } elseif ($i === $indices['learning_tutor_events']) {
                 $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
                     [
-                        'type' => 'card_issued', 'seq' => '1', 'question_id' => '101', 'created_at' => '1700000010',
+                        'session_id' => '10', 'type' => 'card_issued', 'seq' => '1', 'question_id' => '101',
+                        'payload_json' => '{"format":"recall","new":true,"obj":"dns_tcp"}', 'result_json' => '{"card":null}',
+                        'created_at' => '1700000010',
                     ],
                 ]));
             } elseif ($i === $indices['learning_tutor_miscon']) {
@@ -359,9 +361,12 @@ class DataExportServiceTest extends TestCase {
 
         $this->assertCount(1, $result['tutor_events']);
         $this->assertSame([
+            'session_id' => 10,
             'type' => 'card_issued',
             'seq' => 1,
             'question_id' => 101,
+            'payload' => ['format' => 'recall', 'new' => true, 'obj' => 'dns_tcp'],
+            'result' => ['card' => null],
             'created_at' => 1700000010,
         ], $result['tutor_events'][0]);
 

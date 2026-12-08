@@ -108,7 +108,9 @@ class KnowledgeFolderMapper extends QBMapper {
                 $qb->expr()->isNull('last_checked_at'),
                 $qb->expr()->lt('last_checked_at', $qb->createNamedParameter($before, IQueryBuilder::PARAM_INT))
             ))
-            ->orderBy('last_checked_at', 'ASC')
+            // Never checked first on every engine: PostgreSQL sorts NULL last in an ascending order.
+            ->orderBy($qb->createFunction('CASE WHEN last_checked_at IS NULL THEN 0 ELSE 1 END'), 'ASC')
+            ->addOrderBy('last_checked_at', 'ASC')
             ->setMaxResults($limit);
         return $this->findEntities($qb);
     }

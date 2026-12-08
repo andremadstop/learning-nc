@@ -82,6 +82,7 @@ final class TutorToolServiceTest extends TestCase {
     private array $stored = [];
     private int $calls = 0;
     private bool $failCas = false;
+    private bool $questionGone = false;
     private LearnerProfileService $profile;
     private InMemoryTutorPreferenceMapper $prefs;
     private TutorStyleStats&MockObject $styles;
@@ -158,7 +159,10 @@ final class TutorToolServiceTest extends TestCase {
         $this->mastery = $this->createMock(TutorMasteryService::class);
         $this->mastery->method('snapshot')->willReturn(['mastery' => [], 'objectives' => [10 => 'obj']]);
         $questions = $this->questions = $this->createMock(QuestionService::class);
-        $questions->method('findWithSolution')->willReturnCallback(fn(): array => $this->q);
+        $questions->method('findWithSolution')->willReturnCallback(function (): array {
+            // QuestionService throws a bare \Exception for a deleted question.
+            return $this->questionGone ? throw new \Exception('Question not found') : $this->q;
+        });
         $tags = $this->createMock(QuestionTagService::class);
         $tags->method('tagsForQuestions')->willReturnCallback(static function (array $ids): array {
             return array_fill_keys($ids, ['objective' => 'obj', 'concepts' => ['concept']]);
@@ -441,7 +445,14 @@ final class TutorToolServiceTest extends TestCase {
         $this->denied(409, 'already_checked', fn() => $this->answer());
     }
 
+    /** A third option, so that ruling one out still leaves a real choice. */
+    private function threeOptions(): void {
+        $this->q['answers'][] = ['id' => 103, 'text' => 'Another wrong option', 'position' => 2, 'is_correct' => false];
+        $this->s->setOptionOrder('[102,101,103]');
+    }
+
     public function testHintLadderAndFourthHintDenied(): void {
+        $this->threeOptions();
         $this->feedback->method('forQuestion')->willReturn(['option_feedback' => [
             ['answer_id' => 102, 'position' => 1, 'is_correct' => false, 'why' => 'Wrong because of timing', 'misconception' => null],
         ]]);
@@ -478,7 +489,17 @@ final class TutorToolServiceTest extends TestCase {
         }
     }
 
+    public function testEliminationNeverLeavesASingleOptionToChooseFrom(): void {
+        $this->q['hint'] = null;
+        $this->s->setHintsUsed(1);
+        $this->denied(409, 'hint_unavailable', fn() => $this->call('give_hint'));
+        self::assertSame(1, $this->s->getHintsUsed(), 'the refused hint costs nothing');
+        $this->s->setHintsUsed(2);
+        $this->denied(409, 'hint_unavailable', fn() => $this->call('give_hint'));
+    }
+
     public function testMissingHintSkipsToElimination(): void {
+        $this->threeOptions();
         $this->q['hint'] = null;
         $this->s->setHintsUsed(1);
         $r = $this->call('give_hint');
@@ -542,6 +563,18 @@ final class TutorToolServiceTest extends TestCase {
         $m = array_values($this->stored)[0];
         self::assertSame('Confuses authentication with authorization', $m->getNote());
         self::assertStringNotContainsString('Confuses authentication', $this->history[0]->getPayloadJson());
+    }
+
+    public function testModelNoteThatDescribesTheLearnerIsDroppedButTheMisconceptionIsLogged(): void {
+        $i = 0;
+        foreach (['Learner seems very anxious and may have dyscalculia, mixes up numbers', 'Lernender wirkt überfordert, evtl. ADHS',
+            'Mixes up masks, see https://example.com/profile', 'Mixes up masks <b>bold</b>'] as $note) {
+            $i++;
+            self::assertSame(['logged' => true, 'count' => $i], $this->call('log_misconception', ['concept' => 'concept', 'note' => $note]));
+        }
+        self::assertCount(1, $this->stored);
+        self::assertNull(array_values($this->stored)[0]->getNote(), 'the rejected note is not stored');
+        self::assertStringNotContainsString('anxious', json_encode(array_map(static fn($e) => $e->getPayloadJson() . $e->getResultJson(), $this->history), JSON_THROW_ON_ERROR));
     }
 
     public function testModelMisconceptionInjectionForeignConceptAndLimit(): void {
@@ -757,5 +790,57 @@ final class TutorToolServiceTest extends TestCase {
         $this->answer();
         self::assertSame([1, 10, 'obj', true, ['card_issued']], $seen, 'attribute() sees the history without this attempt');
         self::assertSame('answer_checked', end($this->history)->getType());
+    }
+
+    public function testADeletedQuestionReleasesTheOpenCardAfterTheRollback(): void {
+        $this->questionGone = true;
+        $this->denied(409, 'card_changed', fn() => $this->call('give_hint'));
+        self::assertSame('idle', $this->s->getPhase(), 'next_card must work again');
+        self::assertNull($this->s->getCurrentQuestionId());
+        self::assertNull($this->s->getOptionOrder());
+        self::assertSame([], $this->history);
+    }
+
+    public function testAnswerOnADeletedQuestionIsTheSameRecoverableConflict(): void {
+        $this->questionGone = true;
+        $this->leitner->expects(self::never())->method('answerQuestion');
+        $this->denied(409, 'card_changed', fn() => $this->answer());
+        self::assertSame('idle', $this->s->getPhase());
+    }
+
+    public function testACardServedAlthoughNotDueIsPracticeOnly(): void {
+        $this->xp->method('isGamificationEnabled')->willReturn(true);
+        $this->history[] = $this->event('card_issued', 10, ['format' => 'awaiting_answer', 'new' => false, 'due' => false, 'obj' => 'obj']);
+        // preview=true: no second review, no box promotion, no XP.
+        $this->leitner->expects(self::once())->method('answerQuestion')->with(90, 101, 'learner', null, null, null, 3, true, 'en')->willReturn($this->review());
+        $r = $this->answer();
+        self::assertTrue($r['practice_only']);
+        self::assertArrayNotHasKey('xp', $r);
+        self::assertSame('practice_only', end($this->history)->getType());
+        self::assertSame(0, $this->s->getCardsFirstTry());
+    }
+
+    public function testADueCardIsStillReviewed(): void {
+        $this->history[] = $this->event('card_issued', 10, ['format' => 'awaiting_answer', 'new' => false, 'due' => true, 'obj' => 'obj']);
+        $this->leitner->expects(self::once())->method('answerQuestion')->with(90, 101, 'learner', null, null, null, 3, false, 'en')->willReturn($this->review());
+        self::assertArrayNotHasKey('practice_only', $this->answer());
+    }
+
+    public function testNextCardRecordsWhetherTheCardWasDue(): void {
+        $this->s->setPhase('idle');
+        $this->candidates->method('load')->willReturn([new Candidate(10, 2, 90, 'single', .9, false, 4, 'obj', ['concept'], 13, false)]);
+        $this->call('next_card');
+        self::assertFalse(json_decode($this->history[0]->getPayloadJson(), true)['due']);
+    }
+
+    public function testASessionClosedByTheGuardInsideTheTransactionIsClosedAgainAfterTheRollback(): void {
+        $calls = 0;
+        $this->guard->expects(self::exactly(3))->method('assert')->willReturnCallback(function () use (&$calls): void {
+            // 1 = before the transaction, 2 = inside it (an exam started: closes, then throws), 3 = after the rollback.
+            if (++$calls === 2) {
+                throw new TutorDeniedException('exam_active', 423);
+            }
+        });
+        $this->denied(423, 'exam_active', fn() => $this->call('give_hint'));
     }
 }

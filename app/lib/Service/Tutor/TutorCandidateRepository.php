@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Learning\Service\Tutor;
 
 use OCA\Learning\Service\FsrsService;
+use OCA\Learning\Service\PoolJsonFormat;
 use OCA\Learning\Service\QuestionTagService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -78,7 +79,26 @@ class TutorCandidateRepository {
     }
 
     public static function objective(array $row): string {
-        return $row['objective'] ?? (($row['chapter_key'] ?? '') ?: 'pool:' . $row['pool_id']);
+        return $row['objective'] ?? self::fallbackObjective($row['chapter_key'] ?? null, (int)$row['pool_id']);
+    }
+
+    /**
+     * The objective of an untagged question: its chapter key, or the pool. A chapter key is free text
+     * ('Kapitel 1'), but objectives travel into event payloads that accept key-safe strings only, so a
+     * key that is not safe is normalized (lowercase, hyphens) or, failing that, becomes a stable hash key.
+     */
+    public static function fallbackObjective(?string $chapterKey, int $poolId): string {
+        $key = (string)$chapterKey;
+        if ($key === '') {
+            return 'pool:' . $poolId;
+        }
+        if (preg_match('/^[a-zA-Z0-9_.:\-]{1,64}$/D', $key) === 1) {
+            return $key;
+        }
+        // Readable first ('Kapitel 1' -> 'kapitel-1': the learner sees and types this key); a hash only
+        // for keys that stay unsafe after normalizing (umlauts, punctuation, over 64 characters).
+        $normalized = PoolJsonFormat::normalizeTagKey($key);
+        return $normalized ?? 'ch:' . substr(sha1($key), 0, 16);
     }
 
     public function retrievability(array $row, int $now): ?float {

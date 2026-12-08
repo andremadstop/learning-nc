@@ -57,6 +57,8 @@ final class TutorTurnServiceTest extends TestCase {
     private TutorStyleStats&MockObject $styles;
     private array $history = [];
     private InMemoryTutorPreferenceMapper $prefs;
+    private TranslationService $translation;
+    private IL10N $l10n;
 
     protected function setUp(): void {
         $this->s = new TutorSession();
@@ -89,7 +91,7 @@ final class TutorTurnServiceTest extends TestCase {
             ],
         ];
         $this->questions->method('findWithSolution')->with(10, 'learner')->willReturnCallback(fn(): array => $this->question);
-        $translation = $this->createMock(TranslationService::class);
+        $translation = $this->translation = $this->createMock(TranslationService::class);
         $translation->method('translateQuestion')->willReturnCallback(static fn(array $q, string $lang): array => $q);
         $this->feedback = $this->createMock(RichFeedbackService::class);
         $this->feedback->method('forQuestion')->willReturn(['key_takeaway' => 'Filter network traffic.']);
@@ -98,7 +100,7 @@ final class TutorTurnServiceTest extends TestCase {
         $this->events->method('findBySession')->willReturnCallback(fn(): array => $this->history);
         $this->leitner = $this->createMock(LeitnerService::class);
         $this->db = $this->createMock(IDBConnection::class);
-        $l10n = $this->createMock(IL10N::class);
+        $l10n = $this->l10n = $this->createMock(IL10N::class);
         $l10n->method('t')->willReturnCallback(static fn(string $text): string => $text);
         $this->chunks = $this->createMock(ChunkSearchService::class);
         $this->prefs = new InMemoryTutorPreferenceMapper();
@@ -491,5 +493,150 @@ final class TutorTurnServiceTest extends TestCase {
         $this->leitner->method('recordSelfRatedReview')->willReturn(['interval_days' => 1]);
         $this->styles->expects(self::once())->method('attribute')->with($this->history, 10, 'o1', false);
         $this->service->selfAssess('learner', 9, 'missed');
+    }
+
+    public static function hintWords(): array {
+        return [['hint', true], ['Can I get a hint?', true], ['help me', true], ['hilf mir', true], ['Ein Tipp bitte', true],
+            ['gib mir einen Hinweis', true], ['Hilfe', true],
+            ['Ich tippe auf B', false], ['dahinter', false], ['Hintergrund', false], ['hinten links', false],
+            ['hilfreich', false], ['give me a tip', true], ['the tip of the iceberg', false], ['whiteboard', false]];
+    }
+
+    #[DataProvider('hintWords')]
+    public function testHintRequestsAreWholeWordsAndPhrasesOnly(string $message, bool $hint): void {
+        self::assertSame($hint, TutorTurnService::isHintRequest($message), $message);
+    }
+
+    public static function answersWithHintLookalikes(): array {
+        return [
+            'tippe auf' => ['Ich tippe auf B, sicher', 'B', 'sure'],
+            'reason with hint word' => ['B, weil dahinter Phishing steckt, sicher', 'B', 'sure'],
+            'answer prefix' => ['Antwort B, unsicher', 'Antwort B', 'unsure'],
+            'english' => ["I'll pick A, not sure", 'A', 'unsure'],
+            'bare letter' => ['b, sure', 'b', 'sure'],
+        ];
+    }
+
+    #[DataProvider('answersWithHintLookalikes')]
+    public function testAMessageThatIsAnAnswerIsGradedNotTreatedAsAHintRequest(string $message, string $answer, string $confidence): void {
+        $this->tools->expects(self::once())->method('dispatch')
+            ->with('learner', 9, 'turn-c1', 'check_answer', ['answer' => $answer, 'confidence' => $confidence])
+            ->willReturnCallback(function (): array {
+                $this->s->setPhase('checked');
+                $this->s->setLastCheckJson('{"correct":false,"confidence":"unsure","rating":1}');
+                return ['correct' => false, 'rating' => 1];
+            });
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);
+        $result = $this->service->turn('learner', 9, 'c1', $message, []);
+        self::assertSame('check_answer', $result['routed_tool']['name']);
+    }
+
+    public function testMessagesWithWordsThatOnlyContainAHintStemGoToTheTutorWithoutUsingAHint(): void {
+        $this->tools->expects(self::never())->method('dispatch');
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Sure.', 'fallback' => false]);
+        foreach (['Hintergrund bitte erklären', 'Was steckt dahinter?', 'Das ist hilfreich'] as $message) {
+            $result = $this->service->turn('learner', 9, 'c1', $message, []);
+            self::assertArrayNotHasKey('routed_tool', $result, $message);
+        }
+    }
+
+    public function testAHintRequestWithNoHintLeftIsAnOrdinaryMessageNotAConflict(): void {
+        $this->s->setHintsUsed(3);
+        $this->tools->expects(self::never())->method('dispatch');
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'No more hints, but think about the scenario.', 'fallback' => false]);
+        $result = $this->service->turn('learner', 9, 'c1', 'hilf mir', []);
+        self::assertSame('model', $result['reply']['source']);
+        self::assertArrayNotHasKey('routed_tool', $result);
+    }
+
+    public function testALongHintRequestInRecallWithNoHintLeftIsNotTakenAsTheRecallAnswer(): void {
+        $this->s->setPhase('recall');
+        $this->s->setHintsUsed(3);
+        $this->tools->expects(self::never())->method('dispatch');
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Think about the scenario first.', 'fallback' => false]);
+        $result = $this->service->turn('learner', 9, 'c1', 'Kannst du mir noch einen Tipp geben?', []);
+        self::assertSame('model', $result['reply']['source']);
+        self::assertArrayNotHasKey('routed_tool', $result);
+    }
+
+    public function testSelfAssessmentOfAPracticeCardSchedulesNoReviewAndGivesNoFirstTryCredit(): void {
+        $this->s->setPhase('needs_review');
+        $issued = new TutorEvent();
+        $issued->setType('card_issued');
+        $issued->setQuestionId(10);
+        $issued->setPayloadJson('{"format":"open_input","new":false,"due":false,"obj":"obj"}');
+        $this->history = [$issued];
+        $this->sessions->method('casPhase')->willReturnCallback(
+            static function (TutorSession $s, array $expected, string $phase, array $set): bool {
+                $s->setPhase($phase);
+                foreach ($set as $key => $value) {
+                    $setter = 'set' . str_replace(' ', '', ucwords(str_replace('_', ' ', $key)));
+                    $s->$setter($value);
+                }
+                return true;
+            });
+        $this->leitner->expects(self::never())->method('recordSelfRatedReview');
+        $this->sessions->expects(self::once())->method('appendEvent')->with($this->s, 'practice_only', 10, null, ['correct' => true], null)->willReturn(1);
+        $result = $this->service->selfAssess('learner', 9, 'had_it');
+        self::assertSame(['rating' => 3, 'next_review_days' => null, 'practice_only' => true], $result['result']);
+        self::assertSame(1, $result['state']['progress']['cards']);
+        self::assertSame(0, $result['state']['progress']['first_try']);
+    }
+
+    public function testAHintThatTheToolCannotGiveFallsThroughInsteadOfAbortingTheTurn(): void {
+        $this->tools->method('dispatch')->willThrowException(new TutorDeniedException('hint_unavailable', 409));
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Look at the verbs.', 'fallback' => false]);
+        $result = $this->service->turn('learner', 9, 'c1', 'hint please', []);
+        self::assertSame('Look at the verbs.', $result['reply']['text']);
+        // Other denials still abort.
+        $tools = $this->createMock(TutorToolService::class);
+        $tools->method('dispatch')->willThrowException(new TutorDeniedException('rate_limited', 429));
+        $service = new TutorTurnService($this->sessions, $this->guard, $tools, new AnswerMatcher(), new TutorDirector(),
+            $this->prompts, $this->ai, $this->questions, $this->translation, $this->feedback, $this->events, $this->leitner,
+            $this->db, $this->l10n, $this->chunks, $this->profile, $this->styles);
+        $this->expectException(TutorDeniedException::class);
+        $service->turn('learner', 9, 'c2', 'hint please', []);
+    }
+
+    public function testADeletedCurrentQuestionReleasesTheCardInsteadOfFailingWith500(): void {
+        $questions = $this->createMock(QuestionService::class);
+        $questions->method('findWithSolution')->willThrowException(new \Exception('Question not found'));
+        $service = new TutorTurnService($this->sessions, $this->guard, $this->tools, new AnswerMatcher(), new TutorDirector(),
+            $this->prompts, $this->ai, $questions, $this->translation, $this->feedback, $this->events, $this->leitner,
+            $this->db, $this->l10n, $this->chunks, $this->profile, $this->styles);
+        $this->sessions->expects(self::once())->method('casPhase')
+            ->with($this->s, self::callback(static fn(array $from): bool => in_array('awaiting_answer', $from, true)), 'idle',
+                self::callback(static fn(array $set): bool => array_key_exists('current_question_id', $set) && $set['current_question_id'] === null))
+            ->willReturn(true);
+        try {
+            $service->card('learner', $this->s);
+            self::fail('Expected card_changed');
+        } catch (TutorDeniedException $e) {
+            self::assertSame([409, 'card_changed'], [$e->http, $e->error]);
+        }
+    }
+
+    public function testASessionClosedByTheGuardInsideTheSelfAssessTransactionIsClosedAgainAfterTheRollback(): void {
+        $this->s->setPhase('needs_review');
+        $this->s->setCurrentItemId(20);
+        $calls = 0;
+        $this->guard->expects(self::exactly(3))->method('assert')->willReturnCallback(function () use (&$calls): void {
+            if (++$calls === 2) {
+                throw new TutorDeniedException('exam_active', 423);
+            }
+        });
+        $this->sessions->method('casPhase')->willReturn(true);
+        $this->expectException(TutorDeniedException::class);
+        $this->service->selfAssess('learner', 9, 'had_it');
+    }
+
+    private function llmSession(): LlmSession {
+        return new LlmSession(new LlmConnection(1, true, 'gemini', '', 'https://example.test', 'test-model', false, false, null, null),
+            'learner', LlmPurpose::Tutor, 1);
     }
 }

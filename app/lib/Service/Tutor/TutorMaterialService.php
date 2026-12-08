@@ -116,7 +116,9 @@ class TutorMaterialService {
         $unlocked = in_array($s->getPhase(), self::UNLOCKED_PHASES, true);
         try {
             $solutions = $this->solutionTexts($uid, $s, $lang);
-            $q = $this->translations->translateQuestion($this->questions->findWithSolution($qid, $uid), $lang);
+            $q = $this->translations->translateQuestion($this->solution($qid, $uid), $lang);
+        } catch (TutorCardGoneException $e) {
+            throw $e;
         } catch (\Exception) {
             return [$result, 'material_listed', ['count' => 0]];
         }
@@ -296,7 +298,7 @@ class TutorMaterialService {
                     return null;
                 }
                 if ($kind === 'tip_explanation') {
-                    $text = (string)($this->translations->translateQuestion($this->questions->findWithSolution($qid, $uid), $lang)['explanation'] ?? '');
+                    $text = (string)($this->translations->translateQuestion($this->solution($qid, $uid), $lang)['explanation'] ?? '');
                     $label = $this->l10n->t('Explanation');
                 } else {
                     $rich = $this->feedback->forQuestion($qid, $lang) ?? [];
@@ -479,12 +481,24 @@ class TutorMaterialService {
      *
      * @return list<string>
      */
+    /** QuestionService throws a bare \Exception for a deleted question or a lost pool access. */
+    private function solution(int $qid, string $uid): array {
+        try {
+            return $this->questions->findWithSolution($qid, $uid);
+        } catch (\Exception $e) {
+            if ($e::class !== \Exception::class) {
+                throw $e;
+            }
+            throw new TutorCardGoneException();
+        }
+    }
+
     private function solutionTexts(string $uid, TutorSession $s, string $lang): array {
         $qid = $s->getCurrentQuestionId();
         if (!$this->isOpen($s) || $qid === null) {
             return [];
         }
-        $raw = $this->questions->findWithSolution($qid, $uid);
+        $raw = $this->solution($qid, $uid);
         $out = [];
         foreach ([$raw, $this->translations->translateQuestion($raw, $lang)] as $q) {
             foreach ($q['answers'] ?? [] as $a) {

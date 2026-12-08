@@ -103,8 +103,27 @@ class TutorToolService {
             return $result;
         } catch (\Throwable $e) {
             $this->db->rollBack();
+            // The guard closes a session inside this transaction; the rollback undid that, so redo it outside.
+            if ($e instanceof TutorCardGoneException) {
+                $this->releaseCard($uid, $sessionId);
+            } elseif ($e instanceof TutorDeniedException && in_array($e->error, ['exam_active', 'session_closed'], true)) {
+                try {
+                    $this->guard->assert($uid, $this->sessions->get($uid, $sessionId), true);
+                } catch (TutorDeniedException) {
+                    // Closed (or already closed): the original error is the answer.
+                }
+            }
             throw $e;
         }
+    }
+
+    /** Back to idle without a card, so next_card works again after the question disappeared. */
+    private function releaseCard(string $uid, int $sessionId): void {
+        $s = $this->sessions->get($uid, $sessionId);
+        $this->sessions->casPhase($s, ['recall', 'awaiting_answer', 'open_input', 'needs_review', 'checked'], 'idle', [
+            'current_question_id' => null, 'current_item_id' => null, 'current_format' => null, 'option_order' => null,
+            'confidence' => null, 'last_check_json' => null,
+        ]);
     }
 
     private function cachedResult(?string $json): array {
@@ -202,7 +221,7 @@ class TutorToolService {
             $card['options'] = $this->publicOptions($this->orderedOptions($s, $q));
         }
         return [['card' => $this->sanitizer->forLearner($card)], 'card_issued',
-            ['format' => $pick['format'], 'new' => $isNew, 'obj' => $candidate->objective]];
+            ['format' => $pick['format'], 'new' => $isNew, 'due' => $isNew || $candidate->due, 'obj' => $candidate->objective]];
     }
 
     /** All rated IDs live in events, not in the bounded recent_json column. */
@@ -278,8 +297,8 @@ class TutorToolService {
             throw new TutorDeniedException('already_checked', 409);
         }
         $this->cas($s, ['awaiting_answer'], 'checked', ['attempts_on_item' => 1, 'confidence' => $args['confidence']], 'already_checked');
-        [, , $rated] = $this->selectionHistory($history);
-        $practice = in_array($s->getCurrentQuestionId(), $rated, true);
+        // Practice (rated before, or served although not due) schedules no review and awards no XP.
+        $practice = TutorPractice::isPractice($history, (int)$s->getCurrentQuestionId());
         $rating = TutorRating::forChoice(true, $s->getHintsUsed(), $args['confidence']);
         try {
             // Preview requeues through the SAME scorer; they never schedule a second review.
@@ -346,7 +365,7 @@ class TutorToolService {
         if (!in_array($s->getPhase(), ['recall', 'awaiting_answer'], true) || $s->getHintsUsed() >= 3) {
             throw new TutorDeniedException('hint_unavailable', 409);
         }
-        $raw = $this->questions->findWithSolution($this->currentId($s), $uid);
+        $raw = $this->solution($uid, $this->currentId($s));
         $q = $this->translations->translateQuestion($raw, $lang);
         $level = $s->getHintsUsed() + 1;
         if ($level === 1) {
@@ -362,7 +381,8 @@ class TutorToolService {
             $options = $this->orderedOptions($s, $q);
             $wrong = array_filter($options, static fn(array $a): bool => !filter_var($a['is_correct'], FILTER_VALIDATE_BOOLEAN));
             uasort($wrong, static fn(array $a, array $b): int => (int)$a['position'] <=> (int)$b['position']);
-            if ($wrong === []) {
+            // Ruling out one of two options is the solution; keep at least two choices after eliminating.
+            if ($wrong === [] || count($options) < 3) {
                 throw new TutorDeniedException('hint_unavailable', 409);
             }
             $index = array_key_first($wrong);
@@ -384,6 +404,9 @@ class TutorToolService {
     private function logMisconception(string $uid, TutorSession $s, array $args, array $history): array {
         $concept = $args['concept'];
         $note = $args['note'] ?? '';
+        // The note is model-written prose about the learner: same filter as preference evidence (S20).
+        // A note that fails it is dropped, not stored; the misconception itself is still logged.
+        $noteAllowed = $note !== '' && LearnerPreferencePolicy::evidenceAllowed($note);
         foreach ([$concept, $note] as $text) {
             $normalized = \Normalizer::normalize($text, \Normalizer::FORM_KC);
             if ($normalized === false || GeminiService::containsInjectionPattern($normalized)
@@ -398,12 +421,12 @@ class TutorToolService {
         if ($count >= 20) {
             throw new TutorDeniedException('rate_limited', 429);
         }
-        $q = $this->questions->findWithSolution($this->currentId($s), $uid);
+        $q = $this->solution($uid, $this->currentId($s));
         $tags = $this->concepts($q);
         if (!in_array($concept, array_merge([$tags['objective']], $tags['concepts']), true)) {
             throw new TutorDeniedException('invalid_args', 400);
         }
-        $m = $this->upsertMisconception($uid, $s, $concept, 'model', null, $note === '' ? null : $note);
+        $m = $this->upsertMisconception($uid, $s, $concept, 'model', null, $noteAllowed ? LearnerPreferencePolicy::evidenceText($note) : null);
         return [['logged' => true, 'count' => $m->getSeenCount()], 'misconception',
             ['concept' => $concept, 'source' => 'model', 'count' => $m->getSeenCount()]];
     }
@@ -471,12 +494,24 @@ class TutorToolService {
 
     private function concepts(array $q): array {
         $tags = $this->tags->tagsForQuestions([(int)$q['id']])[(int)$q['id']] ?? ['objective' => null, 'concepts' => []];
-        $tags['objective'] ??= ($q['chapter_key'] ?? '') ?: 'pool:' . $q['pool_id'];
+        $tags['objective'] ??= TutorCandidateRepository::fallbackObjective($q['chapter_key'] ?? null, (int)$q['pool_id']);
         return $tags;
     }
 
     private function question(string $uid, int $qid, string $lang): array {
-        return $this->translations->translateQuestion($this->questions->findWithSolution($qid, $uid), $lang);
+        return $this->translations->translateQuestion($this->solution($uid, $qid), $lang);
+    }
+
+    /** QuestionService throws a bare \Exception for a deleted question or a lost pool access. */
+    private function solution(string $uid, int $qid): array {
+        try {
+            return $this->questions->findWithSolution($qid, $uid);
+        } catch (\Exception $e) {
+            if ($e::class !== \Exception::class) {
+                throw $e;
+            }
+            throw new TutorCardGoneException();
+        }
     }
 
     private function currentId(TutorSession $s): int {

@@ -16,6 +16,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Mount\IMountPoint;
 use OCP\Files\Node;
 use OCP\Files\Storage\IStorage;
 use OCP\IDBConnection;
@@ -59,6 +60,8 @@ final class KnowledgeFolderServiceTest extends TestCase {
     private ?Folder $parentAsked = null;
     /** @var list<File> */
     private array $listing = [];
+    /** @var array<int, list<array{type: int, perm: int, with: string}>> shares on the files inside, by file id */
+    private array $childShares = [];
     /** @var array<int, string> file id => text its extraction returns */
     private array $texts = [];
 
@@ -74,6 +77,7 @@ final class KnowledgeFolderServiceTest extends TestCase {
         $this->node->method('getPath')->willReturn('/lead/files/Wiki');
         $this->node->method('getName')->willReturn('Wiki');
         $this->node->method('isReadable')->willReturn(true);
+        $this->node->method('getOwner')->willReturn($this->user(self::OWNER));
         $this->node->method('getDirectoryListing')->willReturnCallback(fn(): array => $this->listing);
         $this->resolved = $this->node;
         $this->home->method('getFirstNodeById')->willReturnCallback(fn() => $this->resolved);
@@ -95,6 +99,19 @@ final class KnowledgeFolderServiceTest extends TestCase {
             }
             return $out;
         });
+        $this->shareManager->method('getSharesInFolder')->willReturnCallback(function (): array {
+            $out = [];
+            foreach ($this->childShares as $fileId => $list) {
+                foreach ($list as $o) {
+                    $share = $this->createMock(IShare::class);
+                    $share->method('getPermissions')->willReturn($o['perm']);
+                    $share->method('getSharedWith')->willReturn($o['with']);
+                    $share->method('getShareType')->willReturn($o['type']);
+                    $out[$fileId][] = $share;
+                }
+            }
+            return $out;
+        });
         $this->users = $this->createMock(IUserManager::class);
         $this->users->method('userExists')->willReturnCallback(fn(): bool => $this->userExists);
         $user = $this->createMock(IUser::class);
@@ -108,8 +125,15 @@ final class KnowledgeFolderServiceTest extends TestCase {
             new ChunkingService($this->chunks, $logger), $this->db, $this->users, $time, $logger, $this->shareManager);
     }
 
-    private function file(int $id, string $name, string $text = 'Zones isolate traffic by design.', int $size = 100, bool $readable = true): File {
+    private function user(string $uid): IUser {
+        $u = $this->createMock(IUser::class);
+        $u->method('getUID')->willReturn($uid);
+        return $u;
+    }
+
+    private function file(int $id, string $name, string $text = 'Zones isolate traffic by design.', int $size = 100, bool $readable = true, string $owner = self::OWNER): File {
         $f = $this->createMock(File::class);
+        $f->method('getOwner')->willReturn($this->user($owner));
         $f->method('getId')->willReturn($id);
         $f->method('getName')->willReturn($name);
         $f->method('getSize')->willReturn($size);
@@ -200,6 +224,7 @@ final class KnowledgeFolderServiceTest extends TestCase {
 
         // The same listing with other content: the file version differs, so does the fingerprint.
         $changed = $this->createMock(File::class);
+        $changed->method('getOwner')->willReturn($this->user(self::OWNER));
         $changed->method('getId')->willReturn(11);
         $changed->method('getName')->willReturn('a.md');
         $changed->method('getSize')->willReturn(200);
@@ -234,6 +259,7 @@ final class KnowledgeFolderServiceTest extends TestCase {
         $f = $this->queued();
         // The lead removes the folder while the file is being read.
         $removing = $this->createMock(File::class);
+        $removing->method('getOwner')->willReturn($this->user(self::OWNER));
         $removing->method('getId')->willReturn(11);
         $removing->method('getName')->willReturn('a.md');
         $removing->method('getSize')->willReturn(100);
@@ -604,32 +630,133 @@ final class KnowledgeFolderServiceTest extends TestCase {
         $this->assertSame([], $this->folders->rows);
     }
 
-    public function testAnIncomingShareWithEditRightsIsRefusedButAReadOnlyOneIsNot(): void {
-        $other = $this->createMock(IUser::class);
-        $other->method('getUID')->willReturn('someone-else');
-        $writable = $this->createMock(Folder::class);
-        $writable->method('getPath')->willReturn('/lead/files/Shared');
-        $writable->method('getName')->willReturn('Shared');
-        $writable->method('isReadable')->willReturn(true);
-        $writable->method('getOwner')->willReturn($other);
-        $writable->method('getPermissions')->willReturn(31);
-        $this->resolved = $writable;
+    private function incoming(?string $ownerUid, int $perm, string $name = 'Shared'): Folder {
+        $folder = $this->createMock(Folder::class);
+        $folder->method('getPath')->willReturn('/lead/files/' . $name);
+        $folder->method('getName')->willReturn($name);
+        $folder->method('isReadable')->willReturn(true);
+        $folder->method('getOwner')->willReturn($ownerUid === null ? null : $this->user($ownerUid));
+        $folder->method('getPermissions')->willReturn($perm);
+        return $folder;
+    }
+
+    /** @return array<string, array{0: ?string, 1: int}> */
+    public static function foreignOwners(): array {
+        return [
+            'edit rights from a learner' => ['learner', 31],
+            'read-only from a learner: its owner can always write' => ['learner', 1],
+            'group folder, read-only for the lead' => [null, 1],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('foreignOwners')]
+    public function testAnIncomingFolderOfSomebodyWhoDoesNotLeadTheCourseIsRefused(?string $ownerUid, int $perm): void {
+        $this->resolved = $this->incoming($ownerUid, $perm);
         try {
             $this->service->create(self::COURSE, self::OWNER, 4711);
             $this->fail('expected writable_by_others');
         } catch (KnowledgeFolderException $e) {
             $this->assertSame('writable_by_others', $e->errorCode);
         }
+        $this->assertSame([], $this->folders->rows);
+    }
 
-        $readonly = $this->createMock(Folder::class);
-        $readonly->method('getPath')->willReturn('/lead/files/Shared2');
-        $readonly->method('getName')->willReturn('Shared2');
-        $readonly->method('isReadable')->willReturn(true);
-        $readonly->method('getOwner')->willReturn($other);
-        $readonly->method('getPermissions')->willReturn(1);
-        $this->resolved = $readonly;
-        $projection = $this->service->create(self::COURSE, self::OWNER, 4712);
-        $this->assertSame('queued', $projection['status']);
+    public function testAFolderOfACoLeadIsRefusedBecauseItsParentsAndSharesLiveInHisTree(): void {
+        $this->resolved = $this->incoming('colead', 1);
+        $this->expectException(KnowledgeFolderException::class);
+        $this->expectExceptionMessage('writable_by_others');
+        $this->service->create(self::COURSE, self::OWNER, 4712);
+    }
+
+    private function mounted(string $type): MockObject&IMountPoint {
+        $m = $this->createMock(IMountPoint::class);
+        $m->method('getMountType')->willReturn($type);
+        return $m;
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function foreignMounts(): array {
+        return ['group folder' => ['group'], 'external storage' => ['external'], 'external session' => ['external-session'], 'incoming share' => ['shared']];
+    }
+
+    /** The mounting user is the "owner" there, so only the mount type tells. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('foreignMounts')]
+    public function testAFolderOnAGroupFolderOrExternalMountIsRefusedEvenWhenTheLeadIsItsOwner(string $mountType): void {
+        $folder = $this->createMock(Folder::class);
+        $folder->method('getPath')->willReturn('/lead/files/Team');
+        $folder->method('getName')->willReturn('Team');
+        $folder->method('isReadable')->willReturn(true);
+        $folder->method('getOwner')->willReturn($this->user(self::OWNER));
+        $folder->method('getMountPoint')->willReturn($this->mounted($mountType));
+        $this->resolved = $folder;
+
+        $this->expectException(KnowledgeFolderException::class);
+        $this->expectExceptionMessage('writable_by_others');
+        $this->service->create(self::COURSE, self::OWNER, 4711);
+    }
+
+    public function testAFileOnAForeignMountInsideIsSkippedAndCounted(): void {
+        $moved = $this->file(12, 'moved.md', 'Planted text.');
+        $moved->method('getMountPoint')->willReturn($this->mounted('shared'));
+        $this->listing = [$this->file(11, 'mine.md'), $moved];
+        $f = $this->queued();
+
+        $this->service->index($f, true);
+
+        $this->assertSame(1, $f->getFileCount());
+        $this->assertSame(1, $f->getSkippedCount());
+    }
+
+    /** @return array<string, array{0: int, 1: int, 2: string}> */
+    public static function writableFileShares(): array {
+        return [
+            'user with edit' => [IShare::TYPE_USER, 3, 'learner'],
+            'group with edit' => [IShare::TYPE_GROUP, 15, 'class'],
+            'link with upload/edit' => [IShare::TYPE_LINK, 7, ''],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('writableFileShares')]
+    public function testAnEditShareOnAFileInsideBlocksAndPurges(int $type, int $perm, string $with): void {
+        $this->childShares = [11 => [['type' => $type, 'perm' => $perm, 'with' => $with]]];
+        $this->listing = [$this->file(11, 'a.md')];
+        $f = $this->queued();
+        $this->seedChunks($f);
+
+        $this->service->index($f, true);
+
+        $this->assertSame([], $this->chunks->rows);
+        $this->assertSame('writable_by_others', $f->getErrorCode());
+    }
+
+    public function testReadOnlyAndCoLeadSharesOnFilesInsideDoNotBlock(): void {
+        $this->childShares = [11 => [
+            ['type' => IShare::TYPE_LINK, 'perm' => 1, 'with' => ''],
+            ['type' => IShare::TYPE_USER, 'perm' => 15, 'with' => 'colead'],
+        ]];
+        $this->listing = [$this->file(11, 'a.md')];
+        $f = $this->queued();
+
+        $this->service->index($f, true);
+
+        $this->assertSame('ok', $f->getStatus());
+        $this->assertCount(1, $this->chunks->rows);
+    }
+
+    public function testAFileOwnedByANonLeadIsSkippedAndCounted(): void {
+        // A learner's file the lead moved into the folder: writable for the learner.
+        // A co-lead's file too: his own shares of it are not visible from here.
+        $this->listing = [$this->file(11, 'mine.md'), $this->file(12, 'moved.md', 'Planted text.', 100, true, 'learner'),
+            $this->file(13, 'co.md', 'Co-lead text.', 100, true, 'colead')];
+        $f = $this->queued();
+
+        $this->service->index($f, true);
+
+        $files = array_values(array_unique(array_map(static fn($c) => $c->getSourceFile(), $this->chunks->ofFolder((int)$f->getId()))));
+        sort($files);
+        $this->assertSame(['mine.md'], $files);
+        $this->assertSame(1, $f->getFileCount());
+        $this->assertSame(2, $f->getSkippedCount());
     }
 
     public function testAThrowingCourseLookupKeepsTheChunksInsteadOfPurging(): void {

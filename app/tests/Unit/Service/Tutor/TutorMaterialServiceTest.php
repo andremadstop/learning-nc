@@ -29,6 +29,7 @@ use OCA\Learning\Service\QuestionService;
 use OCA\Learning\Service\QuestionTagService;
 use OCA\Learning\Service\RichFeedbackService;
 use OCA\Learning\Service\TranslationService;
+use OCA\Learning\Service\Tutor\TutorCardGoneException;
 use OCA\Learning\Service\Tutor\TutorDeniedException;
 use OCA\Learning\Service\Tutor\TutorMaterialService;
 use OCA\Learning\Service\Tutor\TutorSessionService;
@@ -63,6 +64,7 @@ final class TutorMaterialServiceTest extends TestCase {
     private bool $entityDenied = false;
     private array $courseVideos = [];
     private bool $enrolled = true;
+    private bool $questionGone = false;
     /** @var array<int, KnowledgeFolder> knowledge folder rows by id; empty = every folder is gone */
     private array $knowledgeFolderRows = [];
 
@@ -76,7 +78,12 @@ final class TutorMaterialServiceTest extends TestCase {
         $this->entity->setPoolId(2);
         $this->entity->setImagePath('img.png');
         $this->questions = $this->createMock(QuestionService::class);
-        $this->questions->method('findWithSolution')->willReturnCallback(fn(): array => $this->q);
+        $this->questions->method('findWithSolution')->willReturnCallback(function (): array {
+            if ($this->questionGone) {
+                throw new \Exception('Question not found');
+            }
+            return $this->q;
+        });
         $this->questions->method('findEntity')->willReturnCallback(function (): Question {
             if ($this->entityDenied) {
                 throw new \Exception('No access');
@@ -429,6 +436,20 @@ final class TutorMaterialServiceTest extends TestCase {
         $this->knowledgeFolderRows = [3 => $this->folderRow(3)];
         $chunk->setKnowledgeFolderId(null);
         $this->denied(404, 'unknown_ref', fn() => $this->show($ref));
+    }
+
+    public function testDeletedCurrentQuestionIsACardGoneConflictNotAServerError(): void {
+        $this->questionGone = true;
+        $this->chunks->method('search')->willReturn([]);
+        foreach ([fn() => $this->service->search('learner', $this->s, 'zones', 'en'), fn() => $this->suggest()] as $call) {
+            try {
+                $call();
+                self::fail('Expected card_changed');
+            } catch (TutorCardGoneException $e) {
+                self::assertSame(409, $e->http);
+                self::assertSame('card_changed', $e->error);
+            }
+        }
     }
 
     public function testKnowledgeChunkWithAnOptionTextIsHiddenWhileTheCardIsOpenLikeCourseMaterial(): void {

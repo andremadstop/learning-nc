@@ -97,6 +97,21 @@ final class TutorControllerTest extends TestCase {
         self::assertSame(self::STATE['progress'], $data['open_session']['progress']);
     }
 
+    public function testStateListsOnlyCoursesWithTutorAndLeitnerOn(): void {
+        $this->config->method('getAppValue')->willReturn('yes');
+        $this->ai->method('isAvailable')->willReturn(true);
+        $this->telos->method('hasAiConsent')->willReturn(true);
+        $this->exam([]);
+        $this->courses->method('findAll')->willReturn(['own' => [
+            ['id' => 1, 'title' => 'Both on', 'mode_config' => '{"tutor":true,"leitner":true}'],
+            ['id' => 2, 'title' => 'No Leitner', 'mode_config' => '{"leitner":false}'],
+            ['id' => 3, 'title' => 'No tutor', 'mode_config' => '{"tutor":false}'],
+            ['id' => 4, 'title' => 'Default', 'mode_config' => null],
+        ], 'enrolled' => []]);
+        $this->mapper->method('findOpenSessionByUser')->willReturn(null);
+        self::assertSame([['id' => 1, 'name' => 'Both on'], ['id' => 4, 'name' => 'Default']], $this->controller->state()->getData()['courses']);
+    }
+
     public static function availability(): array {
         return [['no', true, true, [], 'disabled'], ['yes', false, true, [], 'ai_unavailable'],
             ['yes', true, false, [], 'consent_required'], ['yes', true, true, [77], 'exam_active']];

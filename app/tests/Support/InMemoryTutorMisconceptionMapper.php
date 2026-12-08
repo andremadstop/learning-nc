@@ -11,6 +11,8 @@ final class InMemoryTutorMisconceptionMapper extends TutorMisconceptionMapper {
     /** @var array<int, TutorMisconception> */
     public array $rows = [];
     private int $nextId = 1;
+    /** @var list<array{string, ?string, ?int}> scrubCopies() calls: user, concept, row id */
+    public array $scrubbed = [];
 
     public function __construct() {
     }
@@ -44,6 +46,10 @@ final class InMemoryTutorMisconceptionMapper extends TutorMisconceptionMapper {
     public function delete($entity) {
         unset($this->rows[$entity->getId()]);
         return $entity;
+    }
+
+    public function scrubCopies(string $userId, ?string $concept = null, ?int $id = null): void {
+        $this->scrubbed[] = [$userId, $concept, $id];
     }
 
     public function deleteByUser(string $userId): int {

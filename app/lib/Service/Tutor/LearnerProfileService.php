@@ -8,6 +8,7 @@ use OCA\Learning\Db\TutorPreference;
 use OCA\Learning\Db\TutorPreferenceMapper;
 use OCA\Learning\Db\TutorSession;
 use OCA\Learning\Service\CourseService;
+use OCP\ICacheFactory;
 use OCP\IDBConnection;
 
 /**
@@ -32,6 +33,7 @@ class LearnerProfileService {
         private TutorMisconceptionMapper $misconceptions,
         private CourseService $courses,
         private IDBConnection $db,
+        private ?ICacheFactory $cacheFactory = null,
     ) {
     }
 
@@ -206,26 +208,49 @@ class LearnerProfileService {
         if ($row === null) {
             throw new TutorDeniedException('not_found', 404);
         }
-        $this->misconceptions->delete($row);
-    }
-
-    /**
-     * Preferences (tombstones included) and observed misconceptions of this user. Sessions and
-     * events stay: they are learning history, covered by the data export and account deletion, and
-     * they carry no profile values.
-     *
-     * @return array{preferences: int, misconceptions: int}
-     */
-    public function deleteAll(string $uid): array {
         $this->db->beginTransaction();
         try {
-            $result = ['preferences' => $this->prefs->deleteByUser($uid), 'misconceptions' => $this->misconceptions->deleteByUser($uid)];
+            $this->misconceptions->delete($row);
+            $this->misconceptions->scrubCopies($uid, $row->getConceptKey(), $row->getId());
             $this->db->commit();
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
         }
+        $this->forgetCourseHints([$row->getCourseId()]);
+    }
+
+    /**
+     * Preferences (tombstones included) and observed misconceptions of this user, including the copies
+     * of the concept keys in misconception events and in the goal of the sessions. The sessions and the
+     * other events stay: they are learning history, covered by the data export and account deletion.
+     *
+     * @return array{preferences: int, misconceptions: int}
+     */
+    public function deleteAll(string $uid): array {
+        $courseIds = array_map(static fn($m): ?int => $m->getCourseId(), $this->misconceptions->findByUser($uid));
+        $this->db->beginTransaction();
+        try {
+            $result = ['preferences' => $this->prefs->deleteByUser($uid), 'misconceptions' => $this->misconceptions->deleteByUser($uid)];
+            $this->misconceptions->scrubCopies($uid);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        $this->forgetCourseHints($courseIds);
         return $result;
+    }
+
+    /** The course lead's hints are cached for minutes: drop the entries this learner's rows fed. */
+    private function forgetCourseHints(array $courseIds): void {
+        if ($this->cacheFactory === null) {
+            return;
+        }
+        $cache = $this->cacheFactory->createDistributed('learning');
+        foreach (array_unique(array_filter($courseIds, static fn($id): bool => $id !== null)) as $courseId) {
+            $cache->remove('qhints_' . $courseId);
+        }
     }
 
     private function owned(string $uid, int $id): TutorPreference {

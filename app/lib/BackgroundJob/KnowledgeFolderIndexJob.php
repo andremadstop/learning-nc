@@ -14,13 +14,14 @@ use Psr\Log\LoggerInterface;
  * Indexes the Nextcloud folders course leads assigned to the voice tutor, and re-checks that the
  * lead who assigned a folder still may read it. Every 5 minutes, same claim pattern as ChunkingJob.
  *
- * Per run, in order: orphan sweep, up to 2 queued folders (oldest request first), up to 20 access
- * checks (last check older than an hour), up to 2 age-based re-indexes (last index older than a
+ * Per run, in order: orphan sweep, up to 2 queued folders (oldest request first), access checks
+ * (last check older than an hour, in batches of 20, at most 10 batches), up to 2 age-based re-indexes (last index older than a
  * day). One folder failing never stops the others.
  */
 class KnowledgeFolderIndexJob extends TimedJob {
     public const QUEUED_PER_RUN = 2;
     public const ACCESS_CHECKS_PER_RUN = 20;
+    public const MAX_ACCESS_CHECK_BATCHES = 10;
     public const REINDEX_PER_RUN = 2;
 
     private ITimeFactory $timeFactory;
@@ -69,8 +70,26 @@ class KnowledgeFolderIndexJob extends TimedJob {
             $this->guarded($folder, $now, fn() => $this->service->index($folder, $folder->getFingerprint() === null));
         }
 
-        foreach ($this->folders->findDueForAccessCheck($now - KnowledgeFolderService::ACCESS_CHECK_SECONDS, self::ACCESS_CHECKS_PER_RUN) as $folder) {
-            $this->guarded($folder, $now, fn() => $this->service->accessCheck($folder));
+        // Batches until nobody is due (at most MAX_ACCESS_CHECK_BATCHES): the one-hour revocation
+        // window must not stretch with the number of folders. A folder is looked at once per run.
+        $seen = [];
+        for ($batch = 0; $batch < self::MAX_ACCESS_CHECK_BATCHES; $batch++) {
+            // Ask for the seen ones on top: folders that cannot be stamped (storage down) come back
+            // every time and must not hide the due ones behind them. A short raw result ends the loop.
+            $limit = self::ACCESS_CHECKS_PER_RUN + count($seen);
+            $raw = $this->folders->findDueForAccessCheck($now - KnowledgeFolderService::ACCESS_CHECK_SECONDS, $limit);
+            $due = array_values(array_filter(
+                $raw,
+                static fn(KnowledgeFolder $f): bool => !isset($seen[(int)$f->getId()]),
+            ));
+            foreach (array_slice($due, 0, self::ACCESS_CHECKS_PER_RUN) as $folder) {
+                $seen[(int)$folder->getId()] = true;
+                $this->guarded($folder, $now, fn() => $this->service->accessCheck($folder));
+            }
+            // A short raw result only ends the loop when nothing due was left unprocessed by the slice.
+            if ($due === [] || (count($raw) < $limit && count($due) <= self::ACCESS_CHECKS_PER_RUN)) {
+                break;
+            }
         }
 
         foreach ($this->folders->findDueForReindex($now - KnowledgeFolderService::REINDEX_SECONDS, self::REINDEX_PER_RUN) as $folder) {

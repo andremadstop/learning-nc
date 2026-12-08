@@ -510,7 +510,7 @@ class DataExportService {
     private function exportTutorEvents(string $userId): array {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('type', 'seq', 'question_id', 'created_at')
+            $qb->select('session_id', 'type', 'seq', 'question_id', 'payload_json', 'result_json', 'created_at')
                 ->from('learning_tutor_events')
                 ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
                 ->orderBy('created_at', 'ASC');
@@ -520,10 +520,17 @@ class DataExportService {
             $result->closeCursor();
 
             return array_map(static function (array $row): array {
+                // payload_json is whitelisted per event type (metadata only); result_json is the replayed tool
+                // result. Both are the learner's own data, so they belong in the export (Art. 15/20).
+                $payload = json_decode((string)($row['payload_json'] ?? ''), true);
+                $result = json_decode((string)($row['result_json'] ?? ''), true);
                 return [
+                    'session_id' => (int)$row['session_id'],
                     'type' => (string)$row['type'],
                     'seq' => (int)$row['seq'],
                     'question_id' => $row['question_id'] !== null ? (int)$row['question_id'] : null,
+                    'payload' => is_array($payload) ? $payload : null,
+                    'result' => is_array($result) ? $result : null,
                     'created_at' => (int)$row['created_at'],
                 ];
             }, $rows);

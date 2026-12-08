@@ -104,4 +104,21 @@ final class LearnerPreferencePolicyTest extends TestCase {
     public function testKeysAreExactlyTheToolEnum(): void {
         self::assertSame(['explain_style', 'pace', 'brevity', 'language', 'goal_hint'], array_keys(LearnerPreferencePolicy::VALUES));
     }
+
+    public static function paraphrasedEmotionEvidence(): array {
+        return [['Learner sounded upset and worried about failing, asked to slow down'], ['Lernender wirkt müde und besorgt'],
+            ['macht sich Sorgen vor der Prüfung'], ['seemed bored and tired'], ['scared of the exam'], ['hat Angst, gelangweilt'], ['Ich mache mir Sorgen'], ['ich sorge mich wegen der Prüfung'], ['він хвилюється']];
+    }
+
+    #[DataProvider('paraphrasedEmotionEvidence')]
+    public function testEvidenceRejectsParaphrasedEmotionAndStateWords(string $text): void {
+        self::assertFalse(LearnerPreferencePolicy::evidenceAllowed($text));
+    }
+
+    public function testEvidenceStillAcceptsTechnicalWordsNearTheNewStems(): void {
+        foreach (['asked about exhaustive search', 'resource exhaustion attack', 'Stromversorgung erklärt', 'bat um ein Beispiel',
+            'alert fatigue in the SOC', 'FUD (fear, uncertainty and doubt)', 'Hashes sorgen für Integrität', 'Wellen: хвилю радіохвилі'] as $text) {
+            self::assertTrue(LearnerPreferencePolicy::evidenceAllowed($text), $text);
+        }
+    }
 }

@@ -187,6 +187,10 @@ class QuestionHintService {
                     $qb->expr()->eq('cm.role', $qb->createNamedParameter('student'))
                 ))
                 ->where($qb->expr()->in('m.question_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                // Observations of THIS course only, and only the open ones: a pool shared with another
+                // course, or a misconception the learner has since resolved, must not feed this lead's hint.
+                ->andWhere($qb->expr()->eq('m.course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+                ->andWhere($qb->expr()->isNull('m.resolved_at'))
                 ->groupBy('m.question_id', 'm.concept_key')
                 ->having($qb->createFunction('COUNT(DISTINCT m.user_id) >= ' . self::MIN_GROUP));
             foreach ($this->rows($qb) as $row) {

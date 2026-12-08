@@ -99,6 +99,19 @@ final class QuestionHintServiceTest extends TestCase {
         self::assertSame([], $result['hints']);
     }
 
+    public function testConceptsCountOnlyOpenObservationsOfThisCourse(): void {
+        $this->tags->method('tagsForQuestions')->willReturn([11 => ['objective' => 'obj', 'concepts' => ['segmentation']]]);
+        $builders = $this->flagged(30, [['question_id' => '11', 'concept_key' => 'segmentation', 'learners' => '9']]);
+        $this->service($builders)->forCourse(5, 'lead');
+        $conditions = $builders[4]->andWhereCalls;
+        $byType = [];
+        foreach ($conditions as $c) {
+            $byType[$c['type'] . ':' . ($c['left'] ?? $c['field'])] = $c['right']['value'] ?? true;
+        }
+        self::assertSame(5, $byType['eq:m.course_id'], 'a pool shared with another course must not feed this lead');
+        self::assertArrayHasKey('isNull:m.resolved_at', $byType, 'a resolved misconception is no longer an observation');
+    }
+
     public function testTopThreeConceptsOnly(): void {
         $this->tags->method('tagsForQuestions')->willReturn([11 => ['objective' => 'obj', 'concepts' => ['a', 'b', 'c', 'd']]]);
         $result = $this->service($this->flagged(30, [

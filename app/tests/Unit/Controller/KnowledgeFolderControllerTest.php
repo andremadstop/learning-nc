@@ -46,6 +46,9 @@ final class KnowledgeFolderControllerTest extends TestCase {
         $this->folder->method('getPath')->willReturn('/lead/files/Wiki');
         $this->folder->method('getName')->willReturn('Wiki');
         $this->folder->method('isReadable')->willReturn(true);
+        $leadUser = $this->createMock(IUser::class);
+        $leadUser->method('getUID')->willReturn('lead');
+        $this->folder->method('getOwner')->willReturn($leadUser);
         $this->resolved = $this->folder;
         $this->home->method('getFirstNodeById')->willReturnCallback(fn() => $this->resolved);
     }

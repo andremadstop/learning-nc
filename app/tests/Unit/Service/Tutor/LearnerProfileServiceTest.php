@@ -9,6 +9,7 @@ use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\Tutor\LearnerPreferencePolicy;
 use OCA\Learning\Service\Tutor\LearnerProfileService;
 use OCA\Learning\Service\Tutor\TutorDeniedException;
+use OCA\Learning\Tests\Support\FakeCacheFactory;
 use OCA\Learning\Tests\Support\InMemoryTutorMisconceptionMapper;
 use OCA\Learning\Tests\Support\InMemoryTutorPreferenceMapper;
 use OCP\IDBConnection;
@@ -20,6 +21,7 @@ final class LearnerProfileServiceTest extends TestCase {
     private InMemoryTutorPreferenceMapper $prefs;
     private InMemoryTutorMisconceptionMapper $miscon;
     private LearnerProfileService $service;
+    private FakeCacheFactory $cache;
 
     protected function setUp(): void {
         $this->prefs = new InMemoryTutorPreferenceMapper();
@@ -28,7 +30,8 @@ final class LearnerProfileServiceTest extends TestCase {
         $courses->method('findAll')->willReturnCallback(static fn(string $uid): array => $uid === 'ann'
             ? ['own' => [['id' => 5, 'title' => 'Mine']], 'enrolled' => [['id' => 6, 'title' => 'Joined']]]
             : ['own' => [], 'enrolled' => []]);
-        $this->service = new LearnerProfileService($this->prefs, $this->miscon, $courses, $this->createMock(IDBConnection::class));
+        $this->cache = new FakeCacheFactory();
+        $this->service = new LearnerProfileService($this->prefs, $this->miscon, $courses, $this->createMock(IDBConnection::class), $this->cache);
     }
 
     private function session(int $id): TutorSession {
@@ -290,6 +293,27 @@ final class LearnerProfileServiceTest extends TestCase {
         self::assertCount(1, $this->prefs->rows);
         self::assertSame('bob', array_values($this->prefs->rows)[0]->getUserId());
         self::assertCount(1, $this->miscon->rows);
+    }
+
+    public function testDeleteAllAlsoScrubsTheCopiesInEventsAndSessionGoalsAndTheCourseHintCache(): void {
+        $a = $this->miscon->add('ann', 'c1');
+        $a->setCourseId(5);
+        $b = $this->miscon->add('ann', 'c2');
+        $b->setCourseId(5);
+        $c = $this->miscon->add('ann', 'c3');
+        $c->setCourseId(6);
+        $this->miscon->add('ann', 'c4')->setCourseId(null);
+        $this->service->deleteAll('ann');
+        self::assertSame([['ann', null, null]], $this->miscon->scrubbed);
+        self::assertEqualsCanonicalizing(['qhints_5', 'qhints_6'], $this->cache->cache->removedKeys);
+    }
+
+    public function testDeleteMisconceptionScrubsItsConceptAndDropsTheCourseHintCache(): void {
+        $m = $this->miscon->add('ann', 'subnetting.cidr');
+        $m->setCourseId(5);
+        $this->service->deleteMisconception('ann', $m->getId());
+        self::assertSame([['ann', 'subnetting.cidr', $m->getId()]], $this->miscon->scrubbed);
+        self::assertSame(['qhints_5'], $this->cache->cache->removedKeys);
     }
 
     public function testDeleteMisconceptionIsOwnRowOnly(): void {

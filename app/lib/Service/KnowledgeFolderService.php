@@ -11,6 +11,8 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Mount\IShareOwnerlessMount;
+use OCP\Files\Node;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 use OCP\Share\IManager as IShareManager;
@@ -39,6 +41,11 @@ class KnowledgeFolderService {
     /** OCP\Constants::PERMISSION_UPDATE | PERMISSION_CREATE | PERMISSION_DELETE. */
     private const WRITE_PERMISSIONS = 2 | 4 | 8;
     private const MAX_PARENT_DEPTH = 30;
+    /**
+     * Mount types whose writers cannot be listed here, treated as writable by others: group folders,
+     * external storages and incoming shares (the tree of the real owner is not walked here).
+     */
+    private const FOREIGN_MOUNT_TYPES = ['group', 'external', 'external-session', 'shared'];
 
     public const STATUS_QUEUED = 'queued';
     public const STATUS_INDEXING = 'indexing';
@@ -223,35 +230,32 @@ class KnowledgeFolderService {
 
     /**
      * The tutor treats the folder's files as lead-written course material (approved, no moderation,
-     * sent to the model like the material folder). So nobody but the course leads may be able to put
-     * files into it: a folder that is writable for others (class folder, group folder, an incoming
-     * share with edit rights, a link or group share with edit rights on it or a parent) is refused.
-     * Read-only shares are fine. Looked up on every run, so a share added later purges the chunks.
+     * sent to the model like the material folder). So only text that nobody except course leads can
+     * change may be indexed. Refused: a folder that the assigning lead does not own (incoming share:
+     * its owner can always write, and the owner's own shares and parents are not walked here), a
+     * group folder, external storage or incoming-share mount (detected by mount, the writers cannot be
+     * listed), and a folder with a writable share on it, on a parent or on anything directly inside it
+     * (user, group, link, mail, circle, room). Shares to co-leads may write. Looked up on every run,
+     * so a share added later purges the chunks.
      *
      * @throws KnowledgeFolderException writable_by_others
      */
     private function assertNotWritableByOthers(Folder $node, Folder $userFolder, string $ownerUid, int $courseId): void {
-        // Not the owner's own storage (incoming share, group folder): writable there means writable for others.
-        $owner = $node->getOwner();
-        if (($owner === null || $owner->getUID() !== $ownerUid) && ((int)$node->getPermissions() & self::WRITE_PERMISSIONS) !== 0) {
+        if (!$this->isLeadOwned($node, $ownerUid)) {
             throw new KnowledgeFolderException('writable_by_others');
         }
-
         $home = rtrim($userFolder->getPath(), '/') . '/';
         $types = [IShare::TYPE_USER, IShare::TYPE_GROUP, IShare::TYPE_LINK, IShare::TYPE_EMAIL,
             IShare::TYPE_REMOTE, IShare::TYPE_CIRCLE, IShare::TYPE_ROOM];
+        // The folder is owned by the assigning lead (checked above), so its shares are the lead's.
+        $sharers = [$ownerUid];
         $level = $node;
         for ($depth = 0; $depth < self::MAX_PARENT_DEPTH; $depth++) {
-            foreach ($types as $type) {
-                foreach ($this->shares->getSharesBy($ownerUid, $type, $level, true, 200, 0) as $share) {
-                    if (((int)$share->getPermissions() & self::WRITE_PERMISSIONS) === 0) {
-                        continue;
+            foreach ($sharers as $sharer) {
+                foreach ($types as $type) {
+                    foreach ($this->shares->getSharesBy($sharer, $type, $level, true, 200, 0) as $share) {
+                        $this->assertShareIsHarmless($share, $type, $courseId);
                     }
-                    // A co-lead may write; everybody else (groups, links, other users) may not.
-                    if ($type === IShare::TYPE_USER && $this->courses->isCourseLead($courseId, (string)$share->getSharedWith())) {
-                        continue;
-                    }
-                    throw new KnowledgeFolderException('writable_by_others');
                 }
             }
             $parent = $level->getParent();
@@ -264,6 +268,40 @@ class KnowledgeFolderService {
             }
             $level = $parent;
         }
+
+        // What is indexed are the files inside: a writable share on one of them lets its
+        // recipient change the text just the same.
+        foreach ($sharers as $sharer) {
+            foreach ($this->shares->getSharesInFolder($sharer, $node, true) as $shares) {
+                foreach ($shares as $share) {
+                    $this->assertShareIsHarmless($share, $share->getShareType(), $courseId);
+                }
+            }
+        }
+    }
+
+    /** A share with write rights is fine only for a user who leads the course. */
+    private function assertShareIsHarmless(IShare $share, int $type, int $courseId): void {
+        if (((int)$share->getPermissions() & self::WRITE_PERMISSIONS) === 0) {
+            return;
+        }
+        if ($type === IShare::TYPE_USER && $this->courses->isCourseLead($courseId, (string)$share->getSharedWith())) {
+            return;
+        }
+        throw new KnowledgeFolderException('writable_by_others');
+    }
+
+    /**
+     * Owned by the assigning lead (not by a co-lead: a co-lead's own shares and parents live in a tree
+     * that is not walked here) and not on a group folder, external storage or incoming-share mount.
+     */
+    private function isLeadOwned(Node $node, string $ownerUid): bool {
+        $owner = $node->getOwner();
+        if ($owner === null || $owner->getUID() !== $ownerUid) {
+            return false;
+        }
+        $mount = $node->getMountPoint();
+        return !$mount instanceof IShareOwnerlessMount && !in_array($mount->getMountType(), self::FOREIGN_MOUNT_TYPES, true);
     }
 
     /**
@@ -327,6 +365,12 @@ class KnowledgeFolderService {
             if (DocumentService::fileTypeFor($child->getName()) === null
                 || $child->getSize() > self::MAX_FILE_BYTES
                 || !DocumentService::mayBeDownloaded($child)) {
+                $skipped++;
+                continue;
+            }
+            // Counted in skipped_count: a file somebody else owns (a learner's or co-lead's share moved
+            // in here) or one on a shared/group/external mount can be rewritten by a non-lead.
+            if (!$this->isLeadOwned($child, $f->getOwnerUid())) {
                 $skipped++;
                 continue;
             }
