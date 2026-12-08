@@ -137,4 +137,29 @@ describe('TutorCard', () => {
 		expect(sure.element.classList.contains('button-vue')).toBe(true)
 		expect(sure.attributes('role')).toBe('radio')
 	})
+
+	it('after the check: no duplicate badge or explanation next to rich feedback, wrong choice marked, count shown', () => {
+		const card = choiceCard({
+			options: [{ id: 1, key: 'A', text: 'one', is_correct: false }, { id: 2, key: 'B', text: 'two', is_correct: true }],
+			option_feedback: [{ id: 1, text: 'no' }, { id: 2, text: 'yes' }], key_takeaway: 'Remember', explanation: 'Answer: X',
+		})
+		const w = mountCard({ card, phase: 'checked', result: { correct: false, chosen: ['A'] }, progress: { cards: 2, target_cards: 7 } })
+		expect(w.find('.tutor-card__option--wrong').exists()).toBe(true)
+		// non-colour cues stay: the check mark of the right option and the wrong choice's label
+		expect(w.findAll('.tutor-card__badge').map((b) => b.text())).toEqual(['Your choice', '\u2713Correct answer'])
+		expect(w.find('.tutor-card__explanation').exists()).toBe(false)
+		expect(w.find('.tutor-card__verdict--wrong').exists()).toBe(true)
+		expect(w.find('.tutor-card__count').text()).toBe('2 of 7')
+		const plain = mountCard({ card: choiceCard({ options: card.options, explanation: 'Plain' }), phase: 'checked', result: { correct: false, chosen: ['A'] } })
+		expect(plain.find('.tutor-card__explanation').text()).toBe('Plain')
+		expect(plain.findAll('.tutor-card__badge')).toHaveLength(2)
+	})
+
+	it('the chosen confidence is not a second primary button; Check answer and Hint share one row', async () => {
+		const w = mountCard({ card: choiceCard(), phase: 'awaiting_answer' })
+		await buttonByText(w, 'Unsure').trigger('click')
+		expect(w.find('.tutor-card__level--selected').text()).toBe('Unsure')
+		expect(w.find('.tutor-card__actions').text()).toContain('Check answer')
+		expect(w.find('.tutor-card__actions').text()).toContain('Hint')
+	})
 })

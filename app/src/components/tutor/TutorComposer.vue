@@ -21,7 +21,9 @@
         :speaker="speaker"
         :thinking="busy"
         :speaking="speaking"
-        @final="sendVoice" />
+        @final="sendVoice"
+        @listen-start="$emit('listen-start')"
+        @listen-end="$emit('listen-end')" />
       <p v-else-if="speaking" class="tutor-composer__status" role="status">{{ t('learning', 'Speaking …') }}</p>
       <NcButton v-if="speaking" type="button" @click="$emit('stop')" variant="secondary">
         {{ t('learning', 'Stop') }}
@@ -49,7 +51,7 @@ export default {
     busy: { type: Boolean, default: false },
     speaking: { type: Boolean, default: false },
   },
-  emits: ['send', 'stop'],
+  emits: ['send', 'stop', 'listen-start', 'listen-end'],
   data() {
     composerCounter += 1
     return { text: '', inputId: 'tutor-composer-' + composerCounter }

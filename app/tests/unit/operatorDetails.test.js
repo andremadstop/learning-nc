@@ -15,6 +15,7 @@ vi.mock('@nextcloud/l10n', () => ({
 	t: (app, text) => text,
 	translate: (app, text) => text,
 	translatePlural: (app, singular, plural, count) => (count === 1 ? singular : plural),
+	n: (app, singular, plural, count) => (count === 1 ? singular : plural),
 	getLanguage: () => 'de',
 	getCanonicalLocale: () => 'de-DE',
 	isRTL: () => false,

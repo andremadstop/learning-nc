@@ -39,6 +39,7 @@ export function l10nMock() {
 		translate,
 		t: translate,
 		translatePlural: (app, single, plural, count, vars = {}) => translate(app, count === 1 ? single : plural, { ...vars, n: count }),
+		n: (app, single, plural, count, vars = {}) => translate(app, count === 1 ? single : plural, { ...vars, n: count }),
 		getLanguage: () => language,
 		getLocale: () => language,
 		getCanonicalLocale: () => language,

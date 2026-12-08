@@ -5,6 +5,7 @@ vi.hoisted(() => {
 })
 vi.mock('@nextcloud/l10n', () => ({
 	t: (app, text, vars) => (vars ? text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k])) : text),
+	n: (app, s, p, c) => (c === 1 ? s : p).replace('%n', String(c)),
 	getLanguage: () => 'en',
 	getCanonicalLocale: () => 'en-US',
 	isRTL: () => false,

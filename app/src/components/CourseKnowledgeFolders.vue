@@ -2,7 +2,7 @@
 	<div v-if="isInstructor" class="course-knowledge-folders">
 		<h4>{{ t('learning', 'Knowledge folders') }}</h4>
 		<p class="kf-hint">
-			{{ t('learning', 'These folders are used only by the AI tutor, not by VirtuProf. They are indexed in the background with your own file access. Learners see excerpts and file names, never the folder, its path or a download link. All text in the folder may be shown to learners in pieces.') }}
+			{{ t('learning', 'These folders are used only by the AI tutor, not by VirtuProf. They are indexed in the background with your own file access. Learners see excerpts and file names, never the folder, its path or a download link. All text in the folder may be shown to learners in pieces. Excerpts are also sent to the AI provider set up for the tutor, which may be an external service.') }}
 		</p>
 
 		<div class="kf-actions">
@@ -264,7 +264,7 @@ export default {
 			case 'truncated': return t('learning', 'Limits reached, the folder is only partially indexed.')
 			case 'no_text': return t('learning', 'No readable text found.')
 			case 'pdf_unavailable': return t('learning', 'PDFs need pdftotext on the server.')
-			case 'writable_by_others': return t('learning', 'This folder can be edited by people who are not course leads. Share it read-only or choose another folder.')
+			case 'writable_by_others': return t('learning', 'This folder, a file in it or its owner is not limited to course leads: someone else can edit it, or it is not your own (shared with you, a group folder or an external storage). Choose a folder of your own that is not shared with edit rights.')
 			default: return t('learning', 'Unexpected state of this folder.')
 			}
 		},
@@ -280,7 +280,7 @@ export default {
 			case 'limit_reached': return t('learning', 'The limit of knowledge folders for this course is reached.')
 			case 'home_folder': return t('learning', 'Choose a folder inside your files, not the home folder.')
 			case 'invalid_file_id': return t('learning', 'The selected folder is invalid.')
-			case 'writable_by_others': return t('learning', 'This folder can be edited by people who are not course leads. Share it read-only or choose another folder.')
+			case 'writable_by_others': return t('learning', 'This folder, a file in it or its owner is not limited to course leads: someone else can edit it, or it is not your own (shared with you, a group folder or an external storage). Choose a folder of your own that is not shared with edit rights.')
 			default: return fallback
 			}
 		},

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
 
-vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => url }))
 vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { template: '<button><slot /></button>' } }))
 vi.mock('@nextcloud/vue/components/NcCheckboxRadioSwitch', () => ({ default: { template: '<span />' } }))
@@ -110,7 +110,9 @@ describe('admin AI connection test', () => {
 		['auth', 'The key was rejected.'],
 		['rate_limit', 'Limit reached, try again later.'],
 		['network', 'The provider could not be reached.'],
-		['overloaded', 'The provider could not be reached.'],
+		['config', 'No API key is saved, or the endpoint is not allowed.'],
+		['timeout', 'The provider did not answer in time or is overloaded. Try again later.'],
+		['overloaded', 'The provider did not answer in time or is overloaded. Try again later.'],
 	])('translates provider category %s', async (category, message) => {
 		axios.post.mockResolvedValue({ data: { ok: false, category, detail: null } })
 		await mountSettings()
@@ -183,5 +185,57 @@ describe('admin AI connection test', () => {
 		testButton().click()
 		await vm.testAiConnection()
 		expect(axios.post).not.toHaveBeenCalled()
+	})
+
+	it('names an invalid model id or URL when the controller answers 400', async () => {
+		axios.post.mockRejectedValueOnce({ response: { status: 400, data: { error: 'Invalid AI connection: Gemini model id must look like gemini-3.8-flash' } } })
+		await mountSettings()
+		testButton().click()
+		await settle()
+		expect(status().textContent.trim()).toBe('The model ID or the endpoint URL is not valid.')
+	})
+
+	it('does not label other 400 answers as an invalid model or URL', async () => {
+		axios.post.mockRejectedValueOnce({ response: { status: 400, data: { error: 'AI provider is not available in this release' } } })
+		await mountSettings()
+		testButton().click()
+		await settle()
+		expect(status().textContent.trim()).toBe('The provider could not be reached.')
+	})
+
+	it('drops the answer of a test that was started before the inputs changed', async () => {
+		let resolveTest
+		axios.post.mockReturnValueOnce(new Promise((resolve) => { resolveTest = resolve }))
+		await mountSettings()
+		testButton().click()
+		await settle()
+		vm.form.geminiModel = 'gemini-3.8-flahs'
+		await settle()
+		resolveTest({ data: { ok: true, model: 'old-model', latencyMs: 1, category: null, detail: null } })
+		await settle()
+		expect(vm.aiTestRunning).toBe(false)
+		expect(vm.aiTestResult).toBeNull()
+		expect(status().textContent.trim()).toBe('')
+	})
+
+	it('clears a finished result when the tested inputs change', async () => {
+		await mountSettings()
+		testButton().click()
+		await settle()
+		expect(status().textContent).toContain('Connection works')
+		vm.form.geminiModel = 'gemini-3.8-flahs'
+		await settle()
+		expect(vm.aiTestResult).toBeNull()
+		expect(status().textContent.trim()).toBe('')
+	})
+
+	it('shows a Gemini-specific message when saving an invalid model id', async () => {
+		axios.put.mockRejectedValue({ response: { status: 400, data: { error: 'Invalid AI connection: Gemini model id must look like gemini-3.8-flash' } } })
+		await mountSettings()
+		vm.form.aiProvider = 'gemini'
+		vm.form.geminiModel = 'Gemini-4-Neon'
+		await vm.save()
+		expect(vm.error).toContain('Gemini model ID is not valid')
+		expect(vm.error).not.toContain('https')
 	})
 })

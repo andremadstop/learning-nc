@@ -92,7 +92,7 @@
         <li v-for="m in misconceptions" :key="m.id" class="tutor-profile__row" :data-miscon-id="m.id">
           <div class="tutor-profile__text">
             <strong dir="auto">{{ m.concept }}</strong>
-            <span class="tutor-profile__meta">{{ t('learning', 'seen {n} times', { n: m.seen_count }) }} · {{ lastSeen(m) }}</span>
+            <span class="tutor-profile__meta">{{ n('learning', 'seen %n time', 'seen %n times', m.seen_count) }} · {{ lastSeen(m) }}</span>
             <span v-if="m.note" class="tutor-profile__note" dir="auto">{{ m.note }}</span>
           </div>
           <div class="tutor-profile__actions">
@@ -102,7 +102,8 @@
       </ul>
     </template>
 
-    <h4>{{ t('learning', 'Add preference') }}</h4>
+    <details class="tutor-profile__adddetails">
+    <summary class="tutor-profile__addsummary">{{ t('learning', 'Add preference') }}</summary>
     <div class="tutor-profile__add">
       <label for="tutor-profile-add-key">{{ t('learning', 'Preference') }}</label>
       <NcSelect
@@ -138,6 +139,7 @@
         @update:model-value="(o) => addCourse = o.value" />
       <NcButton variant="primary" :disabled="busy || !addValue" @click="saveNew">{{ t('learning', 'Add') }}</NcButton>
     </div>
+    </details>
 
     <div class="tutor-profile__danger">
       <NcButton v-if="!confirmAll" variant="error" :disabled="busy" @click="confirmAll = true">
@@ -158,7 +160,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
-import { t } from '@nextcloud/l10n'
+import { n, t } from '@nextcloud/l10n'
 import {
   getProfile, setPreference, confirmPreference, rejectPreference, deletePreference,
   deleteMisconception, deleteAll,
@@ -226,6 +228,7 @@ export default {
   },
   methods: {
     t,
+    n,
     applyProfile(data) {
       this.preferences = Array.isArray(data?.preferences) ? data.preferences : []
       this.misconceptions = Array.isArray(data?.misconceptions) ? data.misconceptions : []
@@ -348,7 +351,9 @@ export default {
 .tutor-profile__add { display: flex; flex-direction: column; gap: 6px; max-width: 24rem; }
 .tutor-profile__select { width: 100%; }
 .tutor-profile__input { width: 100%; }
-.tutor-profile__link { background: none; border: 0; padding: 0; color: var(--color-primary-element); text-decoration: underline; cursor: pointer; }
+.tutor-profile__addsummary { cursor: pointer; font-weight: 600; margin-top: 12px; }
+.tutor-profile__add { margin-top: 8px; }
+.tutor-profile__link { background: none !important; min-height: 0; border: 0; padding: 0; color: var(--color-primary-element); text-decoration: underline; cursor: pointer; }
 .tutor-profile__danger { margin-top: 16px; }
 .tutor-profile__confirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 </style>

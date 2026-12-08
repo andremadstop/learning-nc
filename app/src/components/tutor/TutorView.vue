@@ -42,7 +42,7 @@
 
       <template v-else-if="session">
         <TutorSessionStart :goal="goal" compact />
-        <div class="tutor-view__stage" :class="{ 'tutor-view__stage--split': !!card }">
+        <div class="tutor-view__stage" :class="{ 'tutor-view__stage--split': !!card && hasSide }">
         <TutorCard
           v-if="card"
           :card="card"
@@ -58,7 +58,7 @@
           @hint="requestHint"
           @self-assess="assess"
           @next="nextCard" />
-        <div class="tutor-view__side">
+        <div class="tutor-view__side" :class="{ 'tutor-view__side--empty': !hasSide }">
           <TutorMaterialChips :items="materialItems" :busy="busy" @open="openMaterial" />
           <TutorMaterialPanel
             v-if="materialAction"
@@ -75,7 +75,9 @@
           :speaker="speaker"
           :speaking="speaking"
           @send="sendMessage"
-          @stop="stopSpeaking" />
+          @stop="stopSpeaking"
+          @listen-start="onListenStart"
+          @listen-end="onListenEnd" />
         <NcButton type="button" class="tutor-view__btn" :disabled="busy" @click="finish" variant="secondary">
           {{ t('learning', 'End session') }}
         </NcButton>
@@ -177,6 +179,10 @@ export default {
     lastEntry() {
       return this.transcript[this.transcript.length - 1] || null
     },
+    // The side column only exists when it has something to show; otherwise the card uses the full width.
+    hasSide() {
+      return this.materialItems.length > 0 || !!this.materialAction || this.transcript.length > 0
+    },
     cardId() {
       return this.card?.questionId ?? null
     },
@@ -230,7 +236,8 @@ export default {
   created() {
     // not reactive on purpose
     this.spokenEntries = new WeakSet()
-    this.queuedMessage = null
+    this.queuedMessages = []
+    this.micOpen = false
   },
   beforeUnmount() {
     this._segQueue = null
@@ -292,7 +299,8 @@ export default {
     // the card), so they do not cancel each other. A later, separate call still interrupts.
     speakSegments(segments, order = 0) {
       const parts = segments.filter((s) => s.text).map((s) => ({ ...s, order }))
-      if (!isTtsSupported() || parts.length === 0) {
+      // The microphone is open: reading aloud now would be recognised as the learner's own words.
+      if (this.micOpen || !isTtsSupported() || parts.length === 0) {
         return
       }
       const first = !this._segQueue
@@ -319,6 +327,13 @@ export default {
           this.startPolling()
         })
       }
+    },
+    onListenStart() {
+      this.micOpen = true
+      this.stopSpeaking()
+    },
+    onListenEnd() {
+      this.micOpen = false
     },
     stopSpeaking() {
       this._segQueue = null
@@ -349,7 +364,11 @@ export default {
       this._pollTimer = null
     },
     lock() {
-      this.queuedMessage = null
+      this.micOpen = false
+      this.queuedMessages = []
+      this.stopSpeaking()
+      this.materialAction = null
+      this.materialItems = []
       this.locked = true
       this.session = null
       this.card = null
@@ -357,7 +376,8 @@ export default {
       this.pending = null
     },
     resetSession() {
-      this.queuedMessage = null
+      this.micOpen = false
+      this.queuedMessages = []
       this.stopSpeaking()
       this.session = null
       this.goal = null
@@ -395,11 +415,17 @@ export default {
         await this.handleError(e, retry)
       } finally {
         this.busy = false
-        // One slot: a spoken message that arrived while a request ran goes out now.
-        const queued = this.queuedMessage
-        this.queuedMessage = null
-        if (queued && this.session && this.card) {
-          this.$nextTick(() => this.sendMessage(queued))
+        // Messages that arrived while a request ran go out in order, one per finished request.
+        const [queued, ...rest] = this.queuedMessages
+        this.queuedMessages = rest
+        if (queued) {
+          if (this.session && this.card) {
+            this.$nextTick(() => this.sendMessage(queued))
+          } else if (!this.locked) {
+            // no card to answer on: do not lose the text silently
+            this.notice = t('learning', 'Your message was not sent: {text}', { text: queued }, undefined, { escape: false, sanitize: false })
+            this.queuedMessages = []
+          }
         }
       }
     },
@@ -637,7 +663,7 @@ export default {
     },
     async sendMessage(message) {
       if (this.busy) {
-        this.queuedMessage = message
+        this.queuedMessages = [...this.queuedMessages, message]
         return
       }
       const run = () => this.guard(async () => {
@@ -689,10 +715,12 @@ export default {
   .tutor-view__stage .tutor-view__side { position: sticky; top: 16px; max-height: 70vh; overflow-y: auto; }
 }
 .tutor-view__side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* empty: stays mounted (the log is a live region) but takes no room and is not seen */
+.tutor-view__stage .tutor-view__side--empty { position: absolute; width: 1px; height: 1px; max-height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .tutor-view__title { margin: 0; }
 .tutor-view__ai-note { margin: -8px 0 0; font-size: 0.9em; color: var(--color-text-maxcontrast); }
 .tutor-view__profile-link { margin: -8px 0 0; font-size: 0.9em; }
-.tutor-view__link { background: none; border: 0; padding: 0; color: var(--color-primary-element); text-decoration: underline; cursor: pointer; }
+.tutor-view__link { background: none !important; border: 0; min-height: 0; padding: 0; color: var(--color-primary-element); text-decoration: underline; cursor: pointer; }
 .tutor-view__quiet { color: var(--color-text-maxcontrast); }
 .tutor-view__btn { align-self: flex-start; }
 .tutor-view__notice { padding: 8px 12px; border-radius: var(--border-radius-large); background: var(--color-background-dark); }

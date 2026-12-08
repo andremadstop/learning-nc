@@ -10,17 +10,17 @@
         :class="{ 'tutor-ptt__button--active': pressed, 'tutor-ptt__button--pulse': pressed && motionOk }"
         :aria-pressed="pressed ? 'true' : 'false'"
         :aria-describedby="hintId"
-        @pointerdown.prevent="begin"
-        @pointerup="end"
-        @pointercancel="end"
-        @pointerleave="end"
+        @pointerdown.prevent="onPointerdown"
+        @pointerup="onPointerup"
+        @pointercancel="onPointerAbort"
+        @pointerleave="onPointerAbort"
         @keydown="onKeydown"
         @keyup="onKeyup"
         @blur="end"
-        @click.prevent>
+        @click.prevent="onClick">
         {{ t('learning', 'Hold to talk') }}
       </button>
-      <span :id="hintId" class="tutor-ptt__sr">{{ t('learning', 'Hold this button (or hold Space or Enter), speak, then let go.') }}</span>
+      <span :id="hintId" class="tutor-ptt__sr">{{ t('learning', 'Hold this button (or hold Space or Enter), speak, then let go. With a screen reader: activate once to start, activate again to send.') }}</span>
       <p class="tutor-ptt__status" role="status">{{ statusText }}</p>
       <details class="tutor-ptt__privacy">
         <summary>{{ t('learning', 'Privacy: speech recognition') }}</summary>
@@ -49,6 +49,8 @@ import { createRecognizer, getOnDeviceStatus, installOnDevice, isSttSupported } 
 import { useOptionalA11yStore } from '../../stores/a11yStore.js'
 
 let pttCounter = 0
+// a click this soon after pointer activity is the compat click of that press, not a toggle
+const POINTER_CLICK_MS = 800
 
 /**
  * Push-to-talk: hold the button (pointer, Space or Enter), speak, let go. The recognised text is
@@ -65,7 +67,7 @@ export default {
     thinking: { type: Boolean, default: false },
     speaking: { type: Boolean, default: false },
   },
-  emits: ['final'],
+  emits: ['final', 'listen-start', 'listen-end'],
   data() {
     pttCounter += 1
     return {
@@ -84,6 +86,10 @@ export default {
     }
   },
   computed: {
+    // the microphone is open: the parent must not read anything aloud meanwhile
+    active() {
+      return this.pressed || this.listening
+    },
     motionOk() {
       const reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
         && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -99,6 +105,13 @@ export default {
     },
   },
   watch: {
+    // sync: the view has to stop its read-aloud before the next poll tick, not at the next render
+    active: {
+      handler(value) {
+        this.$emit(value ? 'listen-start' : 'listen-end')
+      },
+      flush: 'sync',
+    },
     lang(next) {
       this.recognizer?.setLang(next)
       this.checkStatus()
@@ -149,6 +162,10 @@ export default {
     this.checkStatus()
   },
   beforeUnmount() {
+    // the unmount stops the watcher, so the parent would never learn that the microphone closed
+    if (this.pressed || this.listening) {
+      this.$emit('listen-end')
+    }
     this.speaker?.cancel()
     this.recognizer?.abort()
   },
@@ -214,6 +231,32 @@ export default {
         this.recognizer?.stop()
       } catch (e) {
         this.listening = false
+      }
+    },
+    onPointerdown() {
+      this.lastPointerAt = Date.now()
+      this.begin()
+    },
+    // Touch fires pointerleave right after pointerup and the compat click after that: remember
+    // when the pointer was last active instead of clearing a flag.
+    onPointerAbort() {
+      this.lastPointerAt = Date.now()
+      this.end()
+    },
+    onPointerup() {
+      this.lastPointerAt = Date.now()
+      this.end()
+    },
+    // A click that no pointerdown preceded comes from assistive technology (screen reader browse
+    // mode, VoiceOver/TalkBack double tap): it toggles, first click starts, second click sends.
+    onClick() {
+      if (this.lastPointerAt && Date.now() - this.lastPointerAt < POINTER_CLICK_MS) {
+        return
+      }
+      if (this.pressed) {
+        this.end()
+      } else {
+        this.begin()
       }
     },
     isHoldKey(event) {

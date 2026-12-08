@@ -1,14 +1,16 @@
 <template>
   <article class="tutor-card" :aria-label="t('learning', 'Tutor card')">
-    <div
-      v-if="progress && progress.target_cards > 0"
-      class="tutor-card__progress"
-      role="progressbar"
-      aria-valuemin="0"
-      :aria-valuemax="progress.target_cards"
-      :aria-valuenow="Math.min(progress.cards, progress.target_cards)"
-      :aria-label="t('learning', 'Progress')">
-      <div class="tutor-card__progress-bar" :style="{ width: progressPercent + '%' }" />
+    <div v-if="progress && progress.target_cards > 0" class="tutor-card__progress-row">
+      <div
+        class="tutor-card__progress"
+        role="progressbar"
+        aria-valuemin="0"
+        :aria-valuemax="progress.target_cards"
+        :aria-valuenow="Math.min(progress.cards, progress.target_cards)"
+        :aria-label="t('learning', 'Progress')">
+        <div class="tutor-card__progress-bar" :style="{ width: progressPercent + '%' }" />
+      </div>
+      <span class="tutor-card__count">{{ t('learning', '{done} of {total}', { done: Math.min(progress.cards, progress.target_cards), total: progress.target_cards }) }}</span>
     </div>
     <p v-if="card.scenario" class="tutor-card__scenario" dir="auto">{{ card.scenario }}</p>
     <p class="tutor-card__question" dir="auto">{{ card.question || card.text }}</p>
@@ -38,8 +40,15 @@
         <span class="tutor-card__key">{{ option.key }}</span>
         <span dir="auto">{{ option.text }}</span>
         <span v-if="isEliminated(option)" class="tutor-card__badge">{{ t('learning', 'ruled out') }}</span>
-        <span v-else-if="phase === 'checked' && option.is_correct === true" class="tutor-card__badge">
+        <span v-else-if="phase === 'checked' && option.is_correct === true && !rich" class="tutor-card__badge">
           {{ t('learning', 'Correct answer') }}
+        </span>
+        <span v-else-if="phase === 'checked' && option.is_correct === true" class="tutor-card__badge">
+          <span aria-hidden="true">&#10003;</span>
+          <span class="tutor-card__sr">{{ t('learning', 'Correct answer') }}</span>
+        </span>
+        <span v-else-if="isWrongChoice(option)" class="tutor-card__badge">
+          {{ t('learning', 'Your choice') }}
         </span>
       </button>
     </div>
@@ -51,28 +60,29 @@
         :key="level.value"
         type="button"
         role="radio"
-        :variant="confidence === level.value ? 'primary' : 'secondary'"
+        variant="secondary"
+        :class="{ 'tutor-card__level--selected': confidence === level.value }"
         :aria-checked="confidence === level.value ? 'true' : 'false'"
         :disabled="busy"
         @click="confidence = level.value">
         {{ level.label }}
       </NcButton>
     </div>
-    <NcButton
-      v-if="phase === 'awaiting_answer'"
-      type="button"
-      :disabled="busy || selectedKeys.length === 0 || confidence === ''"
-      @click="submitChoice" variant="primary">
-      {{ t('learning', 'Check answer') }}
-    </NcButton>
-
-    <NcButton
-      v-if="phase === 'recall' || phase === 'awaiting_answer'"
-      type="button"
-      :disabled="busy || hintsLeft <= 0"
-      @click="$emit('hint')" variant="secondary">
-      {{ t('learning', 'Hint ({count} left)', { count: hintsLeft }) }}
-    </NcButton>
+    <div v-if="phase === 'recall' || phase === 'awaiting_answer'" class="tutor-card__actions">
+      <NcButton
+        v-if="phase === 'awaiting_answer'"
+        type="button"
+        :disabled="busy || selectedKeys.length === 0 || confidence === ''"
+        @click="submitChoice" variant="primary">
+        {{ t('learning', 'Check answer') }}
+      </NcButton>
+      <NcButton
+        type="button"
+        :disabled="busy || hintsLeft <= 0"
+        @click="$emit('hint')" variant="secondary">
+        {{ t('learning', 'Hint ({count} left)', { count: hintsLeft }) }}
+      </NcButton>
+    </div>
 
     <!-- needs_review: model answer and self-assessment -->
     <section v-if="phase === 'needs_review'" class="tutor-card__review">
@@ -87,7 +97,7 @@
 
     <!-- checked: the solution is unlocked -->
     <section v-if="phase === 'checked'" class="tutor-card__result">
-      <p v-if="verdictText" class="tutor-card__verdict" role="status">{{ verdictText }}</p>
+      <p v-if="verdictText" class="tutor-card__verdict" :class="result.correct ? 'tutor-card__verdict--right' : 'tutor-card__verdict--wrong'" role="status">{{ verdictText }}</p>
       <p v-if="card.model_answer" dir="auto"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ card.model_answer }}</p>
       <p v-if="result && result.practice_only" class="tutor-card__note">{{ t('learning', 'Practice only: this answer does not change your schedule.') }}</p>
       <p v-if="nextReviewDays !== null" class="tutor-card__note">
@@ -95,10 +105,12 @@
       </p>
       <p v-if="gamification && typeof xp === 'number' && xp > 0" class="tutor-card__note">{{ t('learning', '+{xp} XP', { xp }) }}</p>
       <RichFeedbackPanel v-if="rich" :rich="rich" :answers="options" :selected-ids="selectedIds" />
-      <p v-if="card.explanation" class="tutor-card__explanation" dir="auto">{{ card.explanation }}</p>
-      <NcButton type="button" :disabled="busy" @click="$emit('next')" variant="primary">
-        {{ t('learning', 'Next card') }}
-      </NcButton>
+      <p v-if="card.explanation && !rich" class="tutor-card__explanation" dir="auto">{{ card.explanation }}</p>
+      <div class="tutor-card__next">
+        <NcButton type="button" :disabled="busy" @click="$emit('next')" variant="primary">
+          {{ t('learning', 'Next card') }}
+        </NcButton>
+      </div>
     </section>
   </article>
 </template>
@@ -203,11 +215,15 @@ export default {
     isEliminated(option) {
       return this.eliminated.includes(option.key)
     },
+    isWrongChoice(option) {
+      return this.phase === 'checked' && option.is_correct !== true && this.chosenKeys.includes(option.key)
+    },
     optionClass(option) {
       return {
         'tutor-card__option--selected': this.isSelected(option) || this.chosenKeys.includes(option.key),
         'tutor-card__option--correct': this.phase === 'checked' && option.is_correct === true,
         'tutor-card__option--eliminated': this.isEliminated(option),
+        'tutor-card__option--wrong': this.isWrongChoice(option),
       }
     },
     toggle(option) {
@@ -241,7 +257,9 @@ export default {
 
 <style scoped>
 .tutor-card { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
-.tutor-card__progress { width: 100%; height: 8px; border-radius: 4px; background: var(--color-background-dark); overflow: hidden; }
+.tutor-card__progress-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.tutor-card__count { font-size: 0.9em; color: var(--color-text-maxcontrast); white-space: nowrap; }
+.tutor-card__progress { flex: 1; min-width: 0; height: 8px; border-radius: 4px; background: var(--color-background-dark); overflow: hidden; }
 .tutor-card__progress-bar { height: 100%; background: var(--color-primary-element); }
 .tutor-card__scenario { color: var(--color-text-maxcontrast); }
 .tutor-card__question { font-weight: 600; }
@@ -255,9 +273,18 @@ export default {
 }
 .tutor-card__option--selected { border-color: var(--color-primary-element); box-shadow: 0 0 0 2px var(--color-primary-element); }
 .tutor-card__option--correct { border-color: var(--color-success); }
+/* After the check every option is disabled; the browser fade must not wash out the verdict. */
+.tutor-card__option:disabled.tutor-card__option--correct { opacity: 1; border-width: 2px; color: var(--color-main-text); }
+.tutor-card__option:disabled.tutor-card__option--wrong { opacity: 1; border-color: var(--color-error); color: var(--color-main-text); box-shadow: none; }
+.tutor-card__level--selected { box-shadow: inset 0 0 0 2px var(--color-primary-element); font-weight: 600; }
+.tutor-card__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.tutor-card__next { position: sticky; bottom: 0; padding: 8px 0; background: var(--color-main-background); }
+.tutor-card__verdict--right { color: var(--color-success-text, var(--color-success)); }
+.tutor-card__verdict--wrong { color: var(--color-error-text, var(--color-error)); }
 .tutor-card__option--eliminated { opacity: 0.55; text-decoration: line-through; }
 .tutor-card__option:disabled { cursor: default; }
 .tutor-card__key { font-weight: 700; min-width: 1.5em; }
+.tutor-card__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tutor-card__badge { margin-inline-start: auto; font-size: 0.85em; color: var(--color-text-maxcontrast); text-decoration: none; }
 .tutor-card__confidence { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tutor-card__assess { display: flex; gap: 8px; flex-wrap: wrap; }

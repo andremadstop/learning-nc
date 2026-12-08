@@ -4447,6 +4447,17 @@
         "Check this question: {question}": "Перевірте це запитання: {question}",
         "At least {share}% of {answers}+ answers chose: {option}": "Щонайменше {share}% із {answers}+ відповідей обрали: {option}",
         "Frequent misconception: {concepts}": "Поширене хибне уявлення: {concepts}",
-        "What the tutor knows about me": "Що тьютор знає про мене"
+        "What the tutor knows about me": "Що тьютор знає про мене",
+        "Failed to save settings: the Gemini model ID is not valid. Use lowercase letters, digits, dots and hyphens, for example gemini-3.8-flash.": "Не вдалося зберегти налаштування: недійсний ID моделі Gemini. Використовуйте малі літери, цифри, крапки та дефіси, наприклад gemini-3.8-flash.",
+        "Hold this button (or hold Space or Enter), speak, then let go. With a screen reader: activate once to start, activate again to send.": "Утримуйте цю кнопку (або клавішу Пробіл чи Enter), говоріть, потім відпустіть. Зі скрінрідером: активуйте один раз, щоб почати, і ще раз, щоб надіслати.",
+        "No API key is saved, or the endpoint is not allowed.": "Ключ API не збережено, або кінцева точка не дозволена.",
+        "The model ID or the endpoint URL is not valid.": "Недійсний ID моделі або URL кінцевої точки.",
+        "The provider did not answer in time or is overloaded. Try again later.": "Постачальник не відповів вчасно або перевантажений. Спробуйте пізніше.",
+        "These folders are used only by the AI tutor, not by VirtuProf. They are indexed in the background with your own file access. Learners see excerpts and file names, never the folder, its path or a download link. All text in the folder may be shown to learners in pieces. Excerpts are also sent to the AI provider set up for the tutor, which may be an external service.": "Ці теки використовує лише ШІ-тьютор, а не VirtuProf. Вони індексуються у фоновому режимі з вашим власним доступом до файлів. Учні бачать фрагменти та назви файлів, але ніколи теку, її шлях чи посилання для завантаження. Будь-який текст у теці може показуватися учням частинами. Фрагменти також надсилаються ШІ-постачальнику, налаштованому для тьютора, який може бути зовнішнім сервісом.",
+        "This folder, a file in it or its owner is not limited to course leads: someone else can edit it, or it is not your own (shared with you, a group folder or an external storage). Choose a folder of your own that is not shared with edit rights.": "Ця тека, файл у ній або її власник не обмежені керівниками курсу: хтось інший може її редагувати, або вона не ваша (надана вам у спільний доступ, групова тека чи зовнішнє сховище). Виберіть власну теку, до якої не надано доступу з правом редагування.",
+        "Your choice": "Ваш вибір",
+        "Your message was not sent: {text}": "Ваше повідомлення не надіслано: {text}",
+        "{done} of {total}": "{done} з {total}",
+        "_seen %n time_::_seen %n times_": ["помічено %n раз", "помічено %n рази", "помічено %n разів"]
     }
 }

@@ -21,11 +21,14 @@ vi.mock('../../src/services/TutorService.js', async () => {
 	}
 })
 const speaker = vi.hoisted(() => ({ speak: vi.fn(), cancel: vi.fn(), speaking: vi.fn(() => true) }))
+const rec = vi.hoisted(() => ({ opts: null }))
 vi.mock('../../src/utils/speech.js', () => ({
 	isTtsSupported: () => true,
-	isSttSupported: () => false,
+	isSttSupported: () => true,
 	createSpeaker: () => speaker,
-	createRecognizer: () => null,
+	createRecognizer: (o) => (rec.opts = o, { start: vi.fn(), stop: vi.fn(), abort: vi.fn(), setLang: vi.fn(), ready: Promise.resolve(), onDevice: false, refreshOnDevice: vi.fn() }),
+	getOnDeviceStatus: async () => 'unsupported',
+	installOnDevice: async () => false,
 }))
 vi.mock('../../src/components/AiConsentPrompt.vue', () => ({ default: { name: 'AiConsentPrompt', render: () => null } }))
 
@@ -35,8 +38,8 @@ import * as svc from '../../src/services/TutorService.js'
 import { useVirtuProfStore } from '../../src/stores/virtuProfStore.js'
 import TutorView from '../../src/components/tutor/TutorView.vue'
 
-const voice = (tts) => ({ tts_enabled: tts, stt_enabled: false, voice_lang: 'de-DE' })
-const stateOk = (tts) => ({ available: true, voice: voice(tts), gamification_enabled: false, courses: [{ id: 1, name: 'Course' }] })
+const voice = (tts, stt = false) => ({ tts_enabled: tts, stt_enabled: stt, voice_lang: 'de-DE' })
+const stateOk = (tts, stt = false) => ({ available: true, voice: voice(tts, stt), gamification_enabled: false, courses: [{ id: 1, name: 'Course' }] })
 const env = { phase: 'awaiting_answer', hints_left: 3, progress: { cards: 0, first_try: 0, target_cards: 5 } }
 const buttonByText = (w, text) => w.findAll('button').find((b) => b.text().includes(text))
 
@@ -224,5 +227,121 @@ describe('tutor automatic read-aloud', () => {
 		const spoken = speaker.speak.mock.calls.map((c) => JSON.stringify(c[0])).join('|')
 		expect(spoken).not.toContain('Later?')
 		speaker.speaking.mockReturnValue(true)
+	})
+
+	it('an open microphone stops the reading and keeps a deferred card text and later replies silent', async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+		try {
+			svc.getState.mockResolvedValue(stateOk(true, true))
+			const w = mount(TutorView)
+			await flush()
+			await startWalk(w)
+			speaker.speak.mockClear()
+			speaker.cancel.mockClear()
+			const ptt = w.find('.tutor-ptt__button').element
+			ptt.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+			await flush()
+			expect(speaker.cancel).toHaveBeenCalled()
+			// a reply that arrives while the learner still holds the button is not read into the microphone
+			svc.sendTurn.mockResolvedValue({ reply: { text: 'Late answer.' }, state: env })
+			await ask(w, 'typed question')
+			vi.advanceTimersByTime(900)
+			expect(speaker.speak).not.toHaveBeenCalled()
+			ptt.dispatchEvent(new Event('pointerup', { bubbles: true }))
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('a graded exam starting while the tutor reads stops the reading', async () => {
+		svc.getState.mockResolvedValue(stateOk(true))
+		const store = useVirtuProfStore()
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		speaker.cancel.mockClear()
+		store.examMode = true
+		await flush()
+		expect(speaker.cancel).toHaveBeenCalled()
+	})
+
+	it('keeps every message spoken during a request, in order', async () => {
+		svc.getState.mockResolvedValue(stateOk(false, true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		let release
+		svc.sendTurn.mockImplementationOnce(() => new Promise((r) => { release = () => r({ reply: { text: 'first' }, state: env }) }))
+		svc.sendTurn.mockResolvedValue({ reply: { text: 'later' }, state: env })
+		await ask(w, 'one')
+		rec.opts.onFinal('two')
+		rec.opts.onFinal('three')
+		release()
+		await flush()
+		await flush()
+		expect(svc.sendTurn.mock.calls.map((c) => c[1].message)).toEqual(['one', 'two', 'three'])
+	})
+
+	it('says so when a spoken message can no longer be sent', async () => {
+		svc.getState.mockResolvedValue(stateOk(false, true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		let release
+		svc.sendTurn.mockImplementationOnce(() => new Promise((r) => {
+			release = () => r({ reply: { text: 'done' }, routed_tool: { name: 'next_card', result: { card: null }, state: env }, state: env })
+		}))
+		await ask(w, 'one')
+		rec.opts.onFinal('two')
+		release()
+		await flush()
+		await flush()
+		expect(svc.sendTurn).toHaveBeenCalledTimes(1)
+		expect(w.text()).toContain('Your message was not sent: two')
+	})
+
+	it('a deferred card read does not start once the microphone opened', async () => {
+		svc.getState.mockResolvedValue(stateOk(true, true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		speaker.speak.mockClear()
+		speaker.speaking.mockReturnValue(true)
+		svc.sendTurn.mockResolvedValueOnce({
+			reply: { text: 'Here is the explanation.' },
+			routed_tool: { name: 'check_answer', result: { correct: true, chosen: ['A'] } },
+			state: env,
+		})
+		svc.getSession.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve({
+			session: { id: 9, phase: 'checked' }, progress: env.progress,
+			card: { questionId: 7, type: 'single', question: 'Deferred?', options: [{ key: 'A', text: 'x' }] },
+		}), 20)))
+		await ask(w, 'check it')
+		await new Promise((r) => setTimeout(r, 60))
+		await flush()
+		w.find('.tutor-ptt__button').element.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }))
+		await flush()
+		speaker.speaking.mockReturnValue(false)
+		await new Promise((r) => setTimeout(r, 400))
+		const spoken = speaker.speak.mock.calls.map((c) => JSON.stringify(c[0])).join('|')
+		expect(spoken).not.toContain('Deferred?')
+		speaker.speaking.mockReturnValue(true)
+	})
+
+	it('shows the unsent text unescaped (apostrophes stay apostrophes)', async () => {
+		svc.getState.mockResolvedValue(stateOk(false, true))
+		const w = mount(TutorView)
+		await flush()
+		await startWalk(w)
+		let release
+		svc.sendTurn.mockImplementationOnce(() => new Promise((r) => {
+			release = () => r({ reply: { text: 'done' }, routed_tool: { name: 'next_card', result: { card: null }, state: env }, state: env })
+		}))
+		await ask(w, 'one')
+		rec.opts.onFinal("Can't you explain & <b>")
+		release()
+		await flush()
+		await flush()
+		expect(w.text()).toContain("Your message was not sent: Can't you explain & <b>")
 	})
 })

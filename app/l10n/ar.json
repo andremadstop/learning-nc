@@ -4495,6 +4495,17 @@
         "Check this question: {question}": "راجع هذا السؤال: {question}",
         "At least {share}% of {answers}+ answers chose: {option}": "اختار ما لا يقل عن {share}% من {answers}+ إجابة: {option}",
         "Frequent misconception: {concepts}": "مفهوم خاطئ شائع: {concepts}",
-        "What the tutor knows about me": "ما يعرفه المدرّس عني"
+        "What the tutor knows about me": "ما يعرفه المدرّس عني",
+        "Failed to save settings: the Gemini model ID is not valid. Use lowercase letters, digits, dots and hyphens, for example gemini-3.8-flash.": "فشل حفظ الإعدادات: معرّف نموذج Gemini غير صالح. استخدم أحرفًا صغيرة وأرقامًا ونقاطًا وشرطات، مثل gemini-3.8-flash.",
+        "Hold this button (or hold Space or Enter), speak, then let go. With a screen reader: activate once to start, activate again to send.": "اضغط مع الاستمرار على هذا الزر (أو على Space أو Enter)، وتحدث، ثم اترك الزر. مع قارئ الشاشة: فعّل مرة واحدة للبدء ومرة أخرى للإرسال.",
+        "No API key is saved, or the endpoint is not allowed.": "لم يتم حفظ مفتاح API، أو أن نقطة النهاية غير مسموح بها.",
+        "The model ID or the endpoint URL is not valid.": "معرّف النموذج أو عنوان URL لنقطة النهاية غير صالح.",
+        "The provider did not answer in time or is overloaded. Try again later.": "لم يستجب المزوّد في الوقت المناسب أو أنه مثقل بالطلبات. حاول مرة أخرى لاحقًا.",
+        "These folders are used only by the AI tutor, not by VirtuProf. They are indexed in the background with your own file access. Learners see excerpts and file names, never the folder, its path or a download link. All text in the folder may be shown to learners in pieces. Excerpts are also sent to the AI provider set up for the tutor, which may be an external service.": "تستخدم هذه المجلدات المعلّمُ الذكي فقط، وليس VirtuProf. تتم فهرستها في الخلفية بصلاحيات وصولك إلى الملفات. يرى المتعلمون مقتطفات وأسماء ملفات فقط، ولا يرون المجلد أو مساره أو رابط تنزيل أبدًا. قد يُعرض أي نص في المجلد على المتعلمين على شكل أجزاء. كما تُرسل المقتطفات إلى مزوّد الذكاء الاصطناعي المُعدّ للمعلّم، وقد يكون خدمة خارجية.",
+        "This folder, a file in it or its owner is not limited to course leads: someone else can edit it, or it is not your own (shared with you, a group folder or an external storage). Choose a folder of your own that is not shared with edit rights.": "هذا المجلد أو ملف فيه أو مالكه غير مقتصر على مشرفي الدورة: يمكن لشخص آخر تعديله، أو أنه ليس مجلدك الخاص (مشارَك معك، أو مجلد مجموعة، أو تخزين خارجي). اختر مجلدًا خاصًا بك غير مشارَك بصلاحيات التعديل.",
+        "Your choice": "اختيارك",
+        "Your message was not sent: {text}": "لم تُرسل رسالتك: {text}",
+        "{done} of {total}": "{done} من {total}",
+        "_seen %n time_::_seen %n times_": ["شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة"]
     }
 }

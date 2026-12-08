@@ -100,6 +100,7 @@ describe('CourseKnowledgeFolders', () => {
 		expect(host.textContent).toContain('used only by the AI tutor')
 		expect(host.textContent).toContain('excerpts and file names, never the folder, its path or a download link')
 		expect(host.textContent).toContain('shown to learners in pieces')
+		expect(host.textContent).toContain('sent to the AI provider set up for the tutor')
 	})
 
 	it('posts exactly {fileId} - never a path', async () => {
@@ -145,6 +146,14 @@ describe('CourseKnowledgeFolders', () => {
 		host.querySelector('[data-test="kf-add"]').click()
 		await flush()
 		expect(host.querySelector('[data-test="kf-error"]').textContent).toContain('Too many requests')
+	})
+
+	it('explains writable_by_others without promising that a read-only share is enough', async () => {
+		api.folders = [folder({ status: 'error', error_code: 'writable_by_others' })]
+		await mount()
+		const text = host.querySelector('[data-test="kf-code"]').textContent
+		expect(text).toContain('not limited to course leads')
+		expect(text).not.toContain('Share it read-only')
 	})
 
 	it('lists status, counts, last indexed and the error text, without chunk text or paths', async () => {

@@ -576,6 +576,7 @@ export default {
       saved: false,
       aiTestRunning: false,
       aiTestResult: null,
+      aiTestGeneration: 0,
       certIssuerReady: true,
       // GitHub #60: the instructor list is only saved after it was loaded; saving an unloaded
       // (empty) list would replace the configured groups with the default group.
@@ -665,6 +666,13 @@ export default {
           return t('learning', 'The key was rejected.')
         case 'rate_limit':
           return t('learning', 'Limit reached, try again later.')
+        case 'config':
+          return t('learning', 'No API key is saved, or the endpoint is not allowed.')
+        case 'timeout':
+        case 'overloaded':
+          return t('learning', 'The provider did not answer in time or is overloaded. Try again later.')
+        case 'invalid_connection':
+          return t('learning', 'The model ID or the endpoint URL is not valid.')
         default:
           return t('learning', 'The provider could not be reached.')
       }
@@ -708,11 +716,26 @@ export default {
       return this.form.aiProvider !== 'openai_compatible' || (this.form.aiOllamaUrl || '').trim() === this.aiLoaded.url
     },
   },
+  watch: {
+    // a result belongs to the inputs it was measured with
+    'form.aiProvider': 'clearAiTestResult',
+    'form.geminiModel': 'clearAiTestResult',
+    'form.aiOllamaUrl': 'clearAiTestResult',
+    'form.aiOllamaModel': 'clearAiTestResult',
+    'form.geminiApiKey': 'clearAiTestResult',
+    'form.aiAllowInternalNetwork': 'clearAiTestResult',
+  },
   methods: {
+    clearAiTestResult() {
+      // a test still in flight belongs to the old inputs too: its answer is dropped on arrival
+      this.aiTestGeneration += 1
+      if (!this.aiTestRunning) this.aiTestResult = null
+    },
     async testAiConnection() {
       if (this.aiTestRunning || this.isAiProviderDisabled) return
       this.aiTestRunning = true
       this.aiTestResult = null
+      const generation = this.aiTestGeneration
       try {
         const { data } = await axios.post(generateUrl('/apps/learning/api/admin/ai/test'), {
           provider: this.form.aiProvider,
@@ -722,12 +745,20 @@ export default {
           allow_internal_network: this.showOpenaiConfig && this.form.aiAllowInternalNetwork ? 'yes' : 'no',
           gemini_model: this.showGeminiConfig ? (this.form.geminiModel || '').trim() : '',
         })
-        this.aiTestResult = data
+        if (generation === this.aiTestGeneration) this.aiTestResult = data
       } catch (e) {
         // Never render or log the request error: its config can contain the API key.
-        this.aiTestResult = {
-          ok: false,
-          category: e.response?.status === 429 ? 'too_many_tests' : 'network',
+        // The 400 text is only compared, never shown (same check as save()).
+        const apiError = e?.response?.data?.error
+        if (generation === this.aiTestGeneration) {
+          this.aiTestResult = {
+            ok: false,
+            category: e.response?.status === 429
+              ? 'too_many_tests'
+              : (e.response?.status === 400 && typeof apiError === 'string' && apiError.startsWith('Invalid AI connection')
+                ? 'invalid_connection'
+                : 'network'),
+          }
         }
       } finally {
         this.aiTestRunning = false
@@ -894,7 +925,9 @@ export default {
         // GitHub #108: an http or LAN endpoint without the internal-network switch is refused by
         // the server (400 "Invalid AI connection: …"); say what to fix instead of a bare failure.
         const apiError = e?.response?.data?.error
-        this.error = typeof apiError === 'string' && apiError.startsWith('Invalid AI connection')
+        this.error = typeof apiError === 'string' && apiError.startsWith('Invalid AI connection') && this.showGeminiConfig
+          ? t('learning', 'Failed to save settings: the Gemini model ID is not valid. Use lowercase letters, digits, dots and hyphens, for example gemini-3.8-flash.')
+          : typeof apiError === 'string' && apiError.startsWith('Invalid AI connection')
           ? t('learning', 'Failed to save settings: the AI endpoint URL or model is not valid. The URL must use https, unless the endpoint is in your internal network and that switch is on.')
           : t('learning', 'Failed to save settings')
       } finally {

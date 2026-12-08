@@ -298,12 +298,27 @@ describe('TutorView', () => {
 			name: 'next_card', result: { card: { questionId: 5, type: 'single', question: 'Q?', options: [{ key: 'A', text: 'one' }] } }, state: env('awaiting_answer'),
 		})
 		await startWalk(w)
+		svc.sendTurn.mockResolvedValue({ reply: { text: 'Hello.' }, state: env('awaiting_answer') })
+		await w.find('.tutor-composer textarea').setValue('Hi')
+		await w.find('form.tutor-composer').trigger('submit')
+		await flushPromises()
 		const stage = w.find('.tutor-view__stage')
 		expect(stage.exists()).toBe(true)
 		expect(stage.element.classList.contains('tutor-view__stage--split')).toBe(true)
 		expect(stage.find('.tutor-card').exists()).toBe(true)
 		expect(stage.find('.tutor-view__side .tutor-transcript').exists()).toBe(true)
 		expect(w.find('.tutor-view').element.classList.contains('tutor-view--wide')).toBe(true)
+	})
+
+	it('drops the empty side column so the card uses the full width', async () => {
+		svc.getState.mockResolvedValue(stateOk())
+		svc.callTool.mockResolvedValue({ name: 'next_card', result: { card: { questionId: 5, type: 'single', question: 'Q?', options: [{ key: 'A', text: 'one' }] } }, state: env('awaiting_answer') })
+		const w = mountView()
+		await flushPromises()
+		await startWalk(w)
+		// stays mounted (live region) but collapsed
+		expect(w.find('.tutor-view__side').element.classList.contains('tutor-view__side--empty')).toBe(true)
+		expect(w.find('.tutor-view__stage').element.classList.contains('tutor-view__stage--split')).toBe(false)
 	})
 
 	it('does not use the two-column stage when no card is due', async () => {
