@@ -187,9 +187,30 @@ for v in $RECENT_BASES; do
 done
 
 # --- instance helpers -------------------------------------------------------------------------
+# retire_instance — remove the previous scenario's containers and network and forget them in
+# CREATED. Without it every scenario's network stays until EXIT: with ~15 scenarios plus the
+# host's own networks, docker's default address pools run out ("fully subnetted") and the last
+# scenarios fail before they start. Later checks only read files in $WORK, never an old instance.
+retire_instance() {
+	[ -n "${NET:-}" ] || return 0
+	local name keep=() entry ok=0
+	for name in "$NC" "$DB"; do docker rm -f -v "$name" >/dev/null 2>&1 || true; done
+	docker network rm "$NET" >/dev/null 2>&1 || true
+	for name in "$NC" "$DB"; do docker container inspect "$name" >/dev/null 2>&1 && ok=1; done
+	docker network inspect "$NET" >/dev/null 2>&1 && ok=1
+	if [ "$ok" = 1 ]; then echo "lifecycle-probe: could not retire $NET; cleanup() retries at exit" >&2; NET=""; return 0; fi
+	for entry in "${CREATED[@]}"; do
+		case "$entry" in "container:$NC"|"container:$DB"|"network:$NET") ;; *) keep+=("$entry") ;; esac
+	done
+	CREATED=("${keep[@]}"); NET=""
+}
+
 # new_instance <scenario> — start DB + Nextcloud (source copied, not installed); sets DB, NC.
+# Retires the previous scenario's instance first.
 new_instance() {
+	retire_instance
 	local net="learning-gate-life-net-$1-$$"
+	NET="$net"
 	DB="learning-gate-life-db-$1-$$"; NC="learning-gate-life-nc-$1-$$"
 	docker network create "$net" >/dev/null || return 1
 	CREATED+=("network:$net")
