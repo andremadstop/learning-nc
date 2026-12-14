@@ -463,6 +463,12 @@ class TrainingService {
                 }
             }
             $answers = $answersByQuestion[(int)$q->getId()] ?? [];
+            // The one answer row of an open question is its model answer, not an option: during a
+            // graded exam (or while one runs on the pool) it must not travel with the question.
+            // The exam view answers open questions with free text and never reads these rows.
+            if ($suppressAnswerMetadata && $q->getQuestionType() === 'open') {
+                $answers = [];
+            }
             $answers = $this->shuffleAnswersForSession($answers, $sessionId, (int)$q->getId());
             $qData['answers'] = array_map(static function ($a) {
                 $row = $a->jsonSerialize();

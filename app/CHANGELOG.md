@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - The exam result no longer fails to build its review when an entry carries no correct answers.
+- **Open questions in a graded exam:** the question sent at the start of the exam carried its
+  model answer (hidden from view, but readable in the browser). It no longer does.
 
 ## [5.21.0] - 2026-11-27 — The certificate PDF carries its proof, and Chinese content
 

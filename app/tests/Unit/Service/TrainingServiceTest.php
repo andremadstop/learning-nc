@@ -131,6 +131,34 @@ class TrainingServiceTest extends TestCase {
     }
 
     /**
+     * The one answer row of an open question is its model answer. The exam start payload carried
+     * it (only is_correct was removed), so the solution sat in the browser during the exam.
+     */
+    public function testExamStartPayloadCarriesNoModelAnswerOfAnOpenQuestion(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetchOne(0)),
+            new FakeQueryBuilder(FakeResult::fromFetchOne(0)),
+            new FakeQueryBuilder(new FakeResult(), 1),
+            new FakeQueryBuilder(new FakeResult(), 0, 99),
+        ]);
+        $question = $this->makeQuestion(10, 42, 'Explain the port');
+        $question->setQuestionType('open');
+        $questionMapper = $this->createMock(QuestionMapper::class);
+        $questionMapper->method('findByPoolId')->willReturn([$question]);
+        $answerMapper = $this->createMock(AnswerMapper::class);
+        $answerMapper->method('findByQuestions')->willReturn([10 => [$this->makeAnswer(100, 10, 'SecretModelAnswer')]]);
+        $poolMapper = $this->createMock(PoolMapper::class);
+        $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
+
+        $payload = $this->createService(db: $db, questionMapper: $questionMapper, answerMapper: $answerMapper, poolMapper: $poolMapper)
+            ->startSession(42, 'alice', null, 'exam');
+
+        $this->assertSame([], $payload['questions'][0]['answers']);
+        $this->assertStringNotContainsString('SecretModelAnswer', (string)json_encode($payload));
+    }
+
+    /**
      * 2026-11 audit S04: cli and multi_panel PBQs are graded against
      * evaluation[].required_pattern. The exam start payload sent it, so the student could type
      * the expected command. evaluation is grading data only — no client component reads it.
