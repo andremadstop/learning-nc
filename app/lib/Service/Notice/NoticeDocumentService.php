@@ -78,6 +78,7 @@ class NoticeDocumentService {
         private IAppConfig $appConfig,
         private IUserManager $userManager,
         private LoggerInterface $logger,
+        private NoticeDueService $dues,
     ) {
     }
 
@@ -199,6 +200,8 @@ class NoticeDocumentService {
             $contentId = isset($content[0]) ? (int)$content[0]->getId() : null;
 
             $version = $this->insertVersion($courseId, $documentId, 1, self::REASON_INITIAL, $docVersion, $sha, $size, $name, null, $now, $actor);
+            // a new document of a published notice: a round for everyone assigned now
+            $this->dues->createForVersion($courseId, $version, $now);
             $this->auditVersion($actor, $version, $contentId);
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -332,6 +335,8 @@ class NoticeDocumentService {
                 $courseId, $documentId, (int)$latest->getVersionNo() + 1, $reason, $docVersion, $sha, $size,
                 (string)$doc->getFileName(), $note, $now, $actor,
             );
+            // a new round for everyone assigned now (the earlier confirmations no longer count)
+            $this->dues->createForVersion($courseId, $version, $now);
             $contentId = $this->contentIdOf($courseId, $documentId);
             $this->auditVersion($actor, $version, $contentId);
             $this->db->commit();

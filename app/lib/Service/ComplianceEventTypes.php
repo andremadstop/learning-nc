@@ -52,6 +52,12 @@ final class ComplianceEventTypes {
     // NoticeService::update, only when the deadline changed (applies to rounds created afterwards);
     // context {course_id, old, new}
     public const NOTICE_DEADLINE_CHANGED = 'notice.deadline.changed';
+    // NoticeAssignmentService, when a person's assignment period opens (also again after leaving);
+    // the actor is the person assigned; context {course_id, via, detected_by}
+    public const NOTICE_ASSIGNED = 'notice.assigned';
+    // NoticeAssignmentService, when a person's assignment period closes; the actor is the person;
+    // context {course_id, reason, detected_by}
+    public const NOTICE_UNASSIGNED = 'notice.unassigned';
 
     private function __construct() {} // static-only class
 }

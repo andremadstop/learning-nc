@@ -107,6 +107,14 @@ describe('CourseTabTeilnehmer', () => {
 		vi.clearAllMocks()
 	})
 
+	it('a notice assignment reads the report and the member list again, without reloading the course', () => {
+		const vm = createInstance({ course: { is_instructor: true, course_type: 'notice', mode_config: {} }, noticeReportKey: 0 })
+		vm.onNoticeAssigneesChanged()
+		expect(vm.noticeReportKey).toBe(1)
+		expect(vm.$emit).toHaveBeenCalledWith('members-reload')
+		expect(vm.$emit).not.toHaveBeenCalledWith('members-changed')
+	})
+
 	it('builds instructor sub-tabs: members, classbook, progress, heatmap, weak-questions, class-profile, summary', () => {
 		const instance = createInstance()
 

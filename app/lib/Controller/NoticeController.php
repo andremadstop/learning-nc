@@ -4,8 +4,10 @@ declare(strict_types=1);
 namespace OCA\Learning\Controller;
 
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeUpload;
 use OCP\AppFramework\Controller;
@@ -22,8 +24,9 @@ use Psr\Log\LoggerInterface;
  * Course type "notice": the instructors' side of a notice — its text, deadline and reminder
  * days, publishing, and its documents with their versions.
  *
- * Every route answers for the instructors of the course only (owner or co-instructor): 401
- * without a session, 404 for an unknown course or a normal course, 403 for anybody else. Errors
+ * Every route but me() answers for the instructors of the course only (owner or co-instructor):
+ * 401 without a session, 404 for an unknown course or a normal course, 403 for anybody else.
+ * me() is the learner's view: 404 for anybody not assigned to the published notice now. Errors
  * carry a stable code ({error: code}), never a translated text. Opening and confirming a
  * document use the existing routes (document#download, videoProgress#documentRead).
  */
@@ -36,6 +39,8 @@ class NoticeController extends Controller {
         private NoticeService $notices,
         private NoticeDocumentService $documents,
         private LoggerInterface $logger,
+        private NoticeAssignmentService $assignments,
+        private NoticeReportService $reports,
     ) {
         parent::__construct($appName, $request);
     }
@@ -165,6 +170,107 @@ class NoticeController extends Controller {
     #[NoAdminRequired]
     public function versions(int $courseId, int $documentId): DataResponse {
         return $this->run(fn (string $uid): array => $this->documents->listVersions($courseId, $documentId, $uid), 'versions');
+    }
+
+    /**
+     * The notice as the person assigned to it sees it: the text, and per document the current
+     * version (with what changed), the due date, the state and whether it was opened.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the learner's view
+     * 404: not_found (no such notice, a draft, or not assigned to it now; also for its instructors)
+     */
+    #[NoAdminRequired]
+    public function me(int $courseId): DataResponse {
+        return $this->run(fn (string $uid): array => $this->reports->forLearner($courseId, $uid), 'me');
+    }
+
+    /**
+     * The people of the notice (open and closed assignment periods), how they are assigned and
+     * the state of the group sync.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the people
+     */
+    #[NoAdminRequired]
+    public function assignees(int $courseId): DataResponse {
+        return $this->run(fn (string $uid): array => $this->assignments->listAssignees($courseId, $uid), 'assignees');
+    }
+
+    /**
+     * Assigns people directly (`userIds`, at most 200 account ids). Accounts the caller could not
+     * share with are reported as not found; the instructors of the notice are not assigned. In a
+     * published notice they get access and their due dates at once. Groups (`groupIds`) are not
+     * offered yet: a request with groups is refused, never half done.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: {result: {added, already, instructors, not_found}, assignees: the people afterwards}
+     * 400: invalid_user_ids, too_many (with max), groups_not_supported
+     * 409: busy
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 60, period: 60)]
+    public function addAssignees(int $courseId): DataResponse {
+        $params = $this->request->getParams();
+        return $this->run(function (string $uid) use ($courseId, $params): array {
+            $userIds = $params['userIds'] ?? [];
+            $groupIds = $params['groupIds'] ?? [];
+            if (!is_array($userIds) || !is_array($groupIds)) {
+                throw new NoticeException('invalid_user_ids');
+            }
+            if ($groupIds !== []) {
+                throw new NoticeException('groups_not_supported');
+            }
+            $result = $this->assignments->addAssignees($courseId, array_values($userIds), $uid);
+            return ['result' => $result, 'assignees' => $this->assignments->listAssignees($courseId, $uid)];
+        }, 'addAssignees');
+    }
+
+    /**
+     * Ends the direct assignment of a person (named by member_ref from the list or the report).
+     * Their opens and confirmations stay as evidence.
+     *
+     * @param int $courseId the notice course
+     * @param string $memberRef the person's handle from the list or the report
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the people afterwards
+     * 404: not_found
+     * 409: assigned_via_group, busy
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 60, period: 60)]
+    public function removeAssignee(int $courseId, string $memberRef): DataResponse {
+        return $this->run(function (string $uid) use ($courseId, $memberRef): array {
+            $this->assignments->removeAssignee($courseId, $memberRef, $uid);
+            return $this->assignments->listAssignees($courseId, $uid);
+        }, 'removeAssignee');
+    }
+
+    /**
+     * The report: per document the current version and the counts (assigned, on time, late,
+     * open, overdue, left), per person the state of every document.
+     *
+     * @param int $courseId the notice course
+     * @param string $status only people with a document in this state: on_time, late, open, overdue, left; empty = all
+     * @param int $document_id only this document; 0 = all
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the report
+     * 400: invalid_status
+     */
+    #[NoAdminRequired]
+    public function report(int $courseId, string $status = '', int $document_id = 0): DataResponse {
+        return $this->run(
+            fn (string $uid): array => $this->reports->build($courseId, $uid, $status !== '' ? $status : null, $document_id > 0 ? $document_id : null),
+            'report',
+        );
     }
 
     /**

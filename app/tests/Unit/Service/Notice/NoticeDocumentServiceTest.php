@@ -17,6 +17,7 @@ use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
+use OCA\Learning\Service\Notice\NoticeDueService;
 use OCA\Learning\Service\Notice\NoticeEvidenceStore;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeLock;
@@ -78,6 +79,7 @@ class NoticeDocumentServiceTest extends TestCase {
     private AuditService&MockObject $audit;
     private IDBConnection&MockObject $db;
     private IAppConfig&MockObject $appConfig;
+    private NoticeDueService&MockObject $dues;
     private bool $inTransaction = false;
     /** whether the course's lock is held right now (fake ILockingProvider) */
     private bool $locked = false;
@@ -88,6 +90,7 @@ class NoticeDocumentServiceTest extends TestCase {
     private array $insertedVersions = [];
 
     protected function setUp(): void {
+        $this->dues = $this->createMock(NoticeDueService::class);
         $this->courseMapper = $this->createMock(CourseMapper::class);
         $this->root = $this->createMock(IRootFolder::class);
         $this->courseService = $this->createMock(CourseService::class);
@@ -157,7 +160,7 @@ class NoticeDocumentServiceTest extends TestCase {
         return new NoticeDocumentService(
             $this->courseMapper, $this->root, $this->courseService, $this->documentMapper, $this->videoMapper,
             $this->versionMapper, $this->required, $this->documentService, $this->evidence, $this->lock(), $this->audit,
-            $this->db, $time, $this->appConfig, $users, $this->createMock(LoggerInterface::class),
+            $this->db, $time, $this->appConfig, $users, $this->createMock(LoggerInterface::class), $this->dues,
         );
     }
 
@@ -368,6 +371,13 @@ class NoticeDocumentServiceTest extends TestCase {
 
     public function testACoInstructorUploadsIntoTheOwnersFolderAsVersionOne(): void {
         $bytes = "%PDF-1.7\nhello";
+        // a new document of a published notice: rounds for everyone assigned now
+        $this->dues->expects($this->once())->method('createForVersion')
+            ->willReturnCallback(function (int $courseId, NoticeVersion $version): int {
+                $this->assertTrue($this->inTransaction, 'rounds in the transaction of the upload');
+                $this->assertSame([self::COURSE, 1], [$courseId, (int)$version->getVersionNo()]);
+                return 0;
+            });
         $file = $this->file();
         $folder = $this->createMock(Folder::class);
         $folder->method('nodeExists')->willReturn(false);
@@ -523,6 +533,13 @@ class NoticeDocumentServiceTest extends TestCase {
         $this->documentMapper->expects($this->once())->method('setConfirmAfter')->with(self::COURSE, 7, self::NOW)->willReturn(1);
         $this->documentMapper->expects($this->once())->method('update')->with($doc);
         $this->audit->expects($this->once())->method('logComplianceEvent')->with(ComplianceEventTypes::NOTICE_VERSION_PUBLISHED, 'owner', $this->anything());
+        // everyone assigned now gets a round of the new version, in the same transaction
+        $this->dues->expects($this->once())->method('createForVersion')
+            ->willReturnCallback(function (int $courseId, NoticeVersion $version, int $now): int {
+                $this->assertTrue($this->inTransaction, 'rounds in the transaction of the version');
+                $this->assertSame([self::COURSE, 4, self::NOW], [$courseId, (int)$version->getVersionNo(), $now]);
+                return 2;
+            });
 
         $result = $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('anything.pdf', $new), ' Abschnitt 3 neu ');
 

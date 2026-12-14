@@ -18,6 +18,10 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
+use OCA\Learning\Service\Notice\NoticeLock;
+use OCP\Notification\IManager as INotificationManager;
+use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -55,6 +59,8 @@ class NoticeServiceTest extends TestCase {
             $this->createMock(NoticeDocumentService::class), $this->createMock(NoticeVersionMapper::class),
             $this->createMock(NoticeAssignmentMapper::class), $this->createMock(CourseVideoMapper::class),
             $this->createMock(DocumentService::class), $this->createMock(AuditService::class), $this->createMock(IDBConnection::class),
+            $this->createMock(NoticeLock::class), $this->createMock(NoticeAssignmentService::class),
+            $this->createMock(INotificationManager::class), $this->createMock(LoggerInterface::class),
         );
     }
 

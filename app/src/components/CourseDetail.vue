@@ -175,6 +175,7 @@
 				@tab-change="onLeafTabChange"
 				@error="actionError = $event"
 				@members-changed="fetchCourseDetail"
+				@members-reload="fetchCourseMembers"
 				@selectStudent="$emit('selectStudent', $event)" />
 
 			<!-- GitHub #36: the learners' completion area — summary with the certificate, then the recent sessions. -->
@@ -1079,6 +1080,25 @@ export default {
 		retryCourseLoad() {
 			this._announceHiddenTab = true
 			this.fetchCourseDetail()
+		},
+
+		/**
+		 * Only the member list again (course type "notice": an assignment gave or took an access
+		 * row). No reload of the course, so the open tab stays mounted. A failure keeps the list
+		 * as it was; a late answer for another course is dropped.
+		 */
+		async fetchCourseMembers() {
+			const requestedId = this.courseId
+			try {
+				const url = generateUrl('/apps/learning/api/courses/{courseId}/members', { courseId: requestedId })
+				const response = await axios.get(url)
+				if (requestedId !== this.courseId || !Array.isArray(response?.data)) {
+					return
+				}
+				this.courseMembers = response.data
+			} catch (e) {
+				// the list stays as it was; the next load of the course reads it again
+			}
 		},
 
 		async fetchCourseDetail() {

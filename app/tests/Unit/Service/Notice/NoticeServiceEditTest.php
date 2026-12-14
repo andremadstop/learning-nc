@@ -22,6 +22,10 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
+use OCA\Learning\Service\Notice\NoticeLock;
+use OCP\Notification\IManager as INotificationManager;
+use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -44,11 +48,18 @@ class NoticeServiceEditTest extends TestCase {
     private NoticeVersionMapper&MockObject $versions;
     private DocumentService&MockObject $documentService;
     private AuditService&MockObject $audit;
+    private NoticeAssignmentService&MockObject $assignmentService;
+    /** @var list<string> what ran under the notice's lock, in order */
+    private array $lockLog = [];
+    private bool $locked = false;
     private Notice $notice;
     /** @var list<array{string, array<string, mixed>}> */
     private array $events = [];
 
     protected function setUp(): void {
+        $this->assignmentService = $this->createMock(NoticeAssignmentService::class);
+        $this->lockLog = [];
+        $this->locked = false;
         $this->notice = new Notice();
         $this->notice->setId(1);
         $this->notice->setCourseId(42);
@@ -97,7 +108,26 @@ class NoticeServiceEditTest extends TestCase {
         return new NoticeService(
             $this->mapper, $app, $this->createMock(IConfig::class), $time, $this->documents, $this->versions,
             $assignments, $videos, $this->documentService, $this->audit, $this->createMock(IDBConnection::class),
+            $this->lock(), $this->assignmentService, $this->createMock(INotificationManager::class), $this->createMock(LoggerInterface::class),
         );
+    }
+
+    /** A lock that runs the action and refuses to be taken twice (NoticeLock is not re-entrant). */
+    private function lock(): NoticeLock {
+        $lock = $this->createMock(NoticeLock::class);
+        $lock->method('run')->willReturnCallback(function (int $courseId, callable $action): mixed {
+            $this->assertSame(42, $courseId);
+            $this->assertFalse($this->locked, 'the lock is not taken twice');
+            $this->locked = true;
+            $this->lockLog[] = 'acquire';
+            try {
+                return $action();
+            } finally {
+                $this->locked = false;
+                $this->lockLog[] = 'release';
+            }
+        });
+        return $lock;
     }
 
     private function assertRefused(string $code, callable $action, int $status = 400): void {
@@ -214,8 +244,17 @@ class NoticeServiceEditTest extends TestCase {
             $this->notice->setPublishedAt(self::NOW);
             return 1;
         });
+        // everyone assigned in the draft gets access and rounds, inside the same lock
+        $this->assignmentService->expects($this->once())->method('reconcileLocked')
+            ->willReturnCallback(function (Course $course, Notice $notice): void {
+                $this->assertTrue($this->locked, 'reconciled under the lock publish took');
+                $this->assertSame(self::NOW, $notice->getPublishedAt(), 'reconciled as published');
+                $this->assertSame([[ComplianceEventTypes::NOTICE_PUBLISHED, ['course_id' => 42, 'document_count' => 1]]], $this->events, 'after the publication was recorded');
+            });
+        $this->assignmentService->expects($this->never())->method('reconcile');
         $view = $this->service()->publish(42, 'owner');
 
+        $this->assertSame(['acquire', 'release'], $this->lockLog);
         $this->assertSame([[ComplianceEventTypes::NOTICE_PUBLISHED, ['course_id' => 42, 'document_count' => 1]]], $this->events);
         $this->assertSame(self::NOW, $view['published_at']);
         $this->assertSame(12, $view['active_assignees']);

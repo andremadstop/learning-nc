@@ -1,0 +1,353 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Learning\Tests\Unit\Service\Notice;
+
+use OCA\Learning\Db\Course;
+use OCA\Learning\Db\CourseDocument;
+use OCA\Learning\Db\CourseDocumentMapper;
+use OCA\Learning\Db\CourseVideo;
+use OCA\Learning\Db\CourseVideoMapper;
+use OCA\Learning\Db\DocConfirmMapper;
+use OCA\Learning\Db\Notice;
+use OCA\Learning\Db\NoticeAssignment;
+use OCA\Learning\Db\NoticeAssignmentMapper;
+use OCA\Learning\Db\NoticeDue;
+use OCA\Learning\Db\NoticeDueMapper;
+use OCA\Learning\Db\NoticeMapper;
+use OCA\Learning\Db\NoticeVersion;
+use OCA\Learning\Db\NoticeVersionMapper;
+use OCA\Learning\Service\CourseService;
+use OCA\Learning\Service\DocumentService;
+use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeDueService;
+use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeReportService;
+use OCA\Learning\Service\ReportPerson;
+use OCA\Learning\Service\RequiredDocumentService;
+use OCA\Learning\Tests\Support\FakeDbConnection;
+use OCA\Learning\Tests\Support\FakeQueryBuilder;
+use OCA\Learning\Tests\Support\FakeResult;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IUser;
+use OCP\IUserManager;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The report and the learner's view of a notice read the confirmations through the exam gate's
+ * rule (latestByUsers + evaluate()) — the real DocConfirmMapper over a fake connection here, so
+ * the "newest row per person" reduction is the production one:
+ *  - two confirmations of one person count once;
+ *  - a confirmation of an older version (before confirm_after) does not count;
+ *  - a file that cannot be read gives the marker, not an exception, and not another state;
+ *  - someone who left stays in the report with their state and the flag, outside the counts;
+ *  - a draft has no states; the learner's view is 404 for a draft, a stranger, someone who
+ *    left and an instructor.
+ */
+#[AllowMockObjectsWithoutExpectations]
+class NoticeReportServiceTest extends TestCase {
+    private const DUE = 1_772_900_000;
+    /** after the due date */
+    private const NOW = 1_773_000_000;
+
+    private Notice $notice;
+    /** @var list<NoticeAssignment> */
+    private array $ledger = [];
+    /** @var list<NoticeDue> */
+    private array $dues = [];
+    /** @var list<array<string, mixed>> rows of learning_doc_confirms the fake connection returns */
+    private array $confirmRows = [];
+    /** @var array<int, array{version: string, mtime: int}|null> */
+    private array $files = [];
+    private ?int $confirmAfter = null;
+    private bool $ledgerTableMissing = false;
+    /** the course list chip: reading a file or the opens fails the test */
+    private bool $noFiles = false;
+
+    protected function setUp(): void {
+        $this->notice = Notice::fromRow(['id' => 1, 'course_id' => 42, 'deadline_days' => 10, 'timezone' => 'Europe/Berlin', 'published_at' => 1000]);
+        $this->ledger = [];
+        $this->dues = [];
+        $this->confirmRows = [];
+        $this->files = [7 => ['version' => 'v2', 'mtime' => 0]];
+        $this->confirmAfter = null;
+        $this->ledgerTableMissing = false;
+        $this->noFiles = false;
+    }
+
+    private function service(?string $enrolledAs = 'lea'): NoticeReportService {
+        $course = Course::fromRow(['id' => 42, 'instructor_id' => 'owner', 'course_type' => 'notice', 'open_before_confirm' => true]);
+        $courses = $this->createMock(CourseService::class);
+        $courses->method('assertInstructorOfCourse')->willReturnCallback(static function (int $id, string $uid) use ($course): Course {
+            if ($uid !== 'owner') {
+                throw new ForbiddenException('No permission');
+            }
+            return $course;
+        });
+        $courses->method('assertEnrolledInCourse')->willReturnCallback(static function (int $id, string $uid) use ($course, $enrolledAs): Course {
+            if ($uid !== 'owner' && $uid !== $enrolledAs) {
+                throw new ForbiddenException('Not enrolled');
+            }
+            return $course;
+        });
+        $notices = $this->createMock(NoticeMapper::class);
+        $notices->method('findByCourse')->willReturnCallback(fn (): Notice => $this->notice);
+        $ledger = $this->createMock(NoticeAssignmentMapper::class);
+        $ledger->method('findByCourse')->willReturnCallback(function (): array {
+            if ($this->ledgerTableMissing) {
+                throw new \OCP\DB\Exception(0, 'relation "oc_learning_notice_assign" does not exist');
+            }
+            return $this->ledger;
+        });
+        $ledger->method('findByCourseAndUser')->willReturnCallback(function (int $c, string $uid): NoticeAssignment {
+            foreach ($this->ledger as $row) {
+                if ($row->getUserId() === $uid) {
+                    return $row;
+                }
+            }
+            throw new DoesNotExistException('none');
+        });
+        $ledger->method('findActiveByUser')->willReturnCallback(fn (string $uid): array => array_values(array_filter(
+            $this->ledger,
+            static fn (NoticeAssignment $row): bool => $row->getUserId() === $uid && $row->getLeftAt() === null,
+        )));
+        $dueMapper = $this->createMock(NoticeDueMapper::class);
+        $dueMapper->method('findByCourseAndUsers')->willReturnCallback(fn (): array => $this->dues);
+        $v1 = NoticeVersion::fromRow(['id' => 71, 'document_id' => 7, 'version_no' => 1, 'published_at' => 500, 'content_sha256' => str_repeat('a', 64)]);
+        $v2 = NoticeVersion::fromRow(['id' => 72, 'document_id' => 7, 'version_no' => 2, 'published_at' => 2000, 'content_sha256' => str_repeat('b', 64), 'change_note' => 'Neu: Abschnitt 3']);
+        $versions = $this->createMock(NoticeVersionMapper::class);
+        $versions->method('findByCourse')->willReturn([$v1, $v2]);
+        $dueService = $this->createMock(NoticeDueService::class);
+        $dueService->method('currentVersions')->willReturn([7 => $v2]);
+        $video = CourseVideo::fromRow(['id' => 70, 'course_id' => 42, 'source_type' => 'document', 'document_id' => 7, 'title' => 'Hausordnung']);
+        $videos = $this->createMock(CourseVideoMapper::class);
+        $videos->method('findDocumentRowsByCourse')->willReturn([7 => $video]);
+        $docs = $this->createMock(CourseDocumentMapper::class);
+        $docs->method('findByCourseId')->willReturn([CourseDocument::fromRow(['id' => 7, 'file_name' => 'hausordnung.pdf'])]);
+        $docs->method('confirmAfterByIds')->willReturnCallback(fn (): array => $this->confirmAfter === null ? [] : [7 => $this->confirmAfter]);
+        $documentService = $this->createMock(DocumentService::class);
+        $required = $this->createMock(RequiredDocumentService::class);
+        if ($this->noFiles) {
+            $documentService->expects($this->never())->method('currentFileInfo');
+            $required->expects($this->never())->method('openedForUser');
+        } else {
+            $documentService->method('currentFileInfo')->willReturnCallback(fn (Course $c, int $documentId): ?array => $this->files[$documentId] ?? null);
+            $required->method('openedForUser')->willReturn([70 => true]);
+        }
+        $users = $this->createMock(IUserManager::class);
+        $users->method('get')->willReturnCallback(function (string $uid): IUser {
+            $user = $this->createMock(IUser::class);
+            $user->method('getDisplayName')->willReturn(ucfirst($uid) . ' Muster');
+            return $user;
+        });
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn(self::NOW);
+        $confirms = new DocConfirmMapper(new FakeDbConnection([new FakeQueryBuilder(new FakeResult($this->confirmRows))]));
+
+        return new NoticeReportService(
+            $courses, $notices, $ledger, $dueMapper, $versions, $dueService, $videos, $docs, $confirms,
+            $documentService, $required, $users, $time, $this->createMock(LoggerInterface::class),
+        );
+    }
+
+    private function assign(string $uid, ?int $leftAt = null): void {
+        $this->ledger[] = NoticeAssignment::fromRow([
+            'id' => count($this->ledger) + 1, 'course_id' => 42, 'user_id' => $uid, 'direct' => true,
+            'first_assigned_at' => 1000, 'assigned_at' => 1000, 'left_at' => $leftAt, 'left_reason' => $leftAt === null ? null : 'removed',
+        ]);
+        $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 1000, 'due_at' => self::DUE]);
+    }
+
+    private function confirmed(string $uid, int $at, string $version = 'v2'): void {
+        $this->confirmRows[] = ['user_id' => $uid, 'content_id' => 70, 'document_id' => 7, 'confirmed_at' => $at, 'doc_version' => $version];
+    }
+
+    /** @return array<string, string|null> member_ref => status of document 7 */
+    private static function statuses(array $report): array {
+        $out = [];
+        foreach ($report['rows'] as $row) {
+            $out[$row['member_ref']] = $row['documents'][0]['status'];
+        }
+        return $out;
+    }
+
+    public function testTwoConfirmationsOfOnePersonCountOnce(): void {
+        $this->assign('lea');
+        $this->confirmed('lea', 2100);
+        $this->confirmed('lea', 2200);
+        $report = $this->service()->build(42, 'owner');
+
+        $doc = $report['documents'][0];
+        $this->assertSame(['assigned' => 1, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 0, 'left' => 0], $doc['counts']);
+        $this->assertSame([7, 70, 'Hausordnung', 2, 2000, 'bbbbbbbbbbbb', false], [$doc['document_id'], $doc['content_id'], $doc['title'], $doc['version_no'], $doc['version_published_at'], $doc['content_sha256_short'], $doc['unavailable']]);
+        $cell = $report['rows'][0]['documents'][0];
+        $this->assertSame([2200, 2, 2], [$cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'the newest confirmation');
+    }
+
+    public function testAConfirmationOfAnOlderVersionDoesNotCount(): void {
+        $this->confirmAfter = 2000; // v2 moved confirm_after
+        $this->assign('lea');
+        $this->confirmed('lea', 600, 'v2'); // same hash as now (a storage without checksums)
+        $report = $this->service()->build(42, 'owner');
+
+        $cell = $report['rows'][0]['documents'][0];
+        $this->assertSame(['overdue', null, null, 1], [$cell['status'], $cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'v1 was confirmed, v2 is still open');
+        $this->assertSame('overdue', $report['rows'][0]['overall']);
+    }
+
+    public function testAnUnreadableFileIsAMarkerNotAnError(): void {
+        $this->files = [7 => null];
+        $this->assign('lea');
+        $this->assign('tom');
+        $this->confirmed('lea', 2100);
+        $report = $this->service()->build(42, 'owner');
+
+        $this->assertTrue($report['documents'][0]['unavailable']);
+        $this->assertSame([ReportPerson::memberRef('lea') => 'on_time', ReportPerson::memberRef('tom') => 'overdue'], self::statuses($report));
+        $this->assertTrue($report['rows'][0]['documents'][0]['unavailable']);
+    }
+
+    public function testSomeoneWhoLeftStaysWithTheirStateOutsideTheCounts(): void {
+        $this->assign('lea');
+        $this->assign('tom', 2500);
+        $this->confirmed('tom', 2100);
+        $report = $this->service()->build(42, 'owner');
+
+        $this->assertSame(['assigned' => 1, 'on_time' => 0, 'late' => 0, 'open' => 0, 'overdue' => 1, 'left' => 1], $report['documents'][0]['counts']);
+        $tom = $report['rows'][1];
+        $this->assertSame([2500, 'removed', 'on_time'], [$tom['left_at'], $tom['left_reason'], $tom['documents'][0]['status']]);
+        $this->assertSame('Tom Muster', $tom['display_name']);
+    }
+
+    public function testTheFiltersSelectPeopleAndDocuments(): void {
+        $this->assign('lea');
+        $this->assign('tom');
+        $this->assign('ina', 2500);
+        $this->confirmed('tom', self::DUE + 10);
+        // a fresh service per call: the fake connection answers one query
+
+        $this->assertSame([ReportPerson::memberRef('tom')], array_column($this->service()->build(42, 'owner', 'late')['rows'], 'member_ref'));
+        $this->assertSame([ReportPerson::memberRef('lea')], array_column($this->service()->build(42, 'owner', 'overdue')['rows'], 'member_ref'), 'who left is not overdue in the list');
+        $this->assertSame([ReportPerson::memberRef('ina')], array_column($this->service()->build(42, 'owner', 'left')['rows'], 'member_ref'));
+        $this->assertSame(1, $this->service()->build(42, 'owner', 'late')['rows'][0]['documents'][0]['days_late']);
+        $this->assertSame([], $this->service()->build(42, 'owner', null, 99)['documents'], 'an unknown document: none');
+        $this->assertCount(3, $this->service()->build(42, 'owner', null, 7)['rows']);
+        try {
+            $this->service()->build(42, 'owner', 'everything');
+            $this->fail('expected invalid_status');
+        } catch (NoticeException $e) {
+            $this->assertSame(['invalid_status', 400], [$e->errorCode(), $e->status()]);
+        }
+    }
+
+    public function testADraftHasNoStates(): void {
+        $this->notice->setPublishedAt(null);
+        $this->assign('lea');
+        $report = $this->service()->build(42, 'owner');
+        $this->assertFalse($report['published']);
+        $this->assertNull($report['rows'][0]['documents'][0]['status']);
+        $this->assertNull($report['rows'][0]['overall']);
+        $this->assertSame(0, $report['documents'][0]['counts']['open']);
+    }
+
+    public function testAMissingTableGivesAnEmptyReportNotAnError(): void {
+        $this->ledgerTableMissing = true;
+        $report = $this->service()->build(42, 'owner');
+        $this->assertSame([[], [], 'Europe/Berlin'], [$report['documents'], $report['rows'], $report['timezone']]);
+    }
+
+    public function testOnlyTheInstructorsSeeTheReport(): void {
+        $this->expectException(ForbiddenException::class);
+        $this->service()->build(42, 'lea');
+    }
+
+    public function testTheLearnerSeesTheirDueDateVersionAndOpenState(): void {
+        $this->assign('lea');
+        $view = $this->service()->forLearner(42, 'lea');
+
+        $this->assertSame(['overdue', self::DUE], [$view['overall'], $view['due_at']]);
+        $doc = $view['documents'][0];
+        $this->assertSame([7, 70, 'Hausordnung', 2, 2000, 'Neu: Abschnitt 3', 'overdue', self::DUE, true, false],
+            [$doc['document_id'], $doc['content_id'], $doc['title'], $doc['version_no'], $doc['version_published_at'], $doc['change_note'], $doc['status'], $doc['due_at'], $doc['opened'], $doc['unavailable']]);
+        $this->assertArrayNotHasKey('rows', $view, 'nothing about other people');
+    }
+
+    public function testTheLearnerViewIs404ForADraftAStrangerSomeoneWhoLeftAndAnInstructor(): void {
+        $this->assign('lea');
+        $this->assign('tom', 2500);
+        $cases = [
+            'stranger' => fn () => $this->service()->forLearner(42, 'eve'),
+            'left' => fn () => $this->service('tom')->forLearner(42, 'tom'),
+            'instructor' => fn () => $this->service()->forLearner(42, 'owner'),
+        ];
+        foreach ($cases as $name => $call) {
+            try {
+                $call();
+                $this->fail($name . ' must not see the notice');
+            } catch (NoticeException $e) {
+                $this->assertSame(['not_found', 404], [$e->errorCode(), $e->status()], $name);
+            }
+        }
+        $this->notice->setPublishedAt(null);
+        try {
+            $this->service()->forLearner(42, 'lea');
+            $this->fail('a draft must stay invisible');
+        } catch (NoticeException $e) {
+            $this->assertSame(404, $e->status());
+        }
+    }
+
+    public function testTheCourseListChipSummarisesTheLearnersState(): void {
+        $this->assign('lea');
+        $this->confirmed('lea', 2100);
+        $this->assertSame([42 => ['notice_state' => 'confirmed', 'next_due_at' => null, 'timezone' => 'Europe/Berlin']], $this->service()->learnerSummaries('lea', [42]));
+        $this->assertSame([], $this->service()->learnerSummaries('eve', [42]), 'not assigned: no chip');
+    }
+
+    /** @return array{0: string, 1: int|null} what the chip says, the way the learner view says it */
+    private function viewAsChip(string $uid): array {
+        $view = $this->service()->forLearner(42, $uid);
+        $overall = $view['overall'];
+        return [in_array($overall, ['overdue', 'open'], true) ? $overall : 'confirmed', $view['due_at']];
+    }
+
+    public function testTheChipReadsNoFileAndSaysWhatTheLearnerViewSays(): void {
+        $cases = [
+            'not confirmed, due date passed' => [fn () => null, ['overdue', self::DUE]],
+            'not confirmed, due date ahead' => [function (): void {
+                $this->dues[0]->setDueAt(self::NOW + 5000);
+            }, ['open', self::NOW + 5000]],
+            'confirmed on time' => [fn () => $this->confirmed('lea', 2100), ['confirmed', null]],
+            'confirmed late' => [fn () => $this->confirmed('lea', self::DUE + 10), ['confirmed', null]],
+            'confirmed before the new version' => [function (): void {
+                $this->confirmAfter = 2000;
+                $this->confirmed('lea', 600);
+            }, ['overdue', self::DUE]],
+        ];
+        foreach ($cases as $name => [$arrange, $expected]) {
+            $this->setUp();
+            $this->assign('lea');
+            $arrange();
+            $this->assertSame($expected, $this->viewAsChip('lea'), $name . ': the learner view');
+
+            $this->noFiles = true;
+            $chip = $this->service()->learnerSummaries('lea', [42])[42] ?? null;
+            $this->noFiles = false;
+            $this->assertNotNull($chip, $name);
+            $this->assertSame($expected, [$chip['notice_state'], $chip['next_due_at']], $name . ': the chip says the same');
+        }
+    }
+
+    public function testTheChipLeavesOutDraftsAndPeopleWhoLeft(): void {
+        $this->assign('tom', 2500);
+        $this->noFiles = true;
+        $this->assertSame([], $this->service()->learnerSummaries('tom', [42]), 'left: no chip');
+        $this->assign('lea');
+        $this->notice->setPublishedAt(null);
+        $this->assertSame([], $this->service()->learnerSummaries('lea', [42]), 'a draft: no chip');
+        $this->assertSame([], $this->service()->learnerSummaries('lea', [43]), 'a course not asked for: no chip');
+    }
+}

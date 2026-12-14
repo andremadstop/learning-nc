@@ -25,6 +25,7 @@ use OCA\Learning\Service\Notice\CourseTypeException;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticePolicy;
+use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
 
 class CourseService {
@@ -146,6 +147,7 @@ class CourseService {
     private ?NoticeService $noticeService = null;
     private ?NoticeDocumentService $noticeDocuments = null;
     private ?NoticeAssignmentService $noticeAssignments = null;
+    private ?NoticeReportService $noticeReports = null;
 
     public function __construct(
         CourseMapper $courseMapper,
@@ -971,6 +973,32 @@ class CourseService {
             unset($courseData);
         }
 
+        // Course type "notice": a learner's card shows the state (open, overdue, confirmed) and the
+        // next due date, in the notice's timezone. Best effort: without it the card shows the
+        // notice badge only. No file is read here (see learnerSummaries()).
+        $noticeIds = [];
+        foreach ($enrolledCourses as $courseData) {
+            if (($courseData['course_type'] ?? null) === NoticePolicy::COURSE_TYPE_NOTICE && ($courseData['member_role'] ?? null) !== 'instructor') {
+                $noticeIds[] = (int)$courseData['id'];
+            }
+        }
+        if ($noticeIds !== []) {
+            try {
+                $summaries = $this->noticeReports()->learnerSummaries($userId, $noticeIds);
+                foreach ($enrolledCourses as &$courseData) {
+                    $summary = $summaries[(int)$courseData['id']] ?? null;
+                    if ($summary !== null) {
+                        $courseData['notice_state'] = $summary['notice_state'];
+                        $courseData['next_due_at'] = $summary['next_due_at'];
+                        $courseData['notice_timezone'] = $summary['timezone'];
+                    }
+                }
+                unset($courseData);
+            } catch (\Throwable $e) {
+                \OCP\Server::get(\Psr\Log\LoggerInterface::class)->warning('Notice states for the course list failed: ' . $e->getMessage(), ['app' => 'learning']);
+            }
+        }
+
         $enrolled = $enrolledCourses;
 
         // FIX-LO-3: Batch-load pool counts and member counts instead of N+1
@@ -1282,10 +1310,11 @@ class CourseService {
     }
 
     /** @internal test seam; production resolves the notice services lazily (see the properties). */
-    public function useNoticeServices(?NoticeService $notices = null, ?NoticeDocumentService $documents = null, ?NoticeAssignmentService $assignments = null): void {
+    public function useNoticeServices(?NoticeService $notices = null, ?NoticeDocumentService $documents = null, ?NoticeAssignmentService $assignments = null, ?NoticeReportService $reports = null): void {
         $this->noticeService = $notices ?? $this->noticeService;
         $this->noticeDocuments = $documents ?? $this->noticeDocuments;
         $this->noticeAssignments = $assignments ?? $this->noticeAssignments;
+        $this->noticeReports = $reports ?? $this->noticeReports;
     }
 
     private function noticeService(): NoticeService {
@@ -1298,6 +1327,10 @@ class CourseService {
 
     private function noticeAssignments(): NoticeAssignmentService {
         return $this->noticeAssignments ??= \OCP\Server::get(NoticeAssignmentService::class);
+    }
+
+    private function noticeReports(): NoticeReportService {
+        return $this->noticeReports ??= \OCP\Server::get(NoticeReportService::class);
     }
 
     /**

@@ -404,6 +404,11 @@ return [
         ['name' => 'notice#uploadDocument', 'url' => '/api/notices/{courseId}/documents',                              'verb' => 'POST'],
         ['name' => 'notice#publishVersion', 'url' => '/api/notices/{courseId}/documents/{documentId}/versions',        'verb' => 'POST'],
         ['name' => 'notice#versions',       'url' => '/api/notices/{courseId}/documents/{documentId}/versions',        'verb' => 'GET'],
+        ['name' => 'notice#me',             'url' => '/api/notices/{courseId}/me',                                     'verb' => 'GET'],
+        ['name' => 'notice#assignees',      'url' => '/api/notices/{courseId}/assignees',                              'verb' => 'GET'],
+        ['name' => 'notice#addAssignees',   'url' => '/api/notices/{courseId}/assignees',                              'verb' => 'POST'],
+        ['name' => 'notice#removeAssignee', 'url' => '/api/notices/{courseId}/assignees/{memberRef}',                  'verb' => 'DELETE'],
+        ['name' => 'notice#report',         'url' => '/api/notices/{courseId}/report',                                 'verb' => 'GET'],
 
         // RAG Knowledge Import (Instructor)
         ['name' => 'rag_import#importText',     'url' => '/api/courses/{courseId}/knowledge/import-text',  'verb' => 'POST'],

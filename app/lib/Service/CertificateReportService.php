@@ -27,13 +27,6 @@ use OCP\IUserManager;
  */
 class CertificateReportService {
 
-    /**
-     * Neutral DSGVO fallback recipient name. Mirrors IssuanceService::FALLBACK_RECIPIENT so the
-     * report and the signed credential agree on the pseudonym (a backend constant, not a t() key —
-     * locale-independent).
-     */
-    private const FALLBACK_RECIPIENT = 'Teilnehmer:in';
-
     private const SECONDS_PER_DAY = 86400;
 
     /**
@@ -442,7 +435,7 @@ class CertificateReportService {
      * capability scoped to a group the caller provably leads — not a global identifier.
      */
     private function memberRef(string $uid): string {
-        return substr(hash('sha256', 'learning:group_member_ref:v1:' . $uid), 0, 24);
+        return ReportPerson::memberRef($uid);
     }
 
     /**
@@ -453,17 +446,7 @@ class CertificateReportService {
      * likewise be the uid. Applied to both the passed (cert) and missing/overdue branches.
      */
     private function safeDisplayName(?string $candidate, string $memberUid): string {
-        // Normalise first so a padded/cased variant of the uid (e.g. "jane.doe ") can't slip the
-        // equality check. Case-insensitive compare against the uid. We deliberately do NOT block
-        // mere containment ("Jane Doe (jane.doe)"): that is an admin-authored display name, not the
-        // system leaking an identifier, and containment-blocking would neutralise legitimate names.
-        $trimmed = $candidate === null ? '' : trim($candidate);
-        if ($trimmed === ''
-            || strcasecmp($trimmed, $memberUid) === 0
-            || $this->looksLikeEmail($trimmed)) {
-            return self::FALLBACK_RECIPIENT;
-        }
-        return $trimmed;
+        return ReportPerson::safeDisplayName($candidate, $memberUid);
     }
 
     /**
@@ -684,12 +667,4 @@ class CertificateReportService {
         }
     }
 
-    /**
-     * True when the candidate CONTAINS an email-shaped token anywhere (mirrors IssuanceService): a
-     * defence-in-depth re-screen of the frozen name so a legacy/hand-edited credential can't leak an
-     * address even though the name was screened at issuance.
-     */
-    private function looksLikeEmail(string $candidate): bool {
-        return preg_match('/[^@\s]+@[^@\s]+\.[^@\s]+/', trim($candidate)) === 1;
-    }
 }

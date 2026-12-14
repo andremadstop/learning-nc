@@ -891,6 +891,18 @@
    "period": 60,
    "group": "costly"
   },
+  "NoticeController::addAssignees": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::removeAssignee": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "destructive"
+  },
   "PoolController::create": {
    "kind": "user",
    "limit": 30,

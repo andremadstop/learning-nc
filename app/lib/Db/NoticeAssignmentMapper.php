@@ -44,4 +44,31 @@ class NoticeAssignmentMapper extends QBMapper {
         $result->closeCursor();
         return $count;
     }
+    /**
+     * Every ledger row of the notice (open and closed periods), oldest first.
+     *
+     * @return list<NoticeAssignment>
+     */
+    public function findByCourse(int $courseId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('id', 'ASC');
+        return array_values($this->findEntities($qb));
+    }
+
+    /**
+     * The open periods of a person, over all notices (the learner's course list).
+     *
+     * @return list<NoticeAssignment>
+     */
+    public function findActiveByUser(string $userId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->isNull('left_at'));
+        return array_values($this->findEntities($qb));
+    }
 }

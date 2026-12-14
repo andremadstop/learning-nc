@@ -5,7 +5,9 @@ namespace OCA\Learning\Tests\Unit\Controller;
 
 use OCA\Learning\Controller\NoticeController;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
+use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeUpload;
@@ -27,17 +29,21 @@ class NoticeControllerTest extends TestCase {
     private IRequest&MockObject $request;
     private NoticeService&MockObject $notices;
     private NoticeDocumentService&MockObject $documents;
+    private NoticeAssignmentService&MockObject $assignments;
+    private NoticeReportService&MockObject $reports;
 
     protected function setUp(): void {
         $this->request = $this->createMock(IRequest::class);
         $this->notices = $this->createMock(NoticeService::class);
         $this->documents = $this->createMock(NoticeDocumentService::class);
+        $this->assignments = $this->createMock(NoticeAssignmentService::class);
+        $this->reports = $this->createMock(NoticeReportService::class);
         $this->documents->method('maxUploadMb')->willReturn(50);
         $this->documents->method('uploadLimitMb')->willReturn(50);
     }
 
     private function controller(?string $uid = 'owner'): NoticeController {
-        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class));
+        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports);
     }
 
     public function testWithoutASessionNothingRuns(): void {
@@ -135,5 +141,67 @@ class NoticeControllerTest extends TestCase {
         $this->request->expects($this->never())->method('getUploadedFile');
         $this->documents->expects($this->once())->method('publishVersion')->with(42, 7, 'owner', null, null, 'reconfirm')->willReturn(['document_id' => 7]);
         $this->assertSame(201, $this->controller()->publishVersion(42, 7, '', 'reconfirm')->getStatus());
+    }
+    public function testTheLearnersViewAnswers404ForAnybodyNotAssigned(): void {
+        $this->reports->expects($this->once())->method('forLearner')->with(42, 'lea')->willThrowException(new NoticeException('not_found', 404));
+        $response = $this->controller('lea')->me(42);
+        $this->assertSame([404, ['error' => 'not_found']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testTheLearnersViewIsTheirOwn(): void {
+        $this->reports->expects($this->once())->method('forLearner')->with(42, 'lea')->willReturn(['course_id' => 42]);
+        $response = $this->controller('lea')->me(42);
+        $this->assertSame([200, ['course_id' => 42]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testALearnerGets403OnTheReportAndThePeople(): void {
+        $this->reports->method('build')->willThrowException(new ForbiddenException('No permission'));
+        $this->assignments->method('listAssignees')->willThrowException(new ForbiddenException('No permission'));
+        $this->assignments->method('addAssignees')->willThrowException(new ForbiddenException('No permission'));
+        $this->assignments->method('removeAssignee')->willThrowException(new ForbiddenException('No permission'));
+        $this->request->method('getParams')->willReturn(['userIds' => ['tom']]);
+        foreach ([
+            'report' => fn () => $this->controller('lea')->report(42),
+            'assignees' => fn () => $this->controller('lea')->assignees(42),
+            'add' => fn () => $this->controller('lea')->addAssignees(42),
+            'remove' => fn () => $this->controller('lea')->removeAssignee(42, 'abc'),
+        ] as $name => $call) {
+            $response = $call();
+            $this->assertSame([403, ['error' => 'forbidden']], [$response->getStatus(), $response->getData()], $name);
+        }
+    }
+
+    public function testTheReportPassesItsFilters(): void {
+        $this->reports->expects($this->exactly(2))->method('build')
+            ->willReturnCallback(static fn (int $c, string $u, ?string $status, ?int $documentId): array => ['args' => [$c, $u, $status, $documentId]]);
+        $this->assertSame(['args' => [42, 'owner', 'late', 7]], $this->controller()->report(42, 'late', 7)->getData());
+        $this->assertSame(['args' => [42, 'owner', null, null]], $this->controller()->report(42)->getData());
+    }
+
+    public function testAssigningReadsUserIdsAndAnswersWithThePeople(): void {
+        $this->request->method('getParams')->willReturn(['courseId' => '42', 'userIds' => ['lea', 'tom']]);
+        $this->assignments->expects($this->once())->method('addAssignees')->with(42, ['lea', 'tom'], 'owner')->willReturn(['added' => []]);
+        $this->assignments->method('listAssignees')->willReturn(['assignees' => []]);
+        $response = $this->controller()->addAssignees(42);
+        $this->assertSame([200, ['result' => ['added' => []], 'assignees' => ['assignees' => []]]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testGroupsAreRefusedNotSilentlyDropped(): void {
+        $this->request->method('getParams')->willReturn(['userIds' => ['lea'], 'groupIds' => ['staff']]);
+        $this->assignments->expects($this->never())->method('addAssignees');
+        $response = $this->controller()->addAssignees(42);
+        $this->assertSame([400, ['error' => 'groups_not_supported']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testUserIdsMustBeAList(): void {
+        $this->request->method('getParams')->willReturn(['userIds' => 'lea']);
+        $this->assignments->expects($this->never())->method('addAssignees');
+        $this->assertSame([400, ['error' => 'invalid_user_ids']], [$this->controller()->addAssignees(42)->getStatus(), $this->controller()->addAssignees(42)->getData()]);
+    }
+
+    public function testRemovingAPersonAnswersWithThePeopleAfterwards(): void {
+        $this->assignments->expects($this->once())->method('removeAssignee')->with(42, 'ref123', 'owner');
+        $this->assignments->method('listAssignees')->willReturn(['assignees' => []]);
+        $this->assertSame(200, $this->controller()->removeAssignee(42, 'ref123')->getStatus());
     }
 }

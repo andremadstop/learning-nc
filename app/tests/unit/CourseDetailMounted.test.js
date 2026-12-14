@@ -19,11 +19,12 @@ vi.hoisted(() => {
 	globalThis.n = (_app, s, p, c) => (c === 1 ? s : p)
 })
 
-const { api } = vi.hoisted(() => ({ api: { course: null, videos: [] } }))
+const { api } = vi.hoisted(() => ({ api: { course: null, videos: [], members: [] } }))
 vi.mock('@nextcloud/axios', () => ({
 	default: {
 		get: vi.fn((url) => {
 			if (url === '/apps/learning/api/courses/{courseId}') return Promise.resolve({ data: api.course })
+			if (url === '/apps/learning/api/courses/{courseId}/members') return Promise.resolve({ data: api.members })
 			if (url.startsWith('/apps/learning/api/video-progress/course/')) return Promise.resolve({ data: { videos: api.videos } })
 			if (url === '/apps/learning/api/settings/tools') return Promise.resolve({ data: { enabled_tools: null } })
 			if (url === '/apps/learning/api/leitner/queue/count') return Promise.resolve({ data: { count: 0 } })
@@ -40,12 +41,14 @@ vi.mock('@nextcloud/dialogs', () => ({ showSuccess: vi.fn(), showError: vi.fn() 
 
 const { stub, recordingTab } = vi.hoisted(() => ({
 	stub: (name) => ({ default: { name, template: '<div><slot /></div>' } }),
-	// Records the gate it is handed; declares the prop exactly like the real tab does.
+	// Records the gate and the member list it is handed (props declared like the real tab);
+	// its button sends `members-reload` like the notice assignment in the real Teilnehmer tab.
 	recordingTab: (name) => ({
 		default: {
 			name,
-			props: { actsAsInstructor: { type: Boolean, default: false } },
-			template: `<div class="tab-stub" data-tab="${name}" :data-acts="String(actsAsInstructor)" />`,
+			props: { actsAsInstructor: { type: Boolean, default: false }, courseMembers: { type: Array, default: () => [] } },
+			emits: ['members-reload'],
+			template: `<div class="tab-stub" data-tab="${name}" :data-acts="String(actsAsInstructor)" :data-members="String(courseMembers.length)"><button class="tab-stub-reload" @click="$emit('members-reload')" /></div>`,
 		},
 	}),
 }))
@@ -141,12 +144,33 @@ describe('CourseDetail rendered (GitHub #35)', () => {
 	beforeEach(() => {
 		api.course = course()
 		api.videos = []
+		api.members = []
 	})
 
 	afterEach(() => {
 		app?.unmount()
 		host?.remove()
 		detail = null
+	})
+
+	it('a notice assignment reads only the member list again: the open tab stays, the course is not reloaded', async () => {
+		const axios = (await import('@nextcloud/axios')).default
+		api.course = course({ is_instructor: true, course_type: 'notice' })
+		await mountDetail({ userRole: 'instructor', studentViewActive: false })
+		await clickMega('Zuweisung & Bericht')
+		const tab = host.querySelector('.tab-stub[data-tab="CourseTabTeilnehmer"]')
+		expect(tab.getAttribute('data-members')).toBe('0')
+		const courseLoads = () => axios.get.mock.calls.filter(([url]) => url === '/apps/learning/api/courses/{courseId}').length
+		const before = courseLoads()
+
+		api.members = [{ id: 1, user_id: 'lea', role: 'student' }, { id: 2, user_id: 'tom', role: 'student' }]
+		tab.querySelector('.tab-stub-reload').click()
+		await flush()
+
+		const after = host.querySelector('.tab-stub[data-tab="CourseTabTeilnehmer"]')
+		expect(after.getAttribute('data-members')).toBe('2')
+		expect(after).toBe(tab)
+		expect(courseLoads()).toBe(before)
 	})
 
 	it('hands the instructor gate to every tab of an own course', async () => {

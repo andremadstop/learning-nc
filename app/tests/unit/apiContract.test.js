@@ -215,7 +215,8 @@ describe('API contract: request bodies (frontend ↔ openapi.json)', () => {
 	})
 })
 
-const CHECKED_FLOOR = 129
+const CHECKED_FLOOR = 130
+// 14.12.2026: floor 129 → 130 (POST notices/{courseId}/assignees with {userIds}).
 // 14.12.2026: floor 127 → 129 (the notice settings and publish calls); bodyVariable 32 → 34 (the two
 // multipart uploads of the notice documents, FormData);
 // their field names are pinned by noticeApi.test.js against NoticeController instead.

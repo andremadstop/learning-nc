@@ -1124,6 +1124,19 @@
     60
    ]
   },
+  "NoticeController::addAssignees": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "NoticeController::assignees": {
+   "NoAdminRequired": true
+  },
+  "NoticeController::me": {
+   "NoAdminRequired": true
+  },
   "NoticeController::publish": {
    "NoAdminRequired": true,
    "userRateLimit": [
@@ -1137,6 +1150,16 @@
     30,
     60
    ]
+  },
+  "NoticeController::removeAssignee": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "NoticeController::report": {
+   "NoAdminRequired": true
   },
   "NoticeController::show": {
    "NoAdminRequired": true

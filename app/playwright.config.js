@@ -25,7 +25,8 @@ module.exports = defineConfig({
       name: 'chromium',
       dependencies: ['setup'],
       // public-verify is logged-OUT: exclude it here so it never pulls in the admin auth setup.
-      testIgnore: [/auth\.setup\.js/, /public-verify\.spec\.js/],
+      // notice.spec.js runs against a throwaway instance with its own config (notice.config.cjs).
+      testIgnore: [/auth\.setup\.js/, /public-verify\.spec\.js/, /notice\.spec\.js/],
       use: { storageState: path.join(__dirname, 'tests/e2e/.auth/admin.json') },
     },
     {

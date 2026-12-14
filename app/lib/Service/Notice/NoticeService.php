@@ -17,6 +17,8 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCP\Notification\IManager as INotificationManager;
+use Psr\Log\LoggerInterface;
 
 /**
  * The settings of a notice course (learning_notices, one row per course): its text, deadline
@@ -48,6 +50,10 @@ class NoticeService {
         private DocumentService $documentService,
         private AuditService $auditService,
         private IDBConnection $db,
+        private NoticeLock $lock,
+        private NoticeAssignmentService $assignments,
+        private INotificationManager $notificationManager,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -227,39 +233,70 @@ class NoticeService {
     }
 
     /**
-     * Publishes the draft. It needs at least one document. Assigning people, their deadlines and
-     * the notifications follow in later steps of the feature.
+     * Publishes the draft. It needs at least one document. Everyone assigned so far gets access
+     * and their rounds now (NoticeAssignmentService::reconcileLocked()); the notifications
+     * follow in a later step of the feature.
+     *
+     * Under the notice's lock, so an upload or an assignment running at the same moment cannot
+     * slip between the publication and the rounds it creates.
      *
      * @return array<string, mixed> the manager view afterwards
-     * @throws NoticeException no_document (400), already_published (409)
+     * @throws NoticeException no_document (400), already_published (409), busy (409)
      */
     public function publish(int $courseId, string $actor): array {
         $course = $this->documents->managedNotice($courseId, $actor);
-        $notice = $this->noticeOf($course);
-        if ($notice->getPublishedAt() !== null) {
-            throw new NoticeException('already_published', 409);
-        }
-        $documentCount = count($this->currentDocuments($courseId));
-        if ($documentCount === 0) {
-            throw new NoticeException('no_document');
-        }
-        $now = $this->timeFactory->getTime();
-        $db = $this->db;
-        $db->beginTransaction();
-        try {
-            if ($this->noticeMapper->markPublished($courseId, $now, $actor) === 0) {
+        $this->lock->run($courseId, function () use ($course, $courseId, $actor): void {
+            $notice = $this->noticeOf($course);
+            if ($notice->getPublishedAt() !== null) {
                 throw new NoticeException('already_published', 409);
             }
-            $this->auditService->logComplianceEvent(ComplianceEventTypes::NOTICE_PUBLISHED, $actor, [
-                'course_id' => $courseId,
-                'document_count' => $documentCount,
-            ]);
-            $db->commit();
-        } catch (\Throwable $e) {
-            $db->rollBack();
-            throw $e;
-        }
+            $documentCount = count($this->currentDocuments($courseId));
+            if ($documentCount === 0) {
+                throw new NoticeException('no_document');
+            }
+            $now = $this->timeFactory->getTime();
+            $db = $this->db;
+            $db->beginTransaction();
+            try {
+                if ($this->noticeMapper->markPublished($courseId, $now, $actor) === 0) {
+                    throw new NoticeException('already_published', 409);
+                }
+                $this->auditService->logComplianceEvent(ComplianceEventTypes::NOTICE_PUBLISHED, $actor, [
+                    'course_id' => $courseId,
+                    'document_count' => $documentCount,
+                ]);
+                $db->commit();
+            } catch (\Throwable $e) {
+                $db->rollBack();
+                throw $e;
+            }
+            $notice->setPublishedAt($now);
+            $notice->setPublishedBy($actor);
+            $this->assignments->reconcileLocked($course, $notice);
+        });
         return $this->managerView($courseId, $actor);
+    }
+
+    /**
+     * After a learner confirmed a document (VideoProgressController::documentRead): their open
+     * notice notifications of this notice are done. Nothing for a normal course. Best effort:
+     * a failure is logged and never changes the confirmation.
+     */
+    public function afterConfirm(int $courseId, string $userId): void {
+        try {
+            $this->noticeMapper->findByCourse($courseId);
+        } catch (DoesNotExistException $e) {
+            return; // not a notice
+        }
+        try {
+            $notification = $this->notificationManager->createNotification();
+            $notification->setApp('learning')
+                ->setUser($userId)
+                ->setObject('notice', (string)$courseId);
+            $this->notificationManager->markProcessed($notification);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Notice notifications could not be marked done: {msg}', ['app' => 'learning', 'msg' => $e->getMessage()]);
+        }
     }
 
     /**

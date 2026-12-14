@@ -129,7 +129,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import { translate as t } from '@nextcloud/l10n'
 import { renderMaterialMarkdown } from '../utils/materialMarkdown.js'
-import { formatLocalDate } from '../utils/relativeTime.js'
+import { formatNoticeDate } from '../utils/noticeView.js'
 import { publishNotice, updateNotice } from '../services/noticeApi.js'
 import { noticeErrorText } from '../utils/noticeErrors.js'
 
@@ -228,9 +228,9 @@ export default {
 			const due = this.notice?.due_at
 			if (!due) return ''
 			if (this.overdue) {
-				return t('learning', 'Überfällig seit {date}. Bestätigen ist weiterhin möglich.', { date: formatLocalDate(due) })
+				return t('learning', 'Überfällig seit {date}. Bestätigen ist weiterhin möglich.', { date: this.formatDate(due) })
 			}
-			return t('learning', 'Bitte bis {date} bestätigen.', { date: formatLocalDate(due) })
+			return t('learning', 'Bitte bis {date} bestätigen.', { date: this.formatDate(due) })
 		},
 	},
 
@@ -259,8 +259,9 @@ export default {
 	methods: {
 		t,
 
+		// in the notice's timezone (both the manager view and the learner's view send it)
 		formatDate(seconds) {
-			return seconds ? formatLocalDate(seconds) : ''
+			return formatNoticeDate(seconds, this.notice?.timezone)
 		},
 
 		async save() {

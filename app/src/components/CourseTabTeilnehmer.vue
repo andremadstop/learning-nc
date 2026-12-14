@@ -21,6 +21,12 @@
 
 		<!-- Members (instructor only) -->
 		<div v-if="currentSubTab === 'members' && isInstructor" class="members-section">
+			<!-- Course type "notice": who has to confirm it, and who has (above the course members,
+				where co-instructors are managed) -->
+			<template v-if="isNotice">
+				<NoticeAssignment :course-id="courseId" @changed="onNoticeAssigneesChanged" />
+				<NoticeReport :course-id="courseId" :reload-key="noticeReportKey" class="notice-report-block" />
+			</template>
 			<div class="section-header">
 				<h4>{{ t('learning', 'Members ({n})', { n: courseMembers.length }) }}</h4>
 			</div>
@@ -693,7 +699,9 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { formatXp, formatRelativeDateString } from '../format.js'
 import { buildCertReportQuery, buildCoverageQuery, COVERAGE_STATUSES, formatPoolProgress, shouldShowCertReport, formatDate, formatScore, isSummaryReleased } from '../utils/cert-report.js'
 import { formatContentProgress } from '../utils/requiredContent.js'
-import { abschlussTabIds, buddiesEnabled, previewsCourseAsStudent, teilnehmerTabIds } from '../utils/courseView.js'
+import { abschlussTabIds, buddiesEnabled, isNoticeCourse, previewsCourseAsStudent, teilnehmerTabIds } from '../utils/courseView.js'
+import NoticeAssignment from './NoticeAssignment.vue'
+import NoticeReport from './NoticeReport.vue'
 import Klassenbuch from './Klassenbuch.vue'
 import CourseMemberPicker from './CourseMemberPicker.vue'
 import StudentDetail from './StudentDetail.vue'
@@ -722,6 +730,8 @@ export default {
 		StudentDetail,
 		BuddyMatching,
 		Certificate,
+		NoticeAssignment,
+		NoticeReport,
 	},
 
 	props: {
@@ -737,11 +747,13 @@ export default {
 		gamificationEnabled: { type: Boolean, default: true },
 	},
 
-	emits: ['error', 'members-changed', 'selectStudent', 'tab-change'],
+	emits: ['error', 'members-changed', 'members-reload', 'selectStudent', 'tab-change'],
 	data() {
 		return {
 			RAW,
 			currentSubTab: 'members',
+			// Course type "notice": bumped after the people changed, the report reads again
+			noticeReportKey: 0,
 
 			// Members
 			memberError: '',
@@ -816,6 +828,9 @@ export default {
 	},
 
 	computed: {
+		isNotice() {
+			return isNoticeCourse(this.course)
+		},
 		// GitHub #35 (B4): the column only for a course with required content, IT courses keep the table.
 		coverageHasRequiredContent() {
 			return this.coverageRows.some((row) => Number(row.required_content_total) > 0)
@@ -921,6 +936,17 @@ export default {
 	},
 
 	methods: {
+		/**
+		 * Course type "notice": the people changed (an assignment gives or takes the access row),
+		 * so the report and the members list below read again. Deliberately not
+		 * `members-changed`: CourseDetail reloads the whole course for it and unmounts this tab,
+		 * which would wipe the assignment's result message right after it appeared;
+		 * `members-reload` only reads the member list again.
+		 */
+		onNoticeAssigneesChanged() {
+			this.noticeReportKey++
+			this.$emit('members-reload')
+		},
 		moveTablistFocus,
 		syncFromActiveTab(tab) {
 			const leafTabs = this.visibleSubTabs.map((t) => t.id)
@@ -1467,6 +1493,10 @@ export default {
 </script>
 
 <style scoped>
+.notice-report-block {
+	margin-block-end: 24px;
+}
+
 .course-tab-teilnehmer {
 	padding: 0;
 }

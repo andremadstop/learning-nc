@@ -52,6 +52,12 @@ export function noticeErrorText(error) {
 		return t('learning', 'Zum Veröffentlichen fehlt noch ein Dokument.')
 	case 'already_published':
 		return t('learning', 'Der Aushang ist bereits veröffentlicht.')
+	case 'too_many':
+		return t('learning', 'Bitte höchstens {max} Personen auf einmal zuweisen.', { max: data.max ?? 200 })
+	case 'assigned_via_group':
+		return t('learning', 'Diese Person ist über eine Gruppe zugewiesen und kann hier nicht einzeln entfernt werden.')
+	case 'groups_not_supported':
+		return t('learning', 'Gruppen lassen sich hier noch nicht zuweisen. Bitte wähle Personen aus.')
 	case 'forbidden':
 		return t('learning', 'Das dürfen nur die Lehrkräfte dieses Aushangs.')
 	default:

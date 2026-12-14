@@ -13,6 +13,7 @@ use OCA\Learning\Service\DocumentNotOpenedException;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\DocumentUnavailableException;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\VideoProgressService;
 use OCP\AppFramework\Controller;
@@ -61,6 +62,7 @@ class VideoProgressController extends Controller {
         ?string $userId,
         CourseDocumentMapper $documentMapper,
         private ?RequiredDocumentService $requiredDocuments = null,
+        private ?NoticeService $notices = null,
     ) {
         parent::__construct($appName, $request);
         $this->service = $service;
@@ -178,6 +180,15 @@ class VideoProgressController extends Controller {
                 'error' => 'Open the document before confirming it',
                 'code' => 'document_not_opened',
             ], Http::STATUS_CONFLICT);
+        }
+        // Course type "notice": the person's notifications of this notice are done. Best effort
+        // (afterConfirm() logs its own failures; nothing here changes the answer).
+        if ($state['confirmed'] && $this->notices !== null) {
+            try {
+                $this->notices->afterConfirm((int)$video->getCourseId(), $this->userId);
+            } catch (\Throwable $e) {
+                // never let the notice bookkeeping turn a recorded confirmation into an error
+            }
         }
         return new DataResponse([
             'completed' => $state['confirmed'],

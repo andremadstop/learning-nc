@@ -92,3 +92,65 @@ export async function fetchNoticeVersions(courseId, documentId) {
 	const response = await axios.get(generateUrl('/apps/learning/api/notices/{courseId}/documents/{documentId}/versions', { courseId, documentId }))
 	return response.data
 }
+
+/**
+ * The notice as the person assigned to it sees it (text, and per document version, due date,
+ * state, opened). 404 for a draft, for someone not assigned now and for the instructors.
+ *
+ * @param {number} courseId - the notice course
+ * @return {Promise<object>} the learner's view
+ */
+export async function fetchMyNotice(courseId) {
+	const response = await axios.get(generateUrl('/apps/learning/api/notices/{courseId}/me', { courseId }))
+	return response.data
+}
+
+/**
+ * The people of the notice (open and closed assignment periods).
+ *
+ * @param {number} courseId - the notice course
+ * @return {Promise<{published: boolean, sync_error: string|null, groups: object[], assignees: object[]}>} the people
+ */
+export async function fetchNoticeAssignees(courseId) {
+	const response = await axios.get(generateUrl('/apps/learning/api/notices/{courseId}/assignees', { courseId }))
+	return response.data
+}
+
+/**
+ * Assigns people directly (account ids from the member search).
+ *
+ * @param {number} courseId - the notice course
+ * @param {string[]} userIds - account ids
+ * @return {Promise<{result: object, assignees: object}>} what happened and the people afterwards
+ */
+export async function addNoticeAssignees(courseId, userIds) {
+	const response = await axios.post(generateUrl('/apps/learning/api/notices/{courseId}/assignees', { courseId }), { userIds })
+	return response.data
+}
+
+/**
+ * Ends a person's direct assignment (member_ref from the list or the report).
+ *
+ * @param {number} courseId - the notice course
+ * @param {string} memberRef - the person's handle
+ * @return {Promise<object>} the people afterwards
+ */
+export async function removeNoticeAssignee(courseId, memberRef) {
+	const response = await axios.delete(generateUrl('/apps/learning/api/notices/{courseId}/assignees/{memberRef}', { courseId, memberRef }))
+	return response.data
+}
+
+/**
+ * The report: counts per document and the state of every person. Filters are optional.
+ *
+ * @param {number} courseId - the notice course
+ * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, left; one document
+ * @return {Promise<object>} the report
+ */
+export async function fetchNoticeReport(courseId, { status = '', documentId = null } = {}) {
+	const params = {}
+	if (status) params.status = status
+	if (documentId) params.document_id = documentId
+	const response = await axios.get(generateUrl('/apps/learning/api/notices/{courseId}/report', { courseId }), { params })
+	return response.data
+}

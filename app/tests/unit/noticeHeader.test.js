@@ -199,4 +199,17 @@ describe('NoticeHeader', () => {
 		expect(host.querySelector('[data-test="notice-publish-needs-save"]')).toBeNull()
 		expect(host.querySelector('[data-test="notice-publish"]').disabled).toBe(false)
 	})
+
+	it('renders the learner\'s view of GET /me: the text and the due date, overdue after it passed', async () => {
+		// the shape NoticeReportService::forLearner() sends (WP3)
+		const me = { course_id: 42, body_md: 'Bitte lesen.', timezone: 'Europe/Berlin', published_at: 1_772_000_000, assigned_at: 1_772_000_000, overall: 'open', due_at: 1_772_900_000, documents: [] }
+		const open = await mount({ courseId: 42, notice: me, now: 1_772_800_000 })
+		expect(open.host.querySelector('[data-test="notice-body-view"]').textContent).toContain('Bitte lesen.')
+		expect(open.host.querySelector('[data-test="notice-due"]').textContent).toContain('Bitte bis')
+		expect(open.host.querySelector('[data-test="notice-body"]'), 'no editor for learners').toBeNull()
+		app.unmount()
+		host.remove()
+		const late = await mount({ courseId: 42, notice: { ...me, overall: 'overdue' }, now: 1_773_000_000 })
+		expect(late.host.querySelector('[data-test="notice-due"]').textContent).toContain('Überfällig seit')
+	})
 })

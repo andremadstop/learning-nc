@@ -407,6 +407,8 @@
 		</div>
 
 		<div v-else-if="currentSubTab === 'materials'" class="tab-content materials-section student-videos-section">
+			<!-- Course type "notice": the text and the next due date above the documents -->
+			<NoticeHeader v-if="isNotice && noticeMe" :course-id="courseId" :notice="noticeMe" />
 			<template v-if="normalizedCourseVideos.length > 0">
 				<!-- GitHub #35 (B4): the lock is named only when the course switched it on, and it
 					locks the exam only. -->
@@ -465,6 +467,24 @@
 							@progress="onItemProgress" />
 
 						<template v-else-if="item.sourceType === 'document'">
+							<!-- Course type "notice": state, version, what changed and the due date -->
+							<div
+								v-if="isNotice && noticeDocuments[item.id]"
+								class="video-item__notice-meta"
+								:data-test="'notice-document-' + item.id">
+								<span
+									class="notice-status-chip"
+									:class="'notice-status-chip--' + noticeDocuments[item.id].status"
+									:data-test="'notice-document-status-' + item.id">{{ noticeStatusLabel(noticeDocuments[item.id].status) }}</span>
+								<span>{{ noticeVersionLine(noticeDocuments[item.id]) }}</span>
+								<span v-if="noticeDueLine(noticeDocuments[item.id])" :data-test="'notice-document-due-' + item.id">{{ noticeDueLine(noticeDocuments[item.id]) }}</span>
+							</div>
+							<p
+								v-if="isNotice && noticeDocuments[item.id] && noticeDocuments[item.id].change_note"
+								class="video-item__notice"
+								:data-test="'notice-document-note-' + item.id">
+								{{ t('learning', 'Was ist neu: {note}', { note: noticeDocuments[item.id].change_note }) }}
+							</p>
 							<!-- GitHub #75: why a confirmed document is open again -->
 							<p
 								v-if="documentState(item) === 'updated'"
@@ -530,7 +550,7 @@
 				</div>
 
 				<!-- GitHub #90 (U2): learners get has_material_folder, not the folder path -->
-				<template v-if="course && (course.material_folder || course.has_material_folder)">
+				<template v-if="!isNotice && course && (course.material_folder || course.has_material_folder)">
 					<h4 class="materials-heading">
 						{{ t('learning', 'Weiteres Lernmaterial') }}
 					</h4>
@@ -810,7 +830,9 @@ import RequiredContentSettings from './RequiredContentSettings.vue'
 import WiresharkLite from './WiresharkLite.vue'
 import { TOOL_CATALOG, courseToolIds } from '../utils/toolCatalog.js'
 import { abschlussTabIds, isNoticeCourse, kommunikationTabIds, lernraumTabIds, materialsNextStep, previewsCourseAsStudent } from '../utils/courseView.js'
-import { fetchNotice } from '../services/noticeApi.js'
+import { fetchMyNotice, fetchNotice } from '../services/noticeApi.js'
+import { confirmDescribedBy as describedByForConfirm, confirmedByResponse, confirmFailure, maySendConfirm, needsOpen as needsDocumentOpen } from '../utils/documentConfirmFlow.js'
+import { formatNoticeDate, noticeDocumentsByContent, noticeStatusLabel } from '../utils/noticeView.js'
 import { getPassStatus } from '../services/CourseService.js'
 import { attemptsLeft } from '../utils/certificationCycle.js'
 import { nextStartFor, nextStartText, waitCountdownText, waitSecondsUntil } from '../utils/examWait.js'
@@ -976,6 +998,8 @@ export default {
 			// Course type "notice": the instructors' view of the notice (NoticeService::managerView)
 			noticeView: null,
 			noticeLoadError: false,
+			// Course type "notice": the learner's view (NoticeReportService::forLearner)
+			noticeMe: null,
 			// bumped after an upload or a new version, so the document list reads the files again
 			noticeMaterialsKey: 0,
 		}
@@ -994,6 +1018,14 @@ export default {
 		// the notice editor is needed while an instructor looks at the notice's documents
 		needsNoticeView() {
 			return this.isNotice && this.isInstructor && this.currentSubTab === 'materials'
+		},
+		// the learner's own state of the notice (text, due dates, versions)
+		needsMyNotice() {
+			return this.isNotice && !this.isInstructor && this.currentSubTab === 'materials'
+		},
+		/** Course type "notice": the learner's state per document, by content id. */
+		noticeDocuments() {
+			return noticeDocumentsByContent(this.noticeMe)
 		},
 		visibleSubTabs() {
 			const labels = {
@@ -1282,6 +1314,14 @@ export default {
 	},
 
 	watch: {
+		needsMyNotice: {
+			immediate: true,
+			handler(needed) {
+				if (needed && this.noticeMe === null) {
+					this.loadMyNotice()
+				}
+			},
+		},
 		needsNoticeView: {
 			immediate: true,
 			handler(needed) {
@@ -1371,6 +1411,31 @@ export default {
 			} catch (e) {
 				this.noticeLoadError = true
 			}
+		},
+		/**
+		 * Course type "notice": the learner's view (text, due dates, versions). An instructor in the
+		 * student view gets 404 (nobody assigns the instructors): then the list shows without it.
+		 */
+		async loadMyNotice() {
+			try {
+				this.noticeMe = await fetchMyNotice(this.courseId)
+			} catch (e) {
+				this.noticeMe = null
+			}
+		},
+		noticeStatusLabel,
+		/** "Version 2 vom 3.12.2026" for a document of a notice. */
+		noticeVersionLine(doc) {
+			return t('learning', 'Version {n} vom {date}', { n: doc.version_no, date: formatNoticeDate(doc.version_published_at, this.noticeMe?.timezone) })
+		},
+		/** The due line of one document: by when, or since when overdue. */
+		noticeDueLine(doc) {
+			if (!doc.due_at || !['open', 'overdue'].includes(doc.status)) {
+				return ''
+			}
+			return doc.status === 'overdue'
+				? t('learning', 'Überfällig seit {date}', { date: formatNoticeDate(doc.due_at, this.noticeMe?.timezone) })
+				: t('learning', 'Fällig am {date}', { date: formatNoticeDate(doc.due_at, this.noticeMe?.timezone) })
 		},
 		/** After an upload or a new version: the notice view and the document list again. */
 		async onNoticeDocumentsChanged() {
@@ -1504,16 +1569,10 @@ export default {
 		},
 		/** GitHub #86: the confirmation waits for an open of this version in this cycle. */
 		needsOpen(item) {
-			return item.sourceType === 'document' && item.openRequired === true && item.opened !== true && !this.isItemComplete(item.id)
+			return needsDocumentOpen(item, this.isItemComplete(item.id))
 		},
 		confirmDescribedBy(item) {
-			if (this.isItemComplete(item.id)) {
-				return undefined
-			}
-			if (!this.documentUrl(item)) {
-				return 'document-unavailable-' + item.id
-			}
-			return this.needsOpen(item) && !this.previewsAsStudent ? 'document-open-first-' + item.id : undefined
+			return describedByForConfirm(item, { completed: this.isItemComplete(item.id), hasUrl: Boolean(this.documentUrl(item)), previewsAsStudent: this.previewsAsStudent })
 		},
 		/**
 		 * GitHub #86: the file opens in a new tab, whose request records the open. Read the state
@@ -1607,7 +1666,7 @@ export default {
 		},
 		async markDocumentRead(item) {
 			// GitHub #75 (review): a document nobody can open is not confirmed as read
-			if (item.sourceType !== 'document' || this.isItemComplete(item.id) || this.previewsAsStudent || !this.documentUrl(item)) {
+			if (!maySendConfirm(item, { completed: this.isItemComplete(item.id), hasUrl: Boolean(this.documentUrl(item)), previewsAsStudent: this.previewsAsStudent })) {
 				return
 			}
 			this.documentPending = { ...this.documentPending, [item.id]: true }
@@ -1617,21 +1676,25 @@ export default {
 					{ contentId: item.id },
 				)
 				// Server decides completion; a 200 with completed flips the gate.
-				const completed = response.data?.completed !== false
+				const completed = confirmedByResponse(response.data)
 				this.setItemStatus(item.id, { completed })
 				if (completed) {
 					this.$emit('gate-updated', { contentId: item.id, completed: true })
+					// Course type "notice": the state and due line of the confirmed document
+					if (this.isNotice) {
+						this.loadMyNotice()
+					}
 				}
 			} catch (e) {
 				// GitHub #75 (review): the server could not read the file; nothing was recorded
-				const code = e?.response?.status === 409 ? e.response.data?.code : null
-				if (code === 'document_not_opened') {
+				const failure = confirmFailure(e)
+				if (failure === 'not_opened') {
 					// GitHub #86: e.g. the file was replaced since the learner opened it
 					this.$emit('error', t('learning', 'Öffne das Dokument zuerst. Danach kannst du es als gelesen bestätigen.'))
 					this.refreshDocumentStates()
 					return
 				}
-				this.$emit('error', code === 'document_unavailable'
+				this.$emit('error', failure === 'unavailable'
 					? t('learning', 'Das Dokument kann gerade nicht geöffnet werden. Es wurde nichts bestätigt. Wende dich bitte an deine Lehrkraft.')
 					: t('learning', 'Dokument konnte nicht als gelesen markiert werden.'))
 			} finally {
@@ -2557,6 +2620,39 @@ export default {
 	margin-top: 32px;
 	padding-top: 16px;
 	border-top: 1px solid var(--color-border);
+}
+
+/* Course type "notice": state, version and due date of a document (logical properties for RTL) */
+.video-item__notice-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 12px;
+	margin-block: 4px;
+	color: var(--color-text-maxcontrast);
+}
+
+.notice-status-chip {
+	border: 1px solid transparent;
+	padding-block: 2px;
+	padding-inline: 8px;
+	border-radius: var(--border-radius-pill);
+	font-weight: 600;
+	background: var(--color-background-dark);
+	color: var(--color-main-text);
+}
+
+.notice-status-chip--on_time,
+.notice-status-chip--late {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-success);
+	color: var(--color-success-text);
+}
+
+.notice-status-chip--overdue {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-error);
+	color: var(--color-error-text);
 }
 
 .video-item__notice {

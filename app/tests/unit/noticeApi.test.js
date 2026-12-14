@@ -8,7 +8,7 @@ import axios from '@nextcloud/axios'
 // on both sides: what the frontend sends, and what NoticeController reads. A key only one side
 // knows would answer 200/201 and do the wrong thing silently (request-payload contracts).
 
-vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
+vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: vi.fn((url, p = {}) => '/index.php' + url.replace(/\{(\w+)\}/g, (_, k) => String(p[k]))) }))
 
 const api = await import('../../src/services/noticeApi.js')
@@ -62,5 +62,26 @@ describe('notice API: request bodies', () => {
 		for (const key of ['body_md', 'deadline_days', 'reminder_offsets']) {
 			expect(CONTROLLER, key).toMatch(new RegExp(`array_key_exists\\('${key}', \\$params\\)`))
 		}
+	})
+
+	it('assigns people with the key the controller reads (userIds)', async () => {
+		await api.addNoticeAssignees(42, ['lea', 'tom'])
+		expect(axios.post).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/assignees', { userIds: ['lea', 'tom'] })
+		expect(CONTROLLER).toMatch(/\$params\['userIds'\]/)
+	})
+
+	it('removes a person by member_ref in the path', async () => {
+		axios.delete.mockResolvedValue({ data: {} })
+		await api.removeNoticeAssignee(42, 'abc123')
+		expect(axios.delete).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/assignees/abc123')
+	})
+
+	it('asks the report with the filters as query parameters the controller names', async () => {
+		axios.get.mockResolvedValue({ data: {} })
+		await api.fetchNoticeReport(42, { status: 'late', documentId: 7 })
+		expect(axios.get).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/report', { params: { status: 'late', document_id: 7 } })
+		await api.fetchNoticeReport(42)
+		expect(axios.get.mock.calls[1][1]).toEqual({ params: {} })
+		expect(CONTROLLER).toMatch(/function report\(int \$courseId, string \$status = '', int \$document_id = 0\)/)
 	})
 })

@@ -432,9 +432,10 @@ class CourseEnrollmentService {
 
     /**
      * With "share only with own groups", a non-admin may only enrol accounts that share one of
-     * their (not excluded) groups, as core's UserPlugin allows for sharing.
+     * their (not excluded) groups, as core's UserPlugin allows for sharing. Also the rule for
+     * assigning a person to a notice (NoticeAssignmentService).
      */
-    private function mayEnrolUser(string $uid, string $actorId): bool {
+    public function mayEnrolUser(string $uid, string $actorId): bool {
         if ($uid === $actorId || !$this->shareManager->shareWithGroupMembersOnly() || $this->isAdmin($actorId)) {
             return true;
         }

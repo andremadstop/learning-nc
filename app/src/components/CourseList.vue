@@ -85,6 +85,12 @@
 							<!-- GitHub #64: the title is the card's button; the card itself stays clickable for the mouse but holds the action menu, so it is no button itself. -->
 							<button type="button" class="course-title course-card-open" @click.stop="$emit('selectCourse', course)">{{ course.title }}</button>
 							<span v-if="isNoticeCourse(course)" class="notice-badge" data-test="notice-badge">{{ t('learning', 'Aushang') }}</span>
+							<!-- Course type "notice": the learner's state and the next due date -->
+							<span
+								v-if="isNoticeCourse(course) && course.notice_state"
+								class="notice-state-chip"
+								:class="'notice-state-chip--' + course.notice_state"
+								data-test="notice-state">{{ noticeStatusLabel(course.notice_state) }}</span>
 							<span v-if="course.member_role" class="role-badge">
 								{{ course.member_role }}
 							</span>
@@ -98,6 +104,9 @@
 							</span>
 							<span v-if="!isNoticeCourse(course)" class="meta-item">
 								{{ t('learning', '{n} pools', { n: course.pool_count || 0 }) }}
+							</span>
+							<span v-if="isNoticeCourse(course) && course.next_due_at" class="meta-item" data-test="notice-next-due">
+								{{ t('learning', 'Fällig am {date}', { date: formatNoticeDate(course.next_due_at, course.notice_timezone) }) }}
 							</span>
 						</div>
 					</div>
@@ -324,6 +333,7 @@ import CourseArchiveExplanation from './CourseArchiveExplanation.vue'
 import { showSuccess, showError } from '@nextcloud/dialogs'
 import hintMixin from '../hintMixin.js'
 import { isNoticeCourse, noticeDuePreview, NOTICE_DEADLINE_CHOICES, NOTICE_DEFAULT_DEADLINE_DAYS } from '../utils/courseView.js'
+import { formatNoticeDate, noticeStatusLabel } from '../utils/noticeView.js'
 
 export default {
 	name: 'CourseList',
@@ -452,6 +462,8 @@ export default {
 
 	methods: {
 		isNoticeCourse,
+		noticeStatusLabel,
+		formatNoticeDate,
 
 		async fetchCourses() {
 			this.loading = true
@@ -1064,6 +1076,28 @@ export default {
 
 .notice-deadline__free input {
 	inline-size: 6em;
+}
+
+.notice-state-chip {
+	border: 1px solid transparent;
+	padding-block: 2px;
+	padding-inline: 8px;
+	border-radius: var(--border-radius-pill);
+	font-size: 0.85em;
+	font-weight: 600;
+	background: var(--color-background-dark);
+}
+
+.notice-state-chip--overdue {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-error);
+	color: var(--color-error-text);
+}
+
+.notice-state-chip--confirmed {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-success);
+	color: var(--color-success-text);
 }
 
 .notice-badge {
