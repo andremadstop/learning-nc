@@ -7,6 +7,7 @@ use OCA\Learning\Activity\ActivityPublisher;
 use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
+use OCA\Learning\Service\Notice\NoticePolicy;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Collaboration\Collaborators\ISearch;
@@ -82,6 +83,7 @@ class CourseEnrollmentService {
         if (!in_array($role, self::ROLES, true)) {
             $role = 'student';
         }
+        $this->assertRoleFitsCourseType($course, $role);
 
         $uid = $this->canonicalUid($typedUid);
         if ($uid === null) {
@@ -149,6 +151,7 @@ class CourseEnrollmentService {
         if (!in_array($role, self::ROLES, true)) {
             throw new \InvalidArgumentException('invalid_role');
         }
+        $this->assertRoleFitsCourseType($course, $role);
         $userIds = $this->normalizeIds($userIds);
         $groupIds = $this->normalizeIds($groupIds);
         if ($userIds === [] && $groupIds === []) {
@@ -205,6 +208,18 @@ class CourseEnrollmentService {
     }
 
     /**
+     * Learners of a notice course are assigned to the notice (with a deadline each), never
+     * enrolled as plain members; co-instructors are added here as on any course.
+     *
+     * @throws Notice\CourseTypeException role student on a notice course
+     */
+    private function assertRoleFitsCourseType(Course $course, string $role): void {
+        if ($role !== 'instructor') {
+            NoticePolicy::assertNotNotice($course);
+        }
+    }
+
+    /**
      * Pre-flight for the course form, run BEFORE the course is saved: throws unless the caller may
      * enrol this group (it exists, the rules let them use it) and it is small enough to be
      * enrolled in one step. Returns the group's canonical id, which is what gets stored: group
@@ -233,6 +248,7 @@ class CourseEnrollmentService {
      * @throws \InvalidArgumentException the group is larger than one enrolment may be
      */
     public function enrolGroupSnapshot(Course $course, string $groupId, string $actorId): array {
+        NoticePolicy::assertNotNotice($course);
         $group = $this->usableGroup($groupId, $actorId);
         if ($group === null) {
             throw new GroupUnavailableException([$groupId]);

@@ -40,6 +40,53 @@ export function previewsCourseAsStudent(course, actsAsInstructor) {
 }
 
 /**
+ * Whether the course is a notice ("Aushang"): documents to read and confirm by a deadline,
+ * without lessons, exams or games. The server sets course_type once on create; a course from
+ * before the type existed has none and is a normal course.
+ *
+ * @param {object|null|undefined} course - the course detail or list entry (snake_case fields)
+ * @return {boolean}
+ */
+export function isNoticeCourse(course) {
+	return course?.course_type === 'notice'
+}
+
+/** Notices: the deadline a new notice starts with, and the quick choices next to the free field. */
+export const NOTICE_DEFAULT_DEADLINE_DAYS = 10
+export const NOTICE_DEADLINE_CHOICES = Object.freeze([7, 10, 14, 30])
+
+/**
+ * The due date of someone assigned to a new notice right now: the end (23:59:59) of the day
+ * `days` calendar days ahead, in the browser's timezone, as the server counts it in the notice's
+ * zone. Calendar days, not days × 24 h, so a daylight saving change does not move the day.
+ *
+ * @param {number|string|null|undefined} days - the deadline in days; only whole numbers 1..365 count
+ * @param {Date} [now] - the assignment time
+ * @return {Date|null} null for anything outside 1..365
+ */
+export function noticeDuePreview(days, now = new Date()) {
+	const n = typeof days === 'string' && days.trim() !== '' ? Number(days) : days
+	if (!Number.isInteger(n) || n < 1 || n > 365) {
+		return null
+	}
+	const due = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, 23, 59, 59)
+	return due
+}
+
+/**
+ * The mega-tab ids of a notice course, in display order. Instructors get the notice itself (its
+ * documents, in the Lernraum's materials leaf: "Aushang"), the assignment and report area
+ * (Teilnehmer: "Zuweisung & Bericht") and the administration; learners get the notice only.
+ * CourseDetail gives them their labels.
+ *
+ * @param {boolean} actsAsInstructor - see actsAsCourseInstructor()
+ * @return {string[]}
+ */
+export function noticeMegaTabs(actsAsInstructor) {
+	return actsAsInstructor === true ? ['lernraum', 'teilnehmer', 'verwaltung'] : ['lernraum']
+}
+
+/**
  * GitHub #75: leaves that moved. A bookmark on the old required-content tab of learners
  * ('videos') or of the course administration ('required-content') opens the learning materials.
  */
@@ -63,6 +110,10 @@ export const LEGACY_TAB_ALIASES = Object.freeze({
  * @return {string[]}
  */
 export function lernraumTabIds(course, { actsAsInstructor = false, hasCourseTools = false, hasVideos = false, aiEnabled = false } = {}) {
+	// A notice has its documents and nothing else, for both roles.
+	if (isNoticeCourse(course)) {
+		return ['materials']
+	}
 	if (actsAsInstructor) {
 		const tabs = ['pools']
 		if (hasCourseTools) tabs.push('tools')
@@ -108,6 +159,10 @@ export function lernraumTabIds(course, { actsAsInstructor = false, hasCourseTool
  *   longer changes anything (GitHub #70)
  */
 export function wettbewerbTabIds(course, { gamificationEnabled = true } = {}) {
+	// A notice has no competition, whatever the admin switch says (and a deep link finds no leaf).
+	if (isNoticeCourse(course)) {
+		return []
+	}
 	const modeConfig = course?.mode_config || {}
 	const gameOn = gamificationEnabled !== false
 	const enabled = (key) => gameOn && modeConfig[key] !== false
@@ -153,6 +208,10 @@ export function learnerHasProgressTab(course, gamificationEnabled = true) {
  * @return {string[]}
  */
 export function teilnehmerTabIds(course, { actsAsInstructor = false, gamificationEnabled = true } = {}) {
+	// A notice: its instructors manage the people (co-instructors for now), learners have no area.
+	if (isNoticeCourse(course)) {
+		return actsAsInstructor ? ['members'] : []
+	}
 	if (actsAsInstructor) {
 		return ['members', 'classbook', 'progress', 'heatmap', 'weak-questions', 'class-profile', 'summary']
 	}
@@ -175,6 +234,8 @@ export function teilnehmerTabIds(course, { actsAsInstructor = false, gamificatio
  * @return {string[]}
  */
 export function abschlussTabIds(course, { actsAsInstructor = false } = {}) {
+	// A notice has no completion area: no certificate, no summary.
+	if (isNoticeCourse(course)) return []
 	if (actsAsInstructor) return []
 	return shouldShowCompletionTab(course) ? ['summary'] : []
 }
@@ -196,6 +257,10 @@ export function abschlussTabIds(course, { actsAsInstructor = false } = {}) {
  * @return {string[]}
  */
 export function kommunikationTabIds(course, { actsAsInstructor = false, aiEnabled = false } = {}) {
+	// A notice has no communication area for either role.
+	if (isNoticeCourse(course)) {
+		return []
+	}
 	if (actsAsInstructor) {
 		return ['announcements', 'feed', 'requests']
 	}

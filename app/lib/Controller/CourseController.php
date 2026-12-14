@@ -14,6 +14,9 @@ use OCA\Learning\Service\ExamScope;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\GroupUnavailableException;
 use OCA\Learning\Service\NotFoundException;
+use OCA\Learning\Service\Notice\CourseTypeException;
+use OCA\Learning\Service\Notice\NoticePolicy;
+use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\PoolViewOnlyException;
 use OCA\Learning\Service\PassCriteriaService;
 use OCA\Learning\Service\RoleService;
@@ -118,11 +121,30 @@ class CourseController extends Controller {
 
     #[NoAdminRequired]
     #[UserRateLimit(limit: 20, period: 60)]
-    public function create(string $title, ?string $description = null, ?string $ncGroupId = null, ?string $profile = null): DataResponse {
+    public function create(string $title, ?string $description = null, ?string $ncGroupId = null, ?string $profile = null, ?int $deadlineDays = null): DataResponse {
         // GitHub #67: the course profile is a preselection of the course switches. An unknown
         // value is refused before anything is saved, instead of quietly creating an IT course.
         if ($profile !== null && !in_array($profile, CourseService::COURSE_PROFILES, true)) {
             return new DataResponse(['error' => 'Unknown course profile', 'code' => 'unknown_profile'], Http::STATUS_BAD_REQUEST);
+        }
+        // A notice course: the deadline is checked here, and it gets no course group (its people
+        // are assigned to the notice, not enrolled as a snapshot of a group).
+        if ($profile === CourseService::PROFILE_NOTICE) {
+            if ($ncGroupId !== null && trim($ncGroupId) !== '') {
+                return $this->notForNotice();
+            }
+            try {
+                $deadlineDays = NoticeService::normalizeDeadlineDays($deadlineDays);
+            } catch (\InvalidArgumentException $e) {
+                return new DataResponse([
+                    'error' => 'Deadline must be 1-365 days',
+                    'code' => 'invalid_deadline',
+                    'min' => NoticeService::MIN_DEADLINE_DAYS,
+                    'max' => NoticeService::MAX_DEADLINE_DAYS,
+                ], Http::STATUS_BAD_REQUEST);
+            }
+        } else {
+            $deadlineDays = null;
         }
         // GitHub #35: the group field promised auto-enrolment and did nothing. Now the group's
         // current members are enrolled when the course is saved. The group is checked BEFORE the
@@ -139,7 +161,7 @@ class CourseController extends Controller {
             }
         }
         try {
-            $course = $this->courseService->create($title, $description, $groupId !== '' ? $groupId : null, $this->userId, $profile);
+            $course = $this->courseService->create($title, $description, $groupId !== '' ? $groupId : null, $this->userId, $profile, $deadlineDays);
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to create course'], Http::STATUS_BAD_REQUEST);
         }
@@ -148,6 +170,11 @@ class CourseController extends Controller {
             $data['enrollment'] = $this->enrolGroupSnapshot($course, $groupId);
         }
         return new DataResponse($data, Http::STATUS_CREATED);
+    }
+
+    /** 409 for an action a notice course does not offer (NoticePolicy). */
+    private function notForNotice(): DataResponse {
+        return new DataResponse(['error' => CourseTypeException::CODE, 'code' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
     }
 
     /**
@@ -210,6 +237,9 @@ class CourseController extends Controller {
                 $requested = trim($ncGroupId);
                 $current = (string)($existing->getNcGroupId() ?? '');
                 if ($requested !== $current) {
+                    if (NoticePolicy::isNotice($existing)) {
+                        return $this->notForNotice();
+                    }
                     $groupId = $requested;
                     if ($groupId !== '') {
                         $rejected = null;
@@ -256,6 +286,8 @@ class CourseController extends Controller {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
         } catch (\OCA\Learning\Service\ForbiddenException $e) {
             return new DataResponse(['error' => 'Access denied'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return $this->notForNotice();
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to update video gate'], Http::STATUS_BAD_REQUEST);
         }
@@ -296,6 +328,8 @@ class CourseController extends Controller {
             return new DataResponse(['error' => 'Course not found', 'code' => 'course_not_found'], Http::STATUS_NOT_FOUND);
         } catch (PoolViewOnlyException $e) {
             return new DataResponse(['error' => 'Only the owner or editors can add this pool to a course', 'code' => 'pool_view_only'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return $this->notForNotice();
         } catch (ForbiddenException $e) {
             return new DataResponse(['error' => 'No permission', 'code' => 'no_permission'], Http::STATUS_FORBIDDEN);
         } catch (NotFoundException $e) {
@@ -385,6 +419,8 @@ class CourseController extends Controller {
             return new DataResponse($member, Http::STATUS_CREATED);
         } catch (\OCP\AppFramework\Db\DoesNotExistException $e) {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
+        } catch (CourseTypeException $e) {
+            return $this->notForNotice();
         } catch (\Exception $e) {
             // FIX-LO-1: Return 403 for auth/group errors, 400 for others
             $msg = $e->getMessage();
@@ -703,6 +739,8 @@ class CourseController extends Controller {
             return new DataResponse(['mode_config' => $config]);
         } catch (\OCA\Learning\Service\ForbiddenException $e) {
             return new DataResponse(['error' => 'No permission'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return $this->notForNotice();
         } catch (\OCP\AppFramework\Db\DoesNotExistException $e) {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
         } catch (\Exception $e) {
@@ -722,6 +760,9 @@ class CourseController extends Controller {
             $course = $this->courseMapper->findById($courseId);
             if (!$this->canManageCourse($course, $this->userId)) {
                 return new DataResponse(['error' => 'No permission'], Http::STATUS_FORBIDDEN);
+            }
+            if (NoticePolicy::isNotice($course)) {
+                return $this->notForNotice();
             }
 
             $course->setExamDate($this->normalizeExamDate($examDate));
@@ -769,6 +810,9 @@ class CourseController extends Controller {
             $course = $this->courseMapper->findById($courseId);
             if (!$this->canManageCourse($course, $this->userId)) {
                 return new DataResponse(['error' => 'No permission'], Http::STATUS_FORBIDDEN);
+            }
+            if (NoticePolicy::isNotice($course)) {
+                return $this->notForNotice();
             }
 
             // GitHub #43: introduction text, element switches and signer of the certificate.
@@ -948,6 +992,9 @@ class CourseController extends Controller {
             $course = $this->courseMapper->findById($courseId);
             if (!$this->canManageCourse($course, $this->userId)) {
                 return new DataResponse(['error' => 'No permission'], Http::STATUS_FORBIDDEN);
+            }
+            if (NoticePolicy::isNotice($course)) {
+                return $this->notForNotice();
             }
             if ($practiceQuestions !== null && ($practiceQuestions < 1 || $practiceQuestions > 500)) {
                 return new DataResponse(['error' => 'practice_questions must be 1–500'], Http::STATUS_BAD_REQUEST);

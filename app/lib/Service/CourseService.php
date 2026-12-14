@@ -21,6 +21,11 @@ use OCP\IUserManager;
 use OCA\Learning\Service\FeedService;
 use OCA\Learning\Service\NotFoundException;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\CourseTypeException;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
+use OCA\Learning\Service\Notice\NoticeDocumentService;
+use OCA\Learning\Service\Notice\NoticePolicy;
+use OCA\Learning\Service\Notice\NoticeService;
 
 class CourseService {
     /**
@@ -54,7 +59,33 @@ class CourseService {
     /** GitHub #67: the course profiles offered when a course is created. */
     public const PROFILE_IT = 'it';
     public const PROFILE_MANDATORY = 'mandatory';
-    public const COURSE_PROFILES = [self::PROFILE_IT, self::PROFILE_MANDATORY];
+    /** A notice course: documents to read and confirm by a deadline, nothing else. */
+    public const PROFILE_NOTICE = 'notice';
+    public const COURSE_PROFILES = [self::PROFILE_IT, self::PROFILE_MANDATORY, self::PROFILE_NOTICE];
+
+    /** learning_courses.course_type, set once on create (NoticePolicy holds the same values). */
+    public const COURSE_TYPE_COURSE = NoticePolicy::COURSE_TYPE_COURSE;
+    public const COURSE_TYPE_NOTICE = NoticePolicy::COURSE_TYPE_NOTICE;
+
+    /**
+     * Mode config of a notice course: every learning and game mode off. A notice course has no
+     * pools, so nothing could use them; the mode settings themselves are refused (NoticePolicy).
+     */
+    private const MODE_CONFIG_NOTICE = [
+        'training' => false,
+        'leitner' => false,
+        'exam' => false,
+        'duel' => false,
+        'gameshow' => false,
+        'league' => false,
+        'abenteuer' => false,
+        'course_summary' => false,
+        'tools' => false,
+        'classbook' => false,
+        'buddies' => false,
+        'linkedin' => false,
+        'credential_download' => false,
+    ];
 
     /**
      * GitHub #67: mode config of a course created with the profile "mandatory training with
@@ -107,6 +138,14 @@ class CourseService {
     /** GitHub #68: exam standings for courses without Leitner; optional so older tests keep building the service. */
     private ?PassCriteriaService $passCriteria;
     private ?AssignmentService $assignmentService;
+    /*
+     * The notice services are resolved when first needed, not injected: they need this service
+     * themselves (assertInstructorOfCourse), and a constructor dependency would close a cycle.
+     * useNoticeServices() hands them in directly (tests).
+     */
+    private ?NoticeService $noticeService = null;
+    private ?NoticeDocumentService $noticeDocuments = null;
+    private ?NoticeAssignmentService $noticeAssignments = null;
 
     public function __construct(
         CourseMapper $courseMapper,
@@ -813,6 +852,9 @@ class CourseService {
      */
     public function setRequiredContentOptions(int $courseId, string $userId, ?bool $gateEnabled, ?bool $reconfirmPerCycle, ?bool $openBeforeConfirm = null): Course {
         $course = $this->assertInstructorOfCourse($courseId, $userId);
+        // Fixed on a notice course (no exam to gate, open before confirm always on); switching
+        // open_before_confirm off would also delete the opens below.
+        NoticePolicy::assertNotNotice($course);
         if ($gateEnabled !== null) {
             $course->setVideoGateEnabled($gateEnabled);
         }
@@ -1115,9 +1157,12 @@ class CourseService {
      * @param ?string $profile GitHub #67: 'it' (or null) = the defaults as before, 'mandatory' =
      *                         mandatory training with certificate (MODE_CONFIG_MANDATORY, certification
      *                         switched on). Only a preselection: the profile itself is not stored.
-     * @throws \InvalidArgumentException for an unknown profile
+     *                         'notice' = a notice course; this one IS stored, as course_type, and
+     *                         never changes afterwards.
+     * @param ?int $deadlineDays notice courses only: days until a confirmation is due (null = 10)
+     * @throws \InvalidArgumentException for an unknown profile, or 'invalid_deadline'
      */
-    public function create(string $title, ?string $description, ?string $ncGroupId, string $userId, ?string $profile = null): Course {
+    public function create(string $title, ?string $description, ?string $ncGroupId, string $userId, ?string $profile = null, ?int $deadlineDays = null): Course {
         if (!$this->roleService->isInstructor($userId)) {
             throw new \Exception('Only instructors can create courses');
         }
@@ -1148,6 +1193,10 @@ class CourseService {
         $course->setCreatedAt($now);
         $course->setUpdatedAt($now);
         $course->setAllowedCampaigns(json_encode(['solarwinds', 'wannacry', 'log4shell', 'phishing_friday', 'ransomware']));
+        $course->setCourseType($profile === self::PROFILE_NOTICE ? self::COURSE_TYPE_NOTICE : self::COURSE_TYPE_COURSE);
+        if ($profile === self::PROFILE_NOTICE) {
+            return $this->createNotice($course, $ncGroupId, $deadlineDays);
+        }
         // GitHub #36: on an instance without gamification a new course starts without the
         // competition modes; the instructor can still switch them on. With gamification on the
         // mode config stays empty (= the defaults), as before. Existing courses are not touched.
@@ -1170,6 +1219,85 @@ class CourseService {
         }
 
         return $this->courseMapper->insert($course);
+    }
+
+    /**
+     * The notice part of create(): its fixed switches, the settings row (deadline, timezone
+     * snapshot) and the server-made document folder, all or nothing. A notice course has no
+     * course group (groups are assigned to the notice instead, continuously).
+     */
+    private function createNotice(Course $course, ?string $ncGroupId, ?int $deadlineDays): Course {
+        if ($ncGroupId !== null && $ncGroupId !== '') {
+            throw new CourseTypeException('A notice course has no course group');
+        }
+        $deadlineDays = NoticeService::normalizeDeadlineDays($deadlineDays);
+        $course->setModeConfig(json_encode(self::MODE_CONFIG_NOTICE));
+        $course->setCertEnabled(false);
+        $course->setVideoGateEnabled(false);
+        $course->setReconfirmPerCycle(false);
+        // A notice is confirmed only after the document was opened (spec: fixed for notices).
+        $course->setOpenBeforeConfirm(true);
+
+        // Course row and notice row in one transaction.
+        $this->db->beginTransaction();
+        try {
+            /** @var Course $course */
+            $course = $this->courseMapper->insert($course);
+            $this->noticeService()->createFor($course, $deadlineDays);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+
+        // The folder only after the commit: the files layer writes its own rows (file cache) over
+        // the same connection, and an error it catches inside our transaction would turn the
+        // COMMIT into a silent rollback on PostgreSQL. If the folder fails, both rows go again.
+        try {
+            $this->noticeDocuments()->ensureFolder($course);
+        } catch (\Throwable $e) {
+            $this->removeUnfinishedNotice($course);
+            throw $e;
+        }
+        return $course;
+    }
+
+    /** Compensation for a notice whose folder could not be made: no course is left behind. */
+    private function removeUnfinishedNotice(Course $course): void {
+        try {
+            $this->db->beginTransaction();
+            $qb = $this->db->getQueryBuilder();
+            $qb->delete('learning_notices')
+                ->where($qb->expr()->eq('course_id', $qb->createNamedParameter((int)$course->getId(), \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+            $qb->executeStatement();
+            $this->courseMapper->delete($course);
+            $this->db->commit();
+        } catch (\Throwable $cleanup) {
+            $this->db->rollBack();
+            \OCP\Server::get(\Psr\Log\LoggerInterface::class)->error('Notice course {id} without a folder could not be removed: {msg}', [
+                'id' => (int)$course->getId(),
+                'msg' => $cleanup->getMessage(),
+            ]);
+        }
+    }
+
+    /** @internal test seam; production resolves the notice services lazily (see the properties). */
+    public function useNoticeServices(?NoticeService $notices = null, ?NoticeDocumentService $documents = null, ?NoticeAssignmentService $assignments = null): void {
+        $this->noticeService = $notices ?? $this->noticeService;
+        $this->noticeDocuments = $documents ?? $this->noticeDocuments;
+        $this->noticeAssignments = $assignments ?? $this->noticeAssignments;
+    }
+
+    private function noticeService(): NoticeService {
+        return $this->noticeService ??= \OCP\Server::get(NoticeService::class);
+    }
+
+    private function noticeDocuments(): NoticeDocumentService {
+        return $this->noticeDocuments ??= \OCP\Server::get(NoticeDocumentService::class);
+    }
+
+    private function noticeAssignments(): NoticeAssignmentService {
+        return $this->noticeAssignments ??= \OCP\Server::get(NoticeAssignmentService::class);
     }
 
     /**
@@ -1247,6 +1375,13 @@ class CourseService {
         'learning_kudos',
         'learning_oversight',
         'learning_rag_chunks',
+        // Course type "notice": its settings, versions, groups, ledger, deadlines and reminders.
+        'learning_notices',
+        'learning_notice_versions',
+        'learning_notice_groups',
+        'learning_notice_assign',
+        'learning_notice_dues',
+        'learning_notice_reminders',
     ];
 
     /**
@@ -1322,6 +1457,7 @@ class CourseService {
         if (!$this->isInstructorOfCourse($course, $userId)) {
             throw new ForbiddenException('No permission');
         }
+        NoticePolicy::assertNotNotice($course);
 
         // FIX-HI-2: Verify pool exists AND user has access (prevents IDOR)
         if (!$this->canEditPool($poolId, $userId)) {
@@ -1418,6 +1554,13 @@ class CourseService {
             $member = $this->courseMemberMapper->findByCourseAndUser($courseId, $memberId);
         }
 
+        // A notice keeps the opens and confirmations of someone who leaves: its ledger closes the
+        // period, only the access row goes (NoticeAssignmentService).
+        if (NoticePolicy::isNotice($course)) {
+            $this->noticeAssignments()->removeDirect($course, $member);
+            return;
+        }
+
         // GitHub #86 (review): when the learner last opened the course's required documents is
         // only a precondition for a new confirmation, without evidence value; once they leave the
         // course nothing needs it. It goes with the membership, in one transaction, instead of
@@ -1442,6 +1585,8 @@ class CourseService {
      */
     public function enroll(int $courseId, string $userId): CourseMember {
         $course = $this->courseMapper->findById($courseId);
+        // A notice is assigned by its instructors; nobody assigns themselves.
+        NoticePolicy::assertNotNotice($course);
 
         // Return early if already enrolled (idempotent enrollment)
         try {
@@ -3021,6 +3166,7 @@ class CourseService {
         if (!$this->isInstructorOfCourse($course, $userId)) {
             throw new ForbiddenException('Only instructors can update course mode config');
         }
+        NoticePolicy::assertNotNotice($course);
 
         $allowed = ['training', 'leitner', 'swipe', 'exam', 'duel', 'gameshow', 'league', 'oldschool', 'abenteuer', 'course_summary', 'tools', 'classbook', 'buddies', 'linkedin', 'credential_download'];
         $clean = [];

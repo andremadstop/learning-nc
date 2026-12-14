@@ -90,6 +90,10 @@ class CourseMergeService {
         if ($sourceCourseId === $targetCourseId) {
             throw new \InvalidArgumentException('Source and target course must be different');
         }
+        // A notice course has no pools or learning history to merge, and its ledger and
+        // deadlines belong to it alone.
+        \OCA\Learning\Service\Notice\NoticePolicy::assertNotNotice($sourceCourse);
+        \OCA\Learning\Service\Notice\NoticePolicy::assertNotNotice($targetCourse);
 
         // Build pool mapping: source pool_id -> target pool_id (via chapter_key)
         $poolMapping = $this->buildPoolMapping($sourceCourseId, $targetCourseId);

@@ -4279,6 +4279,16 @@
         "Das Material konnte nicht geladen werden.": "تعذّر تحميل المادة.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "هذا الملف كبير جدًا لعرض القراءة. افتحه كنص.",
         "Als Text öffnen": "فتح كنص",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق.",
+        "Aushang": "إعلان",
+        "Zuweisung & Bericht": "التعيين والتقرير",
+        "Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.": "يبقى الإعلان إعلانًا: لا يمكن تفعيل الدروس والاختبارات وأوضاع اللعب لاحقًا.",
+        "Frist zum Bestätigen": "مهلة التأكيد",
+        "{n} Tage": "{n} يوم",
+        "Andere Zahl (1–365 Tage)": "رقم آخر (1–365 يومًا)",
+        "Fällig für heute Zugewiesene: {date}": "موعد الاستحقاق لمن يُعيَّنون اليوم: {date}",
+        "Die Frist muss zwischen 1 und 365 Tagen liegen.": "يجب أن تكون المهلة بين 1 و365 يومًا.",
+        "Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.": "قراءة المستندات وتأكيدها، بلا دروس ولا اختبار. لكل شخص مهلة للتأكيد.",
+        "People are assigned to a notice, not enrolled. Here you can only add co-instructors.": "يُعيَّن الأشخاص إلى الإعلان ولا يُسجَّلون فيه. يمكنك هنا إضافة مدرّبين مشاركين فقط."
     }
 }

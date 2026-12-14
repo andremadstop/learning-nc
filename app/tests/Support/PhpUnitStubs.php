@@ -247,6 +247,9 @@ namespace OCP {
              */
             public function getSystemValue(string $key, $default = '');
 
+            // Notices: the timezone snapshot reads default_timezone (NC 33 lib/public/IConfig.php:81).
+            public function getSystemValueString(string $key, string $default = ''): string;
+
             public function setUserValue(string $userId, string $appName, string $key, string $value);
 
             // Signature copied from NC 33's lib/public/IConfig.php (GitHub #87).
@@ -1681,6 +1684,36 @@ namespace OCP\Dashboard\Model {
             public function getItems(): array { return $this->items; }
             public function getEmptyContentMessage(): string { return $this->emptyContentMessage; }
             public function getHalfEmptyContentMessage(): string { return $this->halfEmptyContentMessage; }
+        }
+    }
+}
+
+// Notices (E1): UserDeletedListener is unit-tested. Signatures copied from NC 33's
+// lib/public/EventDispatcher/Event.php, IEventListener.php and User/Events/UserDeletedEvent.php.
+namespace OCP\EventDispatcher {
+    if (!class_exists(Event::class)) {
+        class Event {
+            private bool $propagationStopped = false;
+            public function __construct() {}
+            public function stopPropagation(): void { $this->propagationStopped = true; }
+            public function isPropagationStopped(): bool { return $this->propagationStopped; }
+        }
+    }
+    if (!interface_exists(IEventListener::class)) {
+        interface IEventListener {
+            public function handle(Event $event): void;
+        }
+    }
+}
+
+namespace OCP\User\Events {
+    use OCP\EventDispatcher\Event;
+    use OCP\IUser;
+
+    if (!class_exists(UserDeletedEvent::class)) {
+        class UserDeletedEvent extends Event {
+            public function __construct(private IUser $user) { parent::__construct(); }
+            public function getUser(): IUser { return $this->user; }
         }
     }
 }

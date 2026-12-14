@@ -4214,6 +4214,16 @@
         "Das Material konnte nicht geladen werden.": "无法加载资料。",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "此文件太大，无法在阅读视图中显示。请以文本方式打开。",
         "Als Text öffnen": "以文本方式打开",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "本 PDF 文件附带已签名的凭证（JSON）。"
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "本 PDF 文件附带已签名的凭证（JSON）。",
+        "Aushang": "公告",
+        "Zuweisung & Bericht": "分配与报告",
+        "Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.": "公告始终是公告：之后无法开启课程、考试和游戏模式。",
+        "Frist zum Bestätigen": "确认期限",
+        "{n} Tage": "{n} 天",
+        "Andere Zahl (1–365 Tage)": "其他天数（1–365 天）",
+        "Fällig für heute Zugewiesene: {date}": "今天被分配者的截止日期：{date}",
+        "Die Frist muss zwischen 1 und 365 Tagen liegen.": "期限必须在 1 到 365 天之间。",
+        "Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.": "阅读并确认文档，没有课程和考试。每个人都有确认期限。",
+        "People are assigned to a notice, not enrolled. Here you can only add co-instructors.": "人员是被分配到公告，而不是注册。这里只能添加协作讲师。"
     }
 }

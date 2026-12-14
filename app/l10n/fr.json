@@ -4227,6 +4227,16 @@
         "Das Material konnte nicht geladen werden.": "Impossible de charger le support.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "Ce fichier est trop volumineux pour la vue de lecture. Ouvre-le en texte brut.",
         "Als Text öffnen": "Ouvrir en texte brut",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "Ce fichier PDF contient l’attestation signée (JSON) en pièce jointe."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "Ce fichier PDF contient l’attestation signée (JSON) en pièce jointe.",
+        "Aushang": "Avis",
+        "Zuweisung & Bericht": "Affectation et rapport",
+        "Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.": "Un avis reste un avis : les leçons, les examens et les modes de jeu ne peuvent pas être activés plus tard.",
+        "Frist zum Bestätigen": "Délai de confirmation",
+        "{n} Tage": "{n} jours",
+        "Andere Zahl (1–365 Tage)": "Autre nombre (1–365 jours)",
+        "Fällig für heute Zugewiesene: {date}": "Échéance pour les personnes affectées aujourd'hui : {date}",
+        "Die Frist muss zwischen 1 und 365 Tagen liegen.": "Le délai doit être compris entre 1 et 365 jours.",
+        "Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.": "Lire et confirmer des documents, sans leçons ni examen. Chaque personne a un délai pour confirmer.",
+        "People are assigned to a notice, not enrolled. Here you can only add co-instructors.": "Les personnes sont affectées à un avis, pas inscrites. Ici, vous ne pouvez ajouter que des co-formateurs."
     }
 }

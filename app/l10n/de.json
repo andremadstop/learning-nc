@@ -4227,6 +4227,16 @@
         "Das Material konnte nicht geladen werden.": "Das Material konnte nicht geladen werden.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.",
         "Als Text öffnen": "Als Text öffnen",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.",
+        "Aushang": "Aushang",
+        "Zuweisung & Bericht": "Zuweisung & Bericht",
+        "Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.": "Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.",
+        "Frist zum Bestätigen": "Frist zum Bestätigen",
+        "{n} Tage": "{n} Tage",
+        "Andere Zahl (1–365 Tage)": "Andere Zahl (1–365 Tage)",
+        "Fällig für heute Zugewiesene: {date}": "Fällig für heute Zugewiesene: {date}",
+        "Die Frist muss zwischen 1 und 365 Tagen liegen.": "Die Frist muss zwischen 1 und 365 Tagen liegen.",
+        "Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.": "Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.",
+        "People are assigned to a notice, not enrolled. Here you can only add co-instructors.": "Personen werden einem Aushang zugewiesen, nicht eingeschrieben. Hier kannst du nur Co-Lehrkräfte hinzufügen."
     }
 }

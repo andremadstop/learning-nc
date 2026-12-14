@@ -54,6 +54,7 @@ class MigrationAppClassesTest extends TestCase {
         $this->assertGreaterThan(50, count(self::migrationFiles()));
         $this->assertArrayHasKey('Version011600Date20261121140000.php', self::migrationFiles());
         $this->assertArrayHasKey('Version011700Date20261125103000.php', self::migrationFiles());
+        $this->assertArrayHasKey('Version012200Date20261215090000.php', self::migrationFiles());
     }
 
     public function testTranslationLanguageCopyMatchesTheService(): void {

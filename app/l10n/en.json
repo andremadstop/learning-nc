@@ -4227,6 +4227,16 @@
         "Das Material konnte nicht geladen werden.": "The material could not be loaded.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "This file is too large for the reading view. Open it as text.",
         "Als Text öffnen": "Open as text",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "This PDF file contains the signed credential (JSON) as an attachment."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "This PDF file contains the signed credential (JSON) as an attachment.",
+        "Aushang": "Notice",
+        "Zuweisung & Bericht": "Assignment & report",
+        "Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.": "A notice stays a notice: lessons, exams and game modes cannot be switched on later.",
+        "Frist zum Bestätigen": "Deadline to confirm",
+        "{n} Tage": "{n} days",
+        "Andere Zahl (1–365 Tage)": "Other number (1–365 days)",
+        "Fällig für heute Zugewiesene: {date}": "Due for people assigned today: {date}",
+        "Die Frist muss zwischen 1 und 365 Tagen liegen.": "The deadline must be between 1 and 365 days.",
+        "Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.": "Read and confirm documents, without lessons or an exam. Each person has a deadline to confirm.",
+        "People are assigned to a notice, not enrolled. Here you can only add co-instructors.": "People are assigned to a notice, not enrolled. Here you can only add co-instructors."
     }
 }

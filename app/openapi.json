@@ -12914,6 +12914,12 @@
                                         "type": "string",
                                         "nullable": true,
                                         "default": null
+                                    },
+                                    "deadlineDays": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "nullable": true,
+                                        "default": null
                                     }
                                 }
                             }
@@ -24927,6 +24933,24 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "a notice course, where a new version asks everyone again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "error"
+                                    ],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "500": {
                         "description": "",
                         "content": {
@@ -25099,6 +25123,24 @@
                     },
                     "404": {
                         "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "error"
+                                    ],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "a notice course, where every document is required",
                         "content": {
                             "application/json": {
                                 "schema": {

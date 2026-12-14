@@ -91,6 +91,13 @@ class DataExportService {
             'document_opens' => $this->exportDocumentOpens($userId),
             // GitHub #75/#86: each "Confirm I have read this" the user gave (append-only, version of the file).
             'document_confirmations' => $this->exportDocumentConfirmations($userId),
+            // Notices: the user's own assignment periods, deadlines per round and reminder slots.
+            'notice_assignments' => $this->exportRows('learning_notice_assign',
+                ['course_id', 'direct', 'first_assigned_at', 'assigned_at', 'left_at', 'left_reason'], $userId, 'first_assigned_at'),
+            'notice_deadlines' => $this->exportRows('learning_notice_dues',
+                ['course_id', 'document_id', 'version_no', 'period_start', 'starts_at', 'due_at', 'deadline_days', 'timezone'], $userId, 'due_at'),
+            'notice_reminders' => $this->exportRows('learning_notice_reminders',
+                ['course_id', 'due_id', 'slot', 'sent_at', 'delivered_at'], $userId, 'sent_at'),
             // Art.20 DSGVO — own-data export: raw VC-JWT + metadata (163-04).
             // SESSION-ONLY: $userId comes from the session, no external param exists —
             // a foreign export is impossible by construction.
@@ -409,6 +416,50 @@ class DataExportService {
                     'confirmed_at' => (int)$row['confirmed_at'],
                 ];
             }, $rows);
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * The user's own rows of a notice table, the listed columns only, newest first. Numbers come
+     * back as integers, NULL stays NULL; text columns (timezone, slot, reason) stay strings. A
+     * missing table gives an empty list, as the other blocks do.
+     *
+     * @param list<string> $columns
+     * @return list<array<string, int|string|bool|null>>
+     */
+    private function exportRows(string $table, array $columns, string $userId, string $orderBy): array {
+        $text = ['timezone', 'slot', 'left_reason'];
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select(...$columns)
+                ->from($table)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->orderBy($orderBy, 'DESC');
+
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            $out = [];
+            foreach ($rows as $row) {
+                $item = [];
+                foreach ($columns as $column) {
+                    $value = $row[$column] ?? null;
+                    if ($value === null) {
+                        $item[$column] = null;
+                    } elseif ($column === 'direct') {
+                        $item[$column] = (bool)$value;
+                    } elseif (in_array($column, $text, true)) {
+                        $item[$column] = (string)$value;
+                    } else {
+                        $item[$column] = (int)$value;
+                    }
+                }
+                $out[] = $item;
+            }
+            return $out;
         } catch (\Throwable $e) {
             return [];
         }

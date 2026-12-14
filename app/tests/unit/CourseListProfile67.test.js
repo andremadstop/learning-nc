@@ -42,11 +42,12 @@ function instance(overrides = {}) {
 describe('CourseList course profile (GitHub #67)', () => {
 	beforeEach(() => vi.clearAllMocks())
 
-	it('offers the two profiles, IT preselected', () => {
+	it('offers the profiles, IT preselected', () => {
 		const vm = instance()
 		expect(vm.formData.profile).toBe('it')
 		const options = CourseList.computed.profileOptions.call(vm)
-		expect(options.map((o) => o.value)).toEqual(['it', 'mandatory'])
+		// the third one, the notice, is covered in CourseListNotice.test.js
+		expect(options.map((o) => o.value)).toEqual(['it', 'mandatory', 'notice'])
 		expect(options[1].label).toBe('Pflichtschulung mit Zertifikat')
 		expect(options[1].description).toContain('Leitner')
 		expect(options[1].description).toContain('LinkedIn')

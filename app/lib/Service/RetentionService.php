@@ -128,6 +128,10 @@ class RetentionService {
             ->where($qb3->expr()->lt('opened_at', $qb3->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
         $qb3->executeStatement();
 
+        // 5. Notices: a ledger row whose period ended before the cutoff goes, with the person's
+        //    deadlines and reminder slots of that notice. An open period stays whatever its age.
+        $this->deleteAgedNoticeRows($cutoff);
+
         if ($erased > 0) {
             $this->logger->info('anonymizeExpired: crypto-erased {count} certificate(s) past the {years}y retention window', [
                 'count' => $erased,
@@ -135,5 +139,52 @@ class RetentionService {
             ]);
         }
         return $erased;
+    }
+
+    /** Ledger rows handled per run; the rest follows on the next run. */
+    private const NOTICE_BATCH = 1000;
+
+    /**
+     * Step 5 of anonymizeExpired(). Best effort: a failure is logged and the certificate part
+     * above is not undone; the next run tries again.
+     */
+    private function deleteAgedNoticeRows(int $cutoff): void {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id', 'course_id', 'user_id')
+                ->from('learning_notice_assign')
+                ->where($qb->expr()->isNotNull('left_at'))
+                ->andWhere($qb->expr()->lt('left_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)))
+                ->orderBy('id', 'ASC')
+                ->setMaxResults(self::NOTICE_BATCH);
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            foreach ($rows as $row) {
+                // The ledger row first, and only while its period is still closed: a person who
+                // re-joined has an open period again and keeps everything.
+                $del = $this->db->getQueryBuilder();
+                $del->delete('learning_notice_assign')
+                    ->where($del->expr()->eq('id', $del->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
+                    ->andWhere($del->expr()->isNotNull('left_at'))
+                    ->andWhere($del->expr()->lt('left_at', $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
+                if ($del->executeStatement() !== 1) {
+                    continue;
+                }
+                // Then the rounds and reminders of that person in that notice from before the
+                // cutoff; anything newer belongs to a later period.
+                foreach (['learning_notice_reminders' => 'sent_at', 'learning_notice_dues' => 'created_at'] as $table => $timeColumn) {
+                    $del = $this->db->getQueryBuilder();
+                    $del->delete($table)
+                        ->where($del->expr()->eq('course_id', $del->createNamedParameter((int)$row['course_id'], IQueryBuilder::PARAM_INT)))
+                        ->andWhere($del->expr()->eq('user_id', $del->createNamedParameter((string)$row['user_id'])))
+                        ->andWhere($del->expr()->lt($timeColumn, $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
+                    $del->executeStatement();
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('anonymizeExpired: aged notice rows not removed, retrying next run: {msg}', ['msg' => $e->getMessage()]);
+        }
     }
 }

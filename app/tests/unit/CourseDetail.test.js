@@ -91,6 +91,7 @@ function createInstance(overrides = {}) {
 
 	Object.defineProperties(instance, {
 		actsAsInstructor: { get: () => CourseDetail.computed.actsAsInstructor.call(instance) },
+		isNotice: { get: () => CourseDetail.computed.isNotice.call(instance) },
 		isInstructor: { get: () => CourseDetail.computed.isInstructor.call(instance) },
 		isCourseSummaryReleased: { get: () => CourseDetail.computed.isCourseSummaryReleased.call(instance) },
 		hasCourseTools: { get: () => CourseDetail.computed.hasCourseTools.call(instance) },
@@ -191,6 +192,85 @@ describe('CourseDetail navigation logic', () => {
 		// Instructor has teilnehmer mega-tab, summary is a leaf within it
 		expect(instance.visibleMegaTabs.map((tab) => tab.id)).toContain('teilnehmer')
 		expect(instance.teilnehmerLeafTabs).toContain('summary')
+	})
+
+	// Course type "notice" (Aushang): learners get the notice only; instructors also get
+	// "Zuweisung & Bericht". Verwaltung has no leaf on a notice yet and stays hidden.
+	it('a notice shows instructors the notice and the assignment area only', () => {
+		const instance = createInstance({
+			userRole: 'instructor',
+			myUserId: 'owner',
+			course: { is_instructor: true, instructor_id: 'owner', course_type: 'notice', exam_date: '2027-01-01', mode_config: { training: false, exam: false } },
+		})
+
+		expect(instance.visibleMegaTabs).toEqual([
+			{ id: 'lernraum', label: 'Aushang' },
+			{ id: 'teilnehmer', label: 'Zuweisung & Bericht' },
+		])
+		expect(instance.lernraumLeafTabs).toEqual(['materials'])
+		expect(instance.teilnehmerLeafTabs).toEqual(['members'])
+		expect(instance.verwaltungLeafTabs).toEqual([])
+	})
+
+	it('a notice shows learners the notice only', () => {
+		const instance = createInstance({
+			course: { is_instructor: false, course_type: 'notice', has_material_folder: true, mode_config: { training: false, exam: false, classbook: false } },
+		})
+
+		expect(instance.visibleMegaTabs).toEqual([{ id: 'lernraum', label: 'Aushang' }])
+		expect(instance.lernraumLeafTabs).toEqual(['materials'])
+	})
+
+	it('an instructor previewing a notice as a learner sees the learner tabs', () => {
+		const instance = createInstance({
+			userRole: 'instructor',
+			studentViewActive: true,
+			course: { is_instructor: true, course_type: 'notice', mode_config: {} },
+		})
+
+		expect(instance.visibleMegaTabs.map((tab) => tab.id)).toEqual(['lernraum'])
+	})
+
+	// A notice has no Wettbewerb, Kommunikation or Abschluss area: a deep link to one of their
+	// leaves (bookmark, shared link, history) lands on the notice with the "not available" note.
+	it.each([
+		['learner', 'leaderboard'],
+		['learner', 'arena'],
+		['learner', 'feed'],
+		['learner', 'my-questions'],
+		['learner', 'summary'],
+		['instructor', 'leaderboard'],
+		['instructor', 'feed'],
+		['instructor', 'announcements'],
+	])('a notice sends the %s deep link /%s to the notice', (role, leaf) => {
+		const instructor = role === 'instructor'
+		const instance = createInstance({
+			...(instructor ? { userRole: 'instructor', myUserId: 'owner' } : {}),
+			course: { is_instructor: instructor, instructor_id: 'owner', course_type: 'notice', has_material_folder: true, cert_enabled: true, mode_config: {} },
+		})
+
+		expect(instance.wettbewerbLeafTabs).toEqual([])
+		expect(instance.kommunikationLeafTabs).toEqual([])
+		expect(instance.abschlussLeafTabs).toEqual([])
+
+		instance.syncCurrentTabFromRoute(leaf, true)
+
+		expect(instance.activeMegaTab).toBe('lernraum')
+		expect(instance.currentTab).toBe('materials')
+		expect(instance.tabUnavailable).toBe(true)
+	})
+
+	it('a duel invitation does not open the Wettbewerb area of a notice', () => {
+		const instance = createInstance({
+			course: { is_instructor: false, course_type: 'notice', has_material_folder: true, mode_config: {} },
+			currentTab: 'materials',
+			activeMegaTab: 'lernraum',
+		})
+
+		CourseDetail.watch.presetDuelCode.call(instance, 'ABC123')
+
+		expect(instance.activeMegaTab).toBe('lernraum')
+		expect(instance.currentTab).toBe('materials')
 	})
 
 	it('instructor sees exactly 5 mega-tabs', () => {

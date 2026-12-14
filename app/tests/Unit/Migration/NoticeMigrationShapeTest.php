@@ -1,0 +1,56 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Learning\Tests\Unit\Migration;
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The notice migration keeps the schema rules both engines need: index names of at most 22
+ * characters (the notice spec's limit, well inside NC's) and unique across all migrations
+ * (PostgreSQL index names are schema-wide), and no NOT NULL boolean (NC refuses it).
+ */
+class NoticeMigrationShapeTest extends TestCase {
+    private const FILE = __DIR__ . '/../../../lib/Migration/Version012200Date20261215090000.php';
+
+    /** @return list<string> index names created in a migration file */
+    private static function indexNames(string $file): array {
+        preg_match_all("/add(?:Unique)?Index\\(\\s*\\[[^\\]]*\\]\\s*,\\s*'([^']+)'/", (string)file_get_contents($file), $m);
+        return $m[1];
+    }
+
+    public function testIndexNamesAreShortAndUnique(): void {
+        $own = self::indexNames(self::FILE);
+        $this->assertCount(13, $own, 'course type + the six notice tables');
+        foreach ($own as $name) {
+            $this->assertLessThanOrEqual(22, strlen($name), $name);
+            $this->assertStringStartsWith('learn_', $name);
+        }
+        $this->assertSame($own, array_values(array_unique($own)));
+
+        $others = [];
+        foreach (glob(__DIR__ . '/../../../lib/Migration/Version*.php') ?: [] as $file) {
+            if (realpath($file) !== realpath(self::FILE)) {
+                $others = array_merge($others, self::indexNames($file));
+            }
+        }
+        $this->assertSame([], array_values(array_intersect($own, $others)), 'an index name of the notice migration is already used');
+    }
+
+    public function testNoNotNullBoolean(): void {
+        preg_match_all("/Types::BOOLEAN\\s*,\\s*\\[([^\\]]*)\\]/", (string)file_get_contents(self::FILE), $m);
+        $this->assertNotEmpty($m[1]);
+        foreach ($m[1] as $options) {
+            $this->assertStringContainsString("'notnull' => false", $options);
+        }
+    }
+
+    public function testEveryTableIsGuarded(): void {
+        $code = (string)file_get_contents(self::FILE);
+        foreach (['learning_notices', 'learning_notice_versions', 'learning_notice_groups', 'learning_notice_assign', 'learning_notice_dues', 'learning_notice_reminders'] as $table) {
+            $this->assertStringContainsString("hasTable('" . $table . "')", $code, $table);
+            $this->assertStringContainsString("createTable('" . $table . "')", $code, $table);
+        }
+        $this->assertStringContainsString("hasColumn('course_type')", $code);
+    }
+}

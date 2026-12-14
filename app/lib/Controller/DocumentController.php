@@ -6,6 +6,8 @@ use OCA\Learning\Db\CourseDocument;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\CourseTypeException;
+use OCA\Learning\Service\Notice\NoticePolicy;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\RoleService;
 use OCP\AppFramework\Controller;
@@ -59,6 +61,11 @@ class DocumentController extends Controller {
             if (!$this->roleService->isInstructor($this->userId)) {
                 return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
             }
+            // A notice course keeps the folder the server made for it.
+            $conflict = $this->noticeConflict($courseId);
+            if ($conflict !== null) {
+                return $conflict;
+            }
 
             $folder = $this->request->getParam('folder');
             if ($folder === null || $folder === '') {
@@ -83,6 +90,25 @@ class DocumentController extends Controller {
             $this->logger->error('DocumentController::setFolder failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Internal error'], Http::STATUS_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * 409 when the caller manages this course and it is a notice course. Anything else (not an
+     * instructor of it, no such course) is left to the existing checks of the action, so the
+     * answer to a stranger does not change.
+     */
+    private function noticeConflict(int $courseId): ?DataResponse {
+        if ($this->userId === null) {
+            return null;
+        }
+        try {
+            $course = $this->courseService->assertInstructorOfCourse($courseId, $this->userId);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return NoticePolicy::isNotice($course)
+            ? new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT)
+            : null;
     }
 
     /**
@@ -119,6 +145,11 @@ class DocumentController extends Controller {
         try {
             if (!$this->roleService->isInstructor($this->userId)) {
                 return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
+            }
+            // A notice registers its documents on upload, never by scanning a folder.
+            $conflict = $this->noticeConflict($courseId);
+            if ($conflict !== null) {
+                return $conflict;
             }
 
             $documents = $this->documentService->scanFolder($courseId, $this->userId);
@@ -188,6 +219,11 @@ class DocumentController extends Controller {
             return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
         } catch (DoesNotExistException $e) {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
+        }
+        // A notice document is evidence of what people confirmed; it is replaced by a new
+        // version, never removed from the list.
+        if (NoticePolicy::isNotice($course)) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
         }
         try {
             $this->documentService->removeEntry($course, $documentId, $this->userId);

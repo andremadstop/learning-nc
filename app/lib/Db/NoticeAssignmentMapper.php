@@ -1,0 +1,34 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Learning\Db;
+
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Db\QBMapper;
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+
+/**
+ * Mapper for learning_notice_assign (course type "notice").
+ *
+ * @extends QBMapper<NoticeAssignment>
+ */
+class NoticeAssignmentMapper extends QBMapper {
+    public function __construct(IDBConnection $db) {
+        parent::__construct($db, 'learning_notice_assign', NoticeAssignment::class);
+    }
+
+    /**
+     * The ledger row of one person in one notice, whether the period is open or closed.
+     *
+     * @throws DoesNotExistException never assigned
+     */
+    public function findByCourseAndUser(int $courseId, string $userId): NoticeAssignment {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
+        return $this->findEntity($qb);
+    }
+}

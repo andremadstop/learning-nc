@@ -78,6 +78,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setExamAttemptLimitSince(?int $examAttemptLimitSince)
  * @method bool|null getOpenBeforeConfirm()
  * @method void setOpenBeforeConfirm(bool $openBeforeConfirm)
+ * @method string|null getCourseType()
+ * @method void setCourseType(string $courseType)
  */
 class Course extends Entity implements \JsonSerializable {
     protected $title;
@@ -123,6 +125,11 @@ class Course extends Entity implements \JsonSerializable {
     protected $examAttemptLimitSince;
     /** GitHub #86: a required document is confirmed only after the learner opened it. */
     protected $openBeforeConfirm;
+    /**
+     * 'course' or 'notice' (documents to read and confirm). Set once by CourseService::create(),
+     * never changed afterwards; a row from before the column has 'course' by its default.
+     */
+    protected $courseType;
 
     public function __construct() {
         $this->addType('id', 'integer');
@@ -151,12 +158,14 @@ class Course extends Entity implements \JsonSerializable {
         $this->addType('examAttemptLimit', 'integer');
         $this->addType('examAttemptLimitSince', 'integer');
         $this->addType('openBeforeConfirm', 'boolean');
+        $this->addType('courseType', 'string');
     }
 
     public function jsonSerialize(): array {
         return [
             'id' => $this->id,
             'title' => $this->title,
+            'course_type' => $this->courseType ?? 'course',
             'description' => $this->description,
             'instructor_id' => $this->instructorId,
             'nc_group_id' => $this->ncGroupId,
