@@ -30,4 +30,21 @@ class NoticeMapper extends QBMapper {
             ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)));
         return $this->findEntity($qb);
     }
+
+    /**
+     * Publishes a draft: sets published_at/published_by only while it is still NULL, so two
+     * concurrent publishes cannot both succeed.
+     *
+     * @return int 1 = published now, 0 = already published (or no such notice)
+     */
+    public function markPublished(int $courseId, int $at, string $by): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('published_at', $qb->createNamedParameter($at, IQueryBuilder::PARAM_INT))
+            ->set('published_by', $qb->createNamedParameter($by))
+            ->set('updated_at', $qb->createNamedParameter($at, IQueryBuilder::PARAM_INT))
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->isNull('published_at'));
+        return $qb->executeStatement();
+    }
 }

@@ -366,14 +366,38 @@
 			set the switches and videos below it; learners get the required content (to confirm or
 			watch) first, the optional files below it, the privacy notice last. -->
 		<div v-else-if="currentSubTab === 'materials' && isInstructor" class="tab-content materials-section">
+			<!-- Course type "notice": text, deadline and publishing on top, then the documents with
+				upload and versions. The folder, scan and required-content switches do not exist here. -->
+			<template v-if="isNotice">
+				<p v-if="noticeLoadError" class="notice-load-error" role="alert" data-test="notice-load-error">
+					{{ t('learning', 'Der Aushang konnte nicht geladen werden.') }}
+					<NcButton variant="tertiary" @click="loadNoticeView">
+						{{ t('learning', 'Erneut versuchen') }}
+					</NcButton>
+				</p>
+				<NoticeHeader
+					v-if="noticeView"
+					:course-id="courseId"
+					:notice="noticeView"
+					editable
+					@updated="noticeView = $event" />
+				<NoticeDocumentUpload
+					v-if="noticeView"
+					:course-id="courseId"
+					:notice="noticeView"
+					@changed="onNoticeDocumentsChanged" />
+			</template>
 			<CourseMaterials
+				:key="'materials-' + noticeMaterialsKey"
 				:course-id="courseId"
 				:is-instructor="isInstructor"
 				:ai-enabled="aiEnabled"
+				:notice="isNotice"
 				:exam-gate-off="course?.video_gate_enabled !== true"
 				@required-changed="requiredReloadKey++"
 				@error="$emit('error', $event)" />
 			<RequiredContentSettings
+				v-if="!isNotice"
 				class="materials-required-settings"
 				:course-id="courseId"
 				:course="course"
@@ -765,6 +789,8 @@ import AuthFlowSimulator from './AuthFlowSimulator.vue'
 import CertPoolResult from './CertPoolResult.vue'
 import CourseKnowledgeImport from './CourseKnowledgeImport.vue'
 import CourseMaterials from './CourseMaterials.vue'
+import NoticeDocumentUpload from './NoticeDocumentUpload.vue'
+import NoticeHeader from './NoticeHeader.vue'
 import DnsResolver from './DnsResolver.vue'
 import ExamMode from './ExamMode.vue'
 import FirewallBuilder from './FirewallBuilder.vue'
@@ -783,7 +809,8 @@ import { isPlainLeftClick } from '../utils/plainClick.js'
 import RequiredContentSettings from './RequiredContentSettings.vue'
 import WiresharkLite from './WiresharkLite.vue'
 import { TOOL_CATALOG, courseToolIds } from '../utils/toolCatalog.js'
-import { abschlussTabIds, kommunikationTabIds, lernraumTabIds, materialsNextStep, previewsCourseAsStudent } from '../utils/courseView.js'
+import { abschlussTabIds, isNoticeCourse, kommunikationTabIds, lernraumTabIds, materialsNextStep, previewsCourseAsStudent } from '../utils/courseView.js'
+import { fetchNotice } from '../services/noticeApi.js'
 import { getPassStatus } from '../services/CourseService.js'
 import { attemptsLeft } from '../utils/certificationCycle.js'
 import { nextStartFor, nextStartText, waitCountdownText, waitSecondsUntil } from '../utils/examWait.js'
@@ -815,6 +842,8 @@ export default {
 		NcNoteCard,
 		CourseKnowledgeImport,
 		CourseMaterials,
+		NoticeDocumentUpload,
+		NoticeHeader,
 		ExamMode,
 		KnowledgeModeration,
 		LeitnerMode,
@@ -944,6 +973,11 @@ export default {
 			videosLoaded: false,
 			// GitHub #75: bumped when the "Required" column changed, so the settings reload
 			requiredReloadKey: 0,
+			// Course type "notice": the instructors' view of the notice (NoticeService::managerView)
+			noticeView: null,
+			noticeLoadError: false,
+			// bumped after an upload or a new version, so the document list reads the files again
+			noticeMaterialsKey: 0,
 		}
 	},
 
@@ -953,6 +987,13 @@ export default {
 		// the flag once (membership + student view) and passes it down.
 		isInstructor() {
 			return this.actsAsInstructor
+		},
+		isNotice() {
+			return isNoticeCourse(this.course)
+		},
+		// the notice editor is needed while an instructor looks at the notice's documents
+		needsNoticeView() {
+			return this.isNotice && this.isInstructor && this.currentSubTab === 'materials'
 		},
 		visibleSubTabs() {
 			const labels = {
@@ -1241,6 +1282,14 @@ export default {
 	},
 
 	watch: {
+		needsNoticeView: {
+			immediate: true,
+			handler(needed) {
+				if (needed && this.noticeView === null) {
+					this.loadNoticeView()
+				}
+			},
+		},
 		// GitHub #92: tick only while some pool on the list still has to wait; the button opens the
 		// pool anyway, and the start stays the server's decision.
 		examLatestNextStart: {
@@ -1314,6 +1363,20 @@ export default {
 
 	methods: {
 		moveTablistFocus,
+		/** Course type "notice": reads the instructors' view of the notice (text, state, documents). */
+		async loadNoticeView() {
+			this.noticeLoadError = false
+			try {
+				this.noticeView = await fetchNotice(this.courseId)
+			} catch (e) {
+				this.noticeLoadError = true
+			}
+		},
+		/** After an upload or a new version: the notice view and the document list again. */
+		async onNoticeDocumentsChanged() {
+			this.noticeMaterialsKey++
+			await this.loadNoticeView()
+		},
 		/**
 		 * GitHub #39: GET pass-status evaluates (audit event, possibly issuance) and is rate-limited,
 		 * so it is read only on entering the Exam tab and after returning from an exam — never per

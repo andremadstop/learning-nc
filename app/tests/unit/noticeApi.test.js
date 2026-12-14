@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import axios from '@nextcloud/axios'
+
+// Course type "notice": the request bodies of the notice routes. The uploads are multipart
+// (FormData), which apiContract.test.js cannot read statically, so this test pins the field names
+// on both sides: what the frontend sends, and what NoticeController reads. A key only one side
+// knows would answer 200/201 and do the wrong thing silently (request-payload contracts).
+
+vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
+vi.mock('@nextcloud/router', () => ({ generateUrl: vi.fn((url, p = {}) => '/index.php' + url.replace(/\{(\w+)\}/g, (_, k) => String(p[k]))) }))
+
+const api = await import('../../src/services/noticeApi.js')
+
+const CONTROLLER = readFileSync(join(__dirname, '../../lib/Controller/NoticeController.php'), 'utf8')
+
+/** The fields of a FormData as [name, value] pairs, in order. */
+function fields(form) {
+	expect(form).toBeInstanceOf(FormData)
+	return [...form.entries()].map(([k, v]) => [k, v instanceof Blob ? 'BLOB' : v])
+}
+
+describe('notice API: request bodies', () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+		axios.post.mockResolvedValue({ data: {} })
+		axios.put.mockResolvedValue({ data: {} })
+	})
+
+	it('uploads a document as multipart file + title', async () => {
+		await api.uploadNoticeDocument(42, new Blob(['%PDF-1.7']), 'Hausordnung')
+		const [url, form] = axios.post.mock.calls[0]
+		expect(url).toBe('/index.php/apps/learning/api/notices/42/documents')
+		expect(fields(form)).toEqual([['file', 'BLOB'], ['title', 'Hausordnung']])
+	})
+
+	it('sends a new version as multipart reason + file + note', async () => {
+		await api.publishNoticeVersion(42, 7, { file: new Blob(['x']), note: 'Abschnitt 3', reason: 'new_file' })
+		const [url, form] = axios.post.mock.calls[0]
+		expect(url).toBe('/index.php/apps/learning/api/notices/42/documents/7/versions')
+		expect(fields(form)).toEqual([['reason', 'new_file'], ['file', 'BLOB'], ['note', 'Abschnitt 3']])
+	})
+
+	it('asks everyone again without a file', async () => {
+		await api.publishNoticeVersion(42, 7, { file: new Blob(['x']), reason: 'reconfirm' })
+		expect(fields(axios.post.mock.calls[0][1])).toEqual([['reason', 'reconfirm']])
+	})
+
+	it('sends only the settings that changed', async () => {
+		await api.updateNotice(42, { deadline_days: 14 })
+		expect(axios.put).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42', { deadline_days: 14 })
+		await api.updateNotice(42, { body_md: null, reminder_offsets: '3,0', other: 1 })
+		expect(axios.put.mock.calls[1][1]).toEqual({ body_md: null, reminder_offsets: '3,0' })
+	})
+
+	it('NoticeController reads exactly these fields', () => {
+		expect(CONTROLLER).toMatch(/getUploadedFile\('file'\)/)
+		// title, note and reason are controller method parameters (NC fills them from the form fields)
+		expect(CONTROLLER).toMatch(/function uploadDocument\(int \$courseId, string \$title = ''\)/)
+		expect(CONTROLLER).toMatch(/function publishVersion\(int \$courseId, int \$documentId, string \$note = '', string \$reason = /)
+		for (const key of ['body_md', 'deadline_days', 'reminder_offsets']) {
+			expect(CONTROLLER, key).toMatch(new RegExp(`array_key_exists\\('${key}', \\$params\\)`))
+		}
+	})
+})

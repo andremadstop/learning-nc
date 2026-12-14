@@ -867,6 +867,30 @@
    "period": 60,
    "group": "costly"
   },
+  "NoticeController::update": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::publish": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::uploadDocument": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "costly"
+  },
+  "NoticeController::publishVersion": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "costly"
+  },
   "PoolController::create": {
    "kind": "user",
    "limit": 30,

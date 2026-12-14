@@ -215,8 +215,11 @@ describe('API contract: request bodies (frontend ↔ openapi.json)', () => {
 	})
 })
 
-const CHECKED_FLOOR = 127
-const BLIND = { computedUrl: 2, bodyVariable: 32 }
+const CHECKED_FLOOR = 129
+// 14.12.2026: floor 127 → 129 (the notice settings and publish calls); bodyVariable 32 → 34 (the two
+// multipart uploads of the notice documents, FormData);
+// their field names are pinned by noticeApi.test.js against NoticeController instead.
+const BLIND = { computedUrl: 2, bodyVariable: 34 }
 
 // Keys the static scan reports although they are never sent to that route. May only shrink.
 const KNOWN_UNREAD = {

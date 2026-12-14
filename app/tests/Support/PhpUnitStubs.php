@@ -759,6 +759,7 @@ namespace OCP\AppFramework {
             public const STATUS_FORBIDDEN = 403;
             public const STATUS_NOT_FOUND = 404;
             public const STATUS_CONFLICT = 409;
+            public const STATUS_REQUEST_ENTITY_TOO_LARGE = 413;
             public const STATUS_TOO_MANY_REQUESTS = 429;
             public const STATUS_INTERNAL_SERVER_ERROR = 500;
             public const STATUS_SERVICE_UNAVAILABLE = 503;
@@ -1308,6 +1309,12 @@ namespace OCP\Files {
             public function getMTime();
 
             public function getChecksum();
+
+            // Course type "notice": a failed upload deletes its file again, a new version finds
+            // the folder of its file (NC 33 lib/public/Files/Node.php).
+            public function delete();
+
+            public function getParent();
         }
     }
     if (!interface_exists(Folder::class)) {
@@ -1333,6 +1340,9 @@ namespace OCP\Files {
             public function fopen($mode);
 
             public function getMimeType();
+
+            // Course type "notice": a new version replaces the bytes, the file stays (NC 33 File.php).
+            public function putContent($data);
         }
     }
     if (!class_exists(NotFoundException::class)) {
@@ -1366,6 +1376,13 @@ namespace OCP\Files\SimpleFS {
             public function putContent($data): void;
 
             public function delete(): void;
+
+            // Course type "notice": the evidence copy is read back as a stream.
+            /** @return resource|false */
+            public function read();
+
+            // Course type "notice": the evidence sweep keeps copies younger than an hour.
+            public function getMTime(): int;
         }
     }
     // GitHub #78: the certificate logo library's folder (NC 33 lib/public/Files/SimpleFS/

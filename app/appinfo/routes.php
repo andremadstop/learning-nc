@@ -397,6 +397,14 @@ return [
         // GitHub #35: course members open a material file (only from the course's material folder)
         ['name' => 'document#download',    'url' => '/api/courses/{courseId}/documents/{documentId}/download', 'verb' => 'GET'],
 
+        // Course type "notice": text, deadline, publishing, documents and their versions (instructors)
+        ['name' => 'notice#show',           'url' => '/api/notices/{courseId}',                                        'verb' => 'GET'],
+        ['name' => 'notice#update',         'url' => '/api/notices/{courseId}',                                        'verb' => 'PUT'],
+        ['name' => 'notice#publish',        'url' => '/api/notices/{courseId}/publish',                                'verb' => 'POST'],
+        ['name' => 'notice#uploadDocument', 'url' => '/api/notices/{courseId}/documents',                              'verb' => 'POST'],
+        ['name' => 'notice#publishVersion', 'url' => '/api/notices/{courseId}/documents/{documentId}/versions',        'verb' => 'POST'],
+        ['name' => 'notice#versions',       'url' => '/api/notices/{courseId}/documents/{documentId}/versions',        'verb' => 'GET'],
+
         // RAG Knowledge Import (Instructor)
         ['name' => 'rag_import#importText',     'url' => '/api/courses/{courseId}/knowledge/import-text',  'verb' => 'POST'],
         ['name' => 'rag_import#importFile',     'url' => '/api/courses/{courseId}/knowledge/import-file',  'verb' => 'POST'],

@@ -410,7 +410,7 @@ class NoticePolicyTest extends TestCase {
         $this->assertSame(200, $controller->update(self::COURSE_ID, null, null, null, 'staff')->getStatus());
     }
 
-    // ---- DocumentController (folder, scan, remove) -----------------------------------------
+    // ---- DocumentController (folder, scan, extract all, remove) ---------------------------
 
     private function documentController(Course $course, ?DocumentService &$documents = null): DocumentController {
         $request = $this->createMock(IRequest::class);
@@ -432,6 +432,8 @@ class NoticePolicyTest extends TestCase {
         return [
             'set the material folder' => ['setMaterialFolder', static fn (DocumentController $c) => $c->setFolder(self::COURSE_ID)],
             'scan the folder' => ['scanFolder', static fn (DocumentController $c) => $c->scan(self::COURSE_ID)],
+            // extractAll() scans first: a scan would take a notice document out of the list
+            'extract all (scans first)' => ['extractAll', static fn (DocumentController $c) => $c->extractAll(self::COURSE_ID)],
             'remove an entry' => ['removeEntry', static fn (DocumentController $c) => $c->remove(self::COURSE_ID, 31)],
         ];
     }

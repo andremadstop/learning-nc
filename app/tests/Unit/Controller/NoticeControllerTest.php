@@ -1,0 +1,139 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Learning\Tests\Unit\Controller;
+
+use OCA\Learning\Controller\NoticeController;
+use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeDocumentService;
+use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeService;
+use OCA\Learning\Service\Notice\NoticeUpload;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\IRequest;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
+use PHPUnit\Framework\MockObject\MockObject;
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The notice routes answer with explicit statuses and stable codes: 401 without a session, 404
+ * for an unknown course, 403 for a stranger, the service's own code and status for a refused
+ * action (with numbers such as max_mb), 500 without details for anything else. The multipart
+ * field is `file`; a file above PHP's upload limit is 413, not an empty upload.
+ */
+#[AllowMockObjectsWithoutExpectations]
+class NoticeControllerTest extends TestCase {
+    private IRequest&MockObject $request;
+    private NoticeService&MockObject $notices;
+    private NoticeDocumentService&MockObject $documents;
+
+    protected function setUp(): void {
+        $this->request = $this->createMock(IRequest::class);
+        $this->notices = $this->createMock(NoticeService::class);
+        $this->documents = $this->createMock(NoticeDocumentService::class);
+        $this->documents->method('maxUploadMb')->willReturn(50);
+        $this->documents->method('uploadLimitMb')->willReturn(50);
+    }
+
+    private function controller(?string $uid = 'owner'): NoticeController {
+        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class));
+    }
+
+    public function testWithoutASessionNothingRuns(): void {
+        $this->notices->expects($this->never())->method('managerView');
+        $response = $this->controller(null)->show(42);
+        $this->assertSame([401, ['error' => 'not_authenticated']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testStatusesOfTheFailures(): void {
+        $failures = [
+            new DoesNotExistException('x'),
+            new ForbiddenException('x'),
+            new NoticeException('not_a_notice', 404),
+            new \RuntimeException('secret detail'),
+        ];
+        $this->notices->method('managerView')->willReturnCallback(static function () use (&$failures): array {
+            throw array_shift($failures);
+        });
+        $expected = [[404, 'not_found'], [403, 'forbidden'], [404, 'not_a_notice'], [500, 'internal_error']];
+        foreach ($expected as [$status, $code]) {
+            $response = $this->controller()->show(42);
+            $this->assertSame([$status, ['error' => $code]], [$response->getStatus(), $response->getData()]);
+        }
+    }
+
+    public function testUpdatePassesOnlyTheKeysSent(): void {
+        $this->request->method('getParams')->willReturn(['courseId' => '42', 'deadline_days' => 14, 'body_md' => null, 'other' => 'x']);
+        $this->notices->expects($this->once())->method('update')->with(42, 'owner', ['body_md' => null, 'deadline_days' => 14])->willReturn(['ok' => true]);
+        $this->assertSame(200, $this->controller()->update(42)->getStatus());
+    }
+
+    public function testUploadReadsTheMultipartFileAndTitle(): void {
+        $this->request->expects($this->once())->method('getUploadedFile')->with('file')->willReturn(['name' => 'a.pdf', 'tmp_name' => '/tmp/phpX', 'error' => UPLOAD_ERR_OK, 'size' => 3]);
+        $this->documents->expects($this->once())->method('upload')
+            ->with(42, 'owner', $this->callback(static fn (NoticeUpload $u): bool => $u->name === 'a.pdf' && $u->tmpPath === '/tmp/phpX'), 'Hausordnung')
+            ->willReturn(['document_id' => 7]);
+        $response = $this->controller()->uploadDocument(42, 'Hausordnung');
+        $this->assertSame([201, ['document_id' => 7]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testAnUploadAboveThePhpLimitIs413(): void {
+        $this->request->method('getUploadedFile')->willReturn(['name' => 'a.pdf', 'tmp_name' => '', 'error' => UPLOAD_ERR_INI_SIZE]);
+        $this->documents->expects($this->never())->method('upload');
+        $response = $this->controller()->uploadDocument(42);
+        $this->assertSame([413, ['error' => 'too_large', 'max_mb' => 50]], [$response->getStatus(), $response->getData()]);
+    }
+
+    /**
+     * Above post_max_size PHP drops the whole body: no file, no fields. That is too_large with
+     * the limit that applies (the lower of the notice's and PHP's), not "you sent no file".
+     */
+    public function testARequestAbovePostMaxSizeIs413NotNoFile(): void {
+        $this->request->method('getUploadedFile')->willReturn(null);
+        $this->request->method('getHeader')->willReturnCallback(static fn (string $name): string => $name === 'Content-Length' ? '9000001' : '');
+        $this->documents = $this->createMock(NoticeDocumentService::class);
+        $this->documents->method('postMaxBytes')->willReturn(8 * 1024 * 1024);
+        $this->documents->method('uploadLimitMb')->willReturn(8);
+        $this->documents->expects($this->never())->method('upload');
+        $this->documents->expects($this->never())->method('publishVersion');
+
+        $response = $this->controller()->uploadDocument(42);
+        $this->assertSame([413, ['error' => 'too_large', 'max_mb' => 8]], [$response->getStatus(), $response->getData()]);
+        $response = $this->controller()->publishVersion(42, 7);
+        $this->assertSame([413, ['error' => 'too_large', 'max_mb' => 8]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testABodyWithinPostMaxSizeWithoutAFileIsStillNoFile(): void {
+        $this->request->method('getUploadedFile')->willReturn(null);
+        $this->request->method('getHeader')->willReturn('120');
+        $this->documents->method('postMaxBytes')->willReturn(8 * 1024 * 1024);
+        $response = $this->controller()->uploadDocument(42);
+        $this->assertSame([400, ['error' => 'no_file']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testAnEmptyTitleMeansTheFileName(): void {
+        $this->request->method('getUploadedFile')->willReturn(['name' => 'a.pdf', 'tmp_name' => '/tmp/phpX', 'error' => UPLOAD_ERR_OK]);
+        $this->documents->expects($this->once())->method('upload')->with(42, 'owner', $this->anything(), null)->willReturn(['document_id' => 7]);
+        $this->assertSame(201, $this->controller()->uploadDocument(42)->getStatus());
+    }
+
+    public function testNoFileIsABadRequest(): void {
+        $this->request->method('getUploadedFile')->willReturn(null);
+        $response = $this->controller()->uploadDocument(42);
+        $this->assertSame([400, ['error' => 'no_file']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testIdenticalBytesAnswer409WithTheVersion(): void {
+        $this->request->method('getUploadedFile')->willReturn(['name' => 'a.pdf', 'tmp_name' => '/tmp/phpX', 'error' => UPLOAD_ERR_OK]);
+        $this->documents->method('publishVersion')->willThrowException(new NoticeException('identical', 409, ['version_no' => 2]));
+        $response = $this->controller()->publishVersion(42, 7, 'neu', 'new_file');
+        $this->assertSame([409, ['error' => 'identical', 'version_no' => 2]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testReconfirmSendsNoFile(): void {
+        $this->request->expects($this->never())->method('getUploadedFile');
+        $this->documents->expects($this->once())->method('publishVersion')->with(42, 7, 'owner', null, null, 'reconfirm')->willReturn(['document_id' => 7]);
+        $this->assertSame(201, $this->controller()->publishVersion(42, 7, '', 'reconfirm')->getStatus());
+    }
+}

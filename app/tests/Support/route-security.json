@@ -1124,6 +1124,40 @@
     60
    ]
   },
+  "NoticeController::publish": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "NoticeController::publishVersion": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "NoticeController::show": {
+   "NoAdminRequired": true
+  },
+  "NoticeController::update": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "NoticeController::uploadDocument": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "NoticeController::versions": {
+   "NoAdminRequired": true
+  },
   "PageController::impressum": {
    "NoCSRFRequired": true,
    "PublicPage": true

@@ -392,6 +392,12 @@ class DocumentController extends Controller {
             if (!$this->roleService->isInstructor($this->userId)) {
                 return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
             }
+            // extractAll() scans the folder first; a notice registers its documents on upload,
+            // and a scan would take a document whose file was deleted in Files out of the list.
+            $conflict = $this->noticeConflict($courseId);
+            if ($conflict !== null) {
+                return $conflict;
+            }
 
             $documents = $this->documentService->extractAll($courseId, $this->userId);
             return new DataResponse($this->documentService->projectDocuments($courseId, $documents, true));

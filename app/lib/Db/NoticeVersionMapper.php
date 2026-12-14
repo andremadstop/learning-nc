@@ -28,4 +28,48 @@ class NoticeVersionMapper extends QBMapper {
             ->orderBy('id', 'ASC');
         return array_values($this->findEntities($qb));
     }
+
+    /**
+     * The versions of one document of the course, newest first.
+     *
+     * @return list<NoticeVersion>
+     */
+    public function findByDocument(int $courseId, int $documentId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('document_id', $qb->createNamedParameter($documentId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('version_no', 'DESC');
+        return array_values($this->findEntities($qb));
+    }
+
+    /** The newest version of one document of the course, or null when it has none. */
+    public function findLatest(int $courseId, int $documentId): ?NoticeVersion {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('*')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('document_id', $qb->createNamedParameter($documentId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('version_no', 'DESC')
+            ->setMaxResults(1);
+        $found = $this->findEntities($qb);
+        return $found[0] ?? null;
+    }
+
+    /**
+     * The newest version of every document of the course.
+     *
+     * @return array<int, NoticeVersion> document id => newest version
+     */
+    public function latestByCourse(int $courseId): array {
+        $latest = [];
+        foreach ($this->findByCourse($courseId) as $version) {
+            $documentId = (int)$version->getDocumentId();
+            if (!isset($latest[$documentId]) || (int)$version->getVersionNo() > (int)$latest[$documentId]->getVersionNo()) {
+                $latest[$documentId] = $version;
+            }
+        }
+        return $latest;
+    }
 }

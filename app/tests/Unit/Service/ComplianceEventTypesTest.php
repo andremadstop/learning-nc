@@ -11,5 +11,9 @@ class ComplianceEventTypesTest extends TestCase {
         $this->assertSame('cert.issued',           ComplianceEventTypes::CERT_ISSUED);
         $this->assertSame('cert.revoked',          ComplianceEventTypes::CERT_REVOKED);
         $this->assertSame('course.video.completed', ComplianceEventTypes::VIDEO_COMPLETED);
+        $this->assertSame('notice.published', ComplianceEventTypes::NOTICE_PUBLISHED);
+        $this->assertSame('notice.version.published', ComplianceEventTypes::NOTICE_VERSION_PUBLISHED);
+        $this->assertSame('notice.text.changed', ComplianceEventTypes::NOTICE_TEXT_CHANGED);
+        $this->assertSame('notice.deadline.changed', ComplianceEventTypes::NOTICE_DEADLINE_CHANGED);
     }
 }

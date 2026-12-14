@@ -43,6 +43,14 @@ class DocumentService {
     public const REASON_NO_DOWNLOAD = 'no_download';
     public const STALE_REASONS = [self::REASON_OUTSIDE_FOLDER, self::REASON_MISSING, self::REASON_FOLDER_MISSING];
 
+    /**
+     * The file_type a scan stores for a file extension ('pdf', 'markdown'), or null for a type
+     * the materials do not register. Lower-case extension without the dot.
+     */
+    public static function fileTypeFor(string $extension): ?string {
+        return self::FILE_TYPES[strtolower($extension)] ?? null;
+    }
+
     public function __construct(
         CourseDocumentMapper $documentMapper,
         CourseMapper $courseMapper,

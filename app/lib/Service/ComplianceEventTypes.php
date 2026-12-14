@@ -41,5 +41,17 @@ final class ComplianceEventTypes {
     // '' = the fallback chain (operator details, then the Theming name).
     public const CERT_ISSUER_CHANGED = 'cert.issuer_name.changed';
 
+    // Course type "notice". Contexts carry ids, hashes and numbers only, never text or user ids.
+    // NoticeService::publish; context {course_id, document_count}
+    public const NOTICE_PUBLISHED = 'notice.published';
+    // NoticeDocumentService::upload/publishVersion; context {course_id, document_id, content_id?,
+    // version_no, reason, content_sha256, doc_version}
+    public const NOTICE_VERSION_PUBLISHED = 'notice.version.published';
+    // NoticeService::update, only when the text changed; context {course_id, body_sha256, previous_sha256}
+    public const NOTICE_TEXT_CHANGED = 'notice.text.changed';
+    // NoticeService::update, only when the deadline changed (applies to rounds created afterwards);
+    // context {course_id, old, new}
+    public const NOTICE_DEADLINE_CHANGED = 'notice.deadline.changed';
+
     private function __construct() {} // static-only class
 }

@@ -1,0 +1,225 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\Learning\Controller;
+
+use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeDocumentService;
+use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeService;
+use OCA\Learning\Service\Notice\NoticeUpload;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\OpenAPI;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\IRequest;
+use Psr\Log\LoggerInterface;
+
+/**
+ * Course type "notice": the instructors' side of a notice — its text, deadline and reminder
+ * days, publishing, and its documents with their versions.
+ *
+ * Every route answers for the instructors of the course only (owner or co-instructor): 401
+ * without a session, 404 for an unknown course or a normal course, 403 for anybody else. Errors
+ * carry a stable code ({error: code}), never a translated text. Opening and confirming a
+ * document use the existing routes (document#download, videoProgress#documentRead).
+ */
+#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
+class NoticeController extends Controller {
+    public function __construct(
+        string $appName,
+        IRequest $request,
+        private ?string $userId,
+        private NoticeService $notices,
+        private NoticeDocumentService $documents,
+        private LoggerInterface $logger,
+    ) {
+        parent::__construct($appName, $request);
+    }
+
+    /**
+     * The notice as its instructors edit it: text, deadline and reminder days, state, the
+     * documents with their current version, the number of people assigned.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the manager view
+     */
+    #[NoAdminRequired]
+    public function show(int $courseId): DataResponse {
+        return $this->run(fn (string $uid): array => $this->notices->managerView($courseId, $uid), 'show');
+    }
+
+    /**
+     * Changes the text (Markdown, at most 20000 characters; empty = none), the deadline in days
+     * (1..365; applies to rounds that start afterwards) and the reminder days before the due day
+     * (0..60 each, comma-separated or a list; empty = the default). Only the keys sent change.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the manager view afterwards
+     * 400: body_too_long, invalid_body, invalid_deadline, invalid_reminder_offsets
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 60, period: 60)]
+    public function update(int $courseId): DataResponse {
+        $params = $this->request->getParams();
+        // A key that is absent stays as it is; a key sent as null clears it (body_md, reminder_offsets).
+        $changes = [];
+        if (array_key_exists('body_md', $params)) {
+            $changes['body_md'] = $params['body_md'];
+        }
+        if (array_key_exists('deadline_days', $params)) {
+            $changes['deadline_days'] = $params['deadline_days'];
+        }
+        if (array_key_exists('reminder_offsets', $params)) {
+            $changes['reminder_offsets'] = $params['reminder_offsets'];
+        }
+        return $this->run(fn (string $uid): array => $this->notices->update($courseId, $uid, $changes), 'update');
+    }
+
+    /**
+     * Publishes the draft notice. It needs at least one document.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the manager view afterwards
+     * 400: no_document
+     * 409: already_published
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 10, period: 60)]
+    public function publish(int $courseId): DataResponse {
+        return $this->run(fn (string $uid): array => $this->notices->publish($courseId, $uid), 'publish');
+    }
+
+    /**
+     * Uploads a new document (multipart: `file`, PDF or Markdown; `title` optional). It becomes
+     * version 1 and is required for everyone assigned. A file of the same name is refused: use
+     * a new version of that document instead.
+     *
+     * @param int $courseId the notice course
+     * @param string $title the title shown to learners; empty = the file name
+     * @return DataResponse<Http::STATUS_CREATED, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 201: the document with its first version
+     * 400: no_file, upload_failed, invalid_name, invalid_type, invalid_pdf, empty_file, title_too_long
+     * 409: exists_use_new_version, busy (another change of this notice is running)
+     * 413: too_large (with max_mb)
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 30, period: 60)]
+    public function uploadDocument(int $courseId, string $title = ''): DataResponse {
+        return $this->run(function (string $uid) use ($courseId, $title): array {
+            $upload = $this->uploadedFile();
+            if ($upload === null) {
+                throw new NoticeException('no_file');
+            }
+            return $this->documents->upload($courseId, $uid, $upload, $title !== '' ? $title : null);
+        }, 'uploadDocument', Http::STATUS_CREATED);
+    }
+
+    /**
+     * A new version of a document. reason=new_file (default) with a multipart `file` of the same
+     * type replaces the content; reason=reconfirm keeps the content and asks everyone to confirm
+     * again. `note` (optional, at most 2000 characters) says what changed. Earlier confirmations
+     * of the document stop counting either way.
+     *
+     * @param int $courseId the notice course
+     * @param int $documentId the document of the notice
+     * @param string $note what changed (optional, at most 2000 characters)
+     * @param string $reason new_file (default) or reconfirm
+     * @return DataResponse<Http::STATUS_CREATED, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 201: the document with its new version
+     * 400: invalid_reason, note_too_long, no_file, upload_failed, type_mismatch, invalid_pdf, empty_file
+     * 404: not_found (also a document of another course)
+     * 409: identical (same bytes as the current version: offer reason=reconfirm), file_changed (reconfirm while the file holds other bytes than the latest version), file_missing, version_conflict, busy
+     * 413: too_large (with max_mb)
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 30, period: 60)]
+    public function publishVersion(int $courseId, int $documentId, string $note = '', string $reason = NoticeDocumentService::REASON_NEW_FILE): DataResponse {
+        return $this->run(function (string $uid) use ($courseId, $documentId, $note, $reason): array {
+            $reason = $reason !== '' ? $reason : NoticeDocumentService::REASON_NEW_FILE;
+            $upload = $reason === NoticeDocumentService::REASON_NEW_FILE ? $this->uploadedFile() : null;
+            return $this->documents->publishVersion($courseId, $documentId, $uid, $upload, $note !== '' ? $note : null, $reason);
+        }, 'publishVersion', Http::STATUS_CREATED);
+    }
+
+    /**
+     * The version history of a document, newest first.
+     *
+     * @param int $courseId the notice course
+     * @param int $documentId the document of the notice
+     * @return DataResponse<Http::STATUS_OK, list<array<string, mixed>>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the versions
+     */
+    #[NoAdminRequired]
+    public function versions(int $courseId, int $documentId): DataResponse {
+        return $this->run(fn (string $uid): array => $this->documents->listVersions($courseId, $documentId, $uid), 'versions');
+    }
+
+    /**
+     * The multipart `file`, or null when none was sent.
+     *
+     * A request above PHP's post_max_size arrives with no body at all; that is too_large, not
+     * "no file", so the instructor learns the limit.
+     *
+     * @throws NoticeException too_large (413) above the server's upload limit, upload_failed
+     */
+    private function uploadedFile(): ?NoticeUpload {
+        $file = $this->request->getUploadedFile('file');
+        $error = is_array($file) && isset($file['error']) ? (int)$file['error'] : UPLOAD_ERR_NO_FILE;
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            $postMax = $this->documents->postMaxBytes();
+            $length = $this->request->getHeader('Content-Length');
+            if ($postMax > 0 && ctype_digit($length) && (int)$length > $postMax) {
+                throw $this->tooLarge();
+            }
+            return null;
+        }
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+            throw $this->tooLarge();
+        }
+        if ($error !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_string($file['name'] ?? null)) {
+            throw new NoticeException('upload_failed');
+        }
+        return new NoticeUpload($file['name'], $file['tmp_name']);
+    }
+
+    private function tooLarge(): NoticeException {
+        return new NoticeException('too_large', Http::STATUS_REQUEST_ENTITY_TOO_LARGE, ['max_mb' => $this->documents->uploadLimitMb()]);
+    }
+
+    /**
+     * Runs an action for the logged-in user and maps the outcome to the response.
+     *
+     * @param callable(string): array<mixed> $action
+     * @param Http::STATUS_OK|Http::STATUS_CREATED $okStatus
+     */
+    private function run(callable $action, string $what, int $okStatus = Http::STATUS_OK): DataResponse {
+        if ($this->userId === null) {
+            return new DataResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+        }
+        try {
+            return new DataResponse($action($this->userId), $okStatus);
+        } catch (NoticeException $e) {
+            return new DataResponse(['error' => $e->errorCode()] + $e->details(), $e->status());
+        } catch (DoesNotExistException $e) {
+            return new DataResponse(['error' => 'not_found'], Http::STATUS_NOT_FOUND);
+        } catch (ForbiddenException $e) {
+            return new DataResponse(['error' => 'forbidden'], Http::STATUS_FORBIDDEN);
+        } catch (\Throwable $e) {
+            $this->logger->error('NoticeController::' . $what . ' failed: ' . $e->getMessage(), ['app' => 'learning']);
+            return new DataResponse(['error' => 'internal_error'], Http::STATUS_INTERNAL_SERVER_ERROR);
+        }
+    }
+}

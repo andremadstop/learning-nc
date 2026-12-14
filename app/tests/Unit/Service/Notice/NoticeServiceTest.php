@@ -4,13 +4,20 @@ declare(strict_types=1);
 namespace OCA\Learning\Tests\Unit\Service\Notice;
 
 use OCA\Learning\Db\Course;
+use OCA\Learning\Db\CourseVideoMapper;
 use OCA\Learning\Db\Notice;
+use OCA\Learning\Db\NoticeAssignmentMapper;
 use OCA\Learning\Db\NoticeMapper;
+use OCA\Learning\Db\NoticeVersionMapper;
+use OCA\Learning\Service\AuditService;
+use OCA\Learning\Service\DocumentService;
+use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeDeadline;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
 use OCP\IConfig;
+use OCP\IDBConnection;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -43,7 +50,12 @@ class NoticeServiceTest extends TestCase {
         );
         $time = $this->createMock(ITimeFactory::class);
         $time->method('getTime')->willReturn(1_765_000_000);
-        return new NoticeService($mapper ?? $this->createMock(NoticeMapper::class), $app, $config, $time);
+        return new NoticeService(
+            $mapper ?? $this->createMock(NoticeMapper::class), $app, $config, $time,
+            $this->createMock(NoticeDocumentService::class), $this->createMock(NoticeVersionMapper::class),
+            $this->createMock(NoticeAssignmentMapper::class), $this->createMock(CourseVideoMapper::class),
+            $this->createMock(DocumentService::class), $this->createMock(AuditService::class), $this->createMock(IDBConnection::class),
+        );
     }
 
     public function testAppSettingComesFirst(): void {
