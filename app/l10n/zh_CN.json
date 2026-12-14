@@ -4214,6 +4214,13 @@
         "Das Material konnte nicht geladen werden.": "无法加载资料。",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "此文件太大，无法在阅读视图中显示。请以文本方式打开。",
         "Als Text öffnen": "以文本方式打开",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "本 PDF 文件附带已签名的凭证（JSON）。"
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "本 PDF 文件附带已签名的凭证（JSON）。",
+        "Auswertung nach der Prüfung": "考试后的回顾",
+        "Vollständig: jede Frage mit der richtigen Antwort": "完整：每道题及其正确答案",
+        "Nur welche Fragen falsch waren, ohne richtige Antworten": "标出哪些题答错了，不显示正确答案",
+        "Nur die Punktzahl": "仅显示分数",
+        "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "适用于计分考试。被隐藏的答案不会离开服务器。如果课程在相同题目上提供训练、模拟考试或 AI 助手，那里仍可看到答案。",
+        "This course shows only the score after an exam, no questions or answers.": "本课程考试后仅显示分数，不显示题目和答案。",
+        "This course shows which questions were wrong, but not the correct answers.": "本课程会显示哪些题答错了，但不显示正确答案。"
     }
 }

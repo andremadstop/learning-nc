@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+> **Administrators:** one migration. It adds the column for the new review setting; existing
+> courses keep today's full review.
+
+### Added
+- **Review after a graded exam, in three levels:** a course setting decides what a learner sees
+  after an exam that counts: the full review as before, only which questions were wrong
+  (without the correct answers), or the score only. It is enforced on the server: for the two
+  stricter levels the correct answers are never sent to the browser, and no automatic weakness
+  note is written from them. Practice exams keep their full review. Training, practice exams and
+  the assistant on the same questions still show solutions; the setting says so.
+
+### Fixed
+- The exam result no longer fails to build its review when an entry carries no correct answers.
+
 ## [5.21.0] - 2026-11-27 — The certificate PDF carries its proof, and Chinese content
 
 > **Administrators:** one migration. On PostgreSQL instances upgraded through 3.2 it widens the

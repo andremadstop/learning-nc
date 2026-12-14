@@ -219,11 +219,17 @@
         </div>
       </div>
 
-      <h4 class="review-title">{{ t('learning', 'Detailed Review') }}</h4>
-      <NcNoteCard v-if="reviewWithheld" type="warning">
+      <h4 v-if="reviewLevel !== 'score'" class="review-title">{{ t('learning', 'Detailed Review') }}</h4>
+      <NcNoteCard v-if="reviewWithheld && reviewLevel === 'score'" type="info" data-test="review-score-only">
+        {{ t('learning', 'This course shows only the score after an exam, no questions or answers.') }}
+      </NcNoteCard>
+      <NcNoteCard v-else-if="reviewWithheld" type="warning">
         {{ t('learning', 'The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished.') }}
       </NcNoteCard>
-      <div class="review-list" v-else-if="sortedDetailedResults.length > 0">
+      <NcNoteCard v-if="!reviewWithheld && reviewLevel === 'wrong'" type="info" data-test="review-wrong-only">
+        {{ t('learning', 'This course shows which questions were wrong, but not the correct answers.') }}
+      </NcNoteCard>
+      <div class="review-list" v-if="!reviewWithheld && sortedDetailedResults.length > 0">
         <div
           v-for="(res, index) in sortedDetailedResults"
           :key="index"
@@ -231,10 +237,24 @@
         >
           <QuestionScenario :question="{ scenario: res.scenario }" compact />
           <div class="review-question">{{ index + 1 }}. {{ res.questionText }}</div>
+          <!-- Correct answers withheld: right/wrong in words, not only by colour (no other cue is left). -->
+          <div v-if="res.answersWithheld" :class="['review-verdict', res.isCorrect ? 'text-success' : 'text-error']" data-test="review-verdict">
+            {{ res.isCorrect ? '\u2713 ' + t('learning', 'Correct') : '\u2717 ' + t('learning', 'Wrong') }}
+          </div>
           <template v-if="res.isOpen">
             <div class="open-answer-review">
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ res.userAnswerText || t('learning', 'Skipped') }}</div>
-              <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ res.correctAnswerText }}</div>
+              <div v-if="!res.answersWithheld" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ res.correctAnswerText }}</div>
+            </div>
+          </template>
+          <template v-else-if="res.isMulti && res.answerDetails && res.answersWithheld">
+            <!-- Correct answers withheld by the course: only the learner's own selection. -->
+            <div class="review-answers-detail">
+              <div v-for="(ad, ai) in res.answerDetails" :key="ai"
+                   :class="['review-answer-item', ad.wasSelected ? 'ra-selected' : 'ra-neutral']">
+                <span class="ra-icon">{{ ad.wasSelected ? '\u25CF' : '\u2014' }}</span>
+                {{ ad.text }}
+              </div>
             </div>
           </template>
           <template v-else-if="res.isMulti && res.answerDetails">
@@ -250,6 +270,9 @@
                 {{ ad.text }}
               </div>
             </div>
+          </template>
+          <template v-else-if="res.isPbq && res.answersWithheld">
+            <!-- The points are withheld with the answers; the verdict above says right or wrong. -->
           </template>
           <template v-else-if="res.isPbq">
             <!-- A PBQ has no answer rows: the server scored it in points (audit #37). -->
@@ -679,6 +702,10 @@ export default {
     },
     isPracticeResult() {
       return !!this.resultsData && this.resultsData.exam_kind === 'practice'
+    },
+    // Review after a graded exam as the course allows it: 'full' | 'wrong' | 'score'
+    reviewLevel() {
+      return (this.resultsData && this.resultsData.review_level) || 'full'
     },
     reviewWithheld() {
       return !!this.resultsData && this.resultsData.review_withheld === true
@@ -1622,7 +1649,8 @@ export default {
             const userAnswer = q.answers.find(a => a.id === answer);
             userAnswerText = userAnswer ? userAnswer.text : null;
           }
-          const correctText = rv ? rv.correct_answer_texts.join(', ') : '';
+          // A course may withhold the correct answers (review level 'wrong'): the entry then has none.
+          const correctText = rv && Array.isArray(rv.correct_answer_texts) ? rv.correct_answer_texts.join(', ') : '';
 
           let answerDetails = null;
           if (rv && rv.answers) {
@@ -1645,6 +1673,7 @@ export default {
             pbqPoints: rv && rv.is_pbq ? (rv.pbq_points ?? 0) : null,
             pbqMaxPoints: rv && rv.is_pbq ? (rv.pbq_max_points ?? 0) : null,
             answerDetails: answerDetails,
+            answersWithheld: !!(rv && rv.answers_withheld),
             explanation: rv && rv.explanation ? rv.explanation : null,
             // #66: feedback per option, background, takeaway — practice reviews only
             richFeedback: rv && rv.rich_feedback ? rv.rich_feedback : null,
@@ -2078,6 +2107,8 @@ export default {
 .ra-wrong-selected { border-color: var(--color-element-error); background: var(--color-error); color: var(--color-error-text, var(--color-error)); }
 .ra-correct-missed { border-color: var(--color-element-warning); background: var(--color-warning); color: var(--color-warning-text, var(--color-warning)); }
 .ra-neutral { color: var(--color-text-maxcontrast); }
+.ra-selected { border-color: var(--color-primary-element); font-weight: 600; }
+.review-verdict { font-weight: 600; margin: 4px 0; }
 
 .open-answer-area { display: flex; flex-direction: column; gap: 12px; align-items: center; margin-bottom: 16px; }
 .open-textarea { width: 100%; padding: 14px; font-size: 15px; border: 2px solid var(--color-border); border-radius: 12px; resize: vertical; min-height: 80px; box-sizing: border-box; }
