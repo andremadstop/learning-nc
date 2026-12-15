@@ -306,6 +306,19 @@
 						class="cert-config-input"
 						data-test="exam-scope-minutes"
 						:placeholder="t('learning', 'Nach Fragenzahl')" />
+					<!-- How much a learner sees after a graded exam (ExamReviewLevel); practice exams keep the full review. -->
+					<label for="exam-review-level">{{ t('learning', 'Auswertung nach der Prüfung') }}</label>
+					<select
+						id="exam-review-level"
+						v-model="examReview"
+						class="cert-config-input"
+						data-test="exam-review-level"
+						aria-describedby="exam-review-level-desc">
+						<option value="full">{{ t('learning', 'Vollständig: jede Frage mit der richtigen Antwort') }}</option>
+						<option value="wrong">{{ t('learning', 'Nur welche Fragen falsch waren, ohne richtige Antworten') }}</option>
+						<option value="score">{{ t('learning', 'Nur die Punktzahl') }}</option>
+					</select>
+					<small id="exam-review-level-desc" class="mode-config-note mode-description">{{ t('learning', 'Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.') }}</small>
 					<!-- GitHub #87: only with certification — without a pass mark nobody can fail. -->
 					<template v-if="certEnabled">
 						<label for="exam-attempt-limit">{{ t('learning', 'Prüfungsversuche pro Pool und Zertifizierungszyklus') }}</label>
@@ -666,6 +679,8 @@ export default {
 			examScopeMinutes: '',
 			// GitHub #87: '' = unlimited
 			examAttemptLimit: '',
+			// Review after a graded exam: 'full' | 'wrong' | 'score'
+			examReview: 'full',
 			certSaving: false,
 			certSaved: false,
 			practiceEnabled: false,
@@ -790,6 +805,7 @@ export default {
 					this.examScopeQuestions = c.exam_questions ? String(c.exam_questions) : ''
 					this.examScopeMinutes = c.exam_minutes ? String(c.exam_minutes) : ''
 					this.examAttemptLimit = c.exam_attempt_limit ? String(c.exam_attempt_limit) : ''
+					this.examReview = c.exam_review || 'full'
 					this.practiceEnabled = !!c.practice_enabled
 					this.practiceQuestions = c.practice_questions ?? 20
 					this.practiceMinutes = c.practice_minutes ?? 0
@@ -1308,6 +1324,7 @@ export default {
 					examMinutes,
 					// GitHub #87: only sent with certification on (the field is hidden otherwise)
 					...(this.certEnabled ? { examAttemptLimit } : {}),
+					examReview: this.examReview,
 					certLayout: certLayoutPayload(this.certLayout),
 				})
 				// Server response is camelCase (CourseController::updateCertConfig)
@@ -1323,6 +1340,7 @@ export default {
 				this.examScopeQuestions = result.examQuestions ? String(result.examQuestions) : ''
 				this.examScopeMinutes = result.examMinutes ? String(result.examMinutes) : ''
 				this.examAttemptLimit = result.examAttemptLimit ? String(result.examAttemptLimit) : ''
+				this.examReview = result.examReview || 'full'
 				this.certSaved = true
 				setTimeout(() => { this.certSaved = false }, 3000)
 				this.$emit('refresh-course-detail')

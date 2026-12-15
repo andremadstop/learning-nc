@@ -4227,6 +4227,13 @@
         "Das Material konnte nicht geladen werden.": "The material could not be loaded.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "This file is too large for the reading view. Open it as text.",
         "Als Text öffnen": "Open as text",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "This PDF file contains the signed credential (JSON) as an attachment."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "This PDF file contains the signed credential (JSON) as an attachment.",
+        "Auswertung nach der Prüfung": "Review after the exam",
+        "Vollständig: jede Frage mit der richtigen Antwort": "Full: every question with the correct answer",
+        "Nur welche Fragen falsch waren, ohne richtige Antworten": "Only which questions were wrong, without the correct answers",
+        "Nur die Punktzahl": "Score only",
+        "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "Applies to exams that count. The withheld answers never leave the server. Where the course offers training, practice exams or the AI assistant on the same questions, the solutions remain visible there.",
+        "This course shows only the score after an exam, no questions or answers.": "This course shows only the score after an exam, no questions or answers.",
+        "This course shows which questions were wrong, but not the correct answers.": "This course shows which questions were wrong, but not the correct answers."
     }
 }

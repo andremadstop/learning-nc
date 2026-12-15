@@ -4279,6 +4279,13 @@
         "Das Material konnte nicht geladen werden.": "تعذّر تحميل المادة.",
         "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text.": "هذا الملف كبير جدًا لعرض القراءة. افتحه كنص.",
         "Als Text öffnen": "فتح كنص",
-        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق."
+        "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang.": "يتضمن ملف PDF هذا الشهادة الرقمية الموقّعة (JSON) كمرفق.",
+        "Auswertung nach der Prüfung": "المراجعة بعد الامتحان",
+        "Vollständig: jede Frage mit der richtigen Antwort": "كاملة: كل سؤال مع الإجابة الصحيحة",
+        "Nur welche Fragen falsch waren, ohne richtige Antworten": "بيان أيّ الأسئلة كانت خاطئة، دون الإجابات الصحيحة",
+        "Nur die Punktzahl": "النتيجة فقط",
+        "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "ينطبق على الامتحانات المحتسبة. لا تغادر الإجابات المحجوبة الخادم. وحيث يتيح المقرر التدريب أو الامتحانات التجريبية أو المساعد الذكي على الأسئلة نفسها، تبقى الحلول ظاهرة هناك.",
+        "This course shows only the score after an exam, no questions or answers.": "يعرض هذا المقرر النتيجة فقط بعد الامتحان، دون الأسئلة أو الإجابات.",
+        "This course shows which questions were wrong, but not the correct answers.": "يعرض هذا المقرر الأسئلة الخاطئة، لكن ليس الإجابات الصحيحة."
     }
 }

@@ -463,6 +463,12 @@ class TrainingService {
                 }
             }
             $answers = $answersByQuestion[(int)$q->getId()] ?? [];
+            // The one answer row of an open question is its model answer, not an option: during a
+            // graded exam (or while one runs on the pool) it must not travel with the question.
+            // The exam view answers open questions with free text and never reads these rows.
+            if ($suppressAnswerMetadata && $q->getQuestionType() === 'open') {
+                $answers = [];
+            }
             $answers = $this->shuffleAnswersForSession($answers, $sessionId, (int)$q->getId());
             $qData['answers'] = array_map(static function ($a) {
                 $row = $a->jsonSerialize();
@@ -2330,7 +2336,11 @@ class TrainingService {
 
         // TRIG-01: After exam with <70% → auto-generate weakness note.
         // Runs asynchronously best-effort: failures are logged but do not affect response.
-        if ($mode === 'exam' && $response['score_percentage'] < self::EXAM_LOW_SCORE_THRESHOLD) {
+        // The note is built from the wrong answers and their solutions, so a course that withholds
+        // the correct answers after a graded exam (ExamReviewLevel) gets none: it would hand them
+        // out through the learner's files instead of the review.
+        if ($mode === 'exam' && $response['score_percentage'] < self::EXAM_LOW_SCORE_THRESHOLD
+            && $this->examReviewLevel($session) === ExamReviewLevel::FULL) {
             $response['auto_note'] = $this->tryAutoGenerateExamNote($userId, $poolId);
         }
 
@@ -2412,7 +2422,21 @@ class TrainingService {
         }
         $sessionId = (int)$session['id'];
         if (!$this->isPracticeSession($session)) {
-            $response['review'] = $this->getSessionReview($sessionId, $lang);
+            // The course decides how much a graded exam reveals (ExamReviewLevel). Read at every
+            // call, not frozen at the start: a course switched to a stricter level also stops
+            // handing out the answers of older attempts when complete is called on them again.
+            $level = $this->examReviewLevel($session);
+            $response['review_level'] = $level;
+            if ($level === ExamReviewLevel::SCORE) {
+                $response['review'] = [];
+                $response['review_withheld'] = true;
+                return $response;
+            }
+            $review = $this->getSessionReview($sessionId, $lang);
+            if ($level === ExamReviewLevel::WRONG) {
+                $review = array_map(static fn(array $e): array => ExamReviewLevel::reduceEntry($e, $level), $review);
+            }
+            $response['review'] = $review;
             return $response;
         }
 
@@ -2438,6 +2462,41 @@ class TrainingService {
         $response['review'] = $this->getSessionReview($sessionId, $lang, true);
         $response['review_withheld'] = false;
         return $response;
+    }
+
+    /**
+     * The review level of a graded exam session: the course's setting; FULL for practice and
+     * training sessions and when the course is gone.
+     *
+     * A graded exam can also be started on a course pool without naming the course (course_id
+     * NULL). It then takes the strictest level of every course that contains the pool: otherwise
+     * leaving out the course id would be enough to get the full review the course withholds.
+     */
+    private function examReviewLevel(array $session): string {
+        if (($session['mode'] ?? 'training') !== 'exam' || $this->isPracticeSession($session)) {
+            return ExamReviewLevel::FULL;
+        }
+        $courseId = isset($session['course_id']) ? (int)$session['course_id'] : 0;
+        $qb = $this->db->getQueryBuilder();
+        if ($courseId > 0) {
+            $qb->select('c.exam_review')
+               ->from('learning_courses', 'c')
+               ->where($qb->expr()->eq('c.id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)));
+        } else {
+            $qb->select('c.exam_review')
+               ->from('learning_course_pools', 'cp')
+               ->innerJoin('cp', 'learning_courses', 'c', $qb->expr()->eq('cp.course_id', 'c.id'))
+               ->where($qb->expr()->eq('cp.pool_id', $qb->createNamedParameter((int)($session['pool_id'] ?? 0), IQueryBuilder::PARAM_INT)));
+        }
+        $result = $qb->executeQuery();
+        $rows = $result->fetchAll();
+        $result->closeCursor();
+        $level = ExamReviewLevel::FULL;
+        foreach ($rows as $row) {
+            $value = $row['exam_review'] ?? null;
+            $level = ExamReviewLevel::stricter($level, is_string($value) ? $value : ExamReviewLevel::FULL);
+        }
+        return $level;
     }
 
     public function getSessionStatus(int $sessionId, string $userId, ?string $lang = null, bool $includeQuestions = false): array {

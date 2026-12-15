@@ -4189,5 +4189,12 @@ OC.L10N.register(
     "Diese Datei ist zu groß für die Leseansicht. Öffne sie als Text." : "Ce fichier est trop volumineux pour la vue de lecture. Ouvre-le en texte brut.",
     "Als Text öffnen" : "Ouvrir en texte brut",
     "Diese PDF-Datei enthält den signierten Nachweis (JSON) als Anhang." : "Ce fichier PDF contient l’attestation signée (JSON) en pièce jointe.",
+    "Auswertung nach der Prüfung" : "Correction après l’examen",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "Complète : chaque question avec la bonne réponse",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "Indiquer quelles questions étaient fausses, sans les bonnes réponses",
+    "Nur die Punktzahl" : "Score uniquement",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "S’applique aux examens qui comptent. Les réponses retenues ne quittent jamais le serveur. Là où le cours propose l’entraînement, des examens blancs ou l’assistant IA sur les mêmes questions, les solutions y restent visibles.",
+    "This course shows only the score after an exam, no questions or answers." : "Ce cours n’affiche que le score après un examen, sans questions ni réponses.",
+    "This course shows which questions were wrong, but not the correct answers." : "Ce cours indique quelles questions étaient fausses, mais pas les bonnes réponses.",
 },
 "nplurals=2; plural=(n > 1);");
