@@ -361,12 +361,15 @@ class DataExportService {
     }
 
     /**
+     * The last open of each required document. An open in a notice course also names the notice
+     * version it served (notice_version_no); rows of other courses have none and keep their shape.
+     *
      * @return array<int, array<string, mixed>>
      */
     private function exportDocumentOpens(string $userId): array {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('course_id', 'document_id', 'doc_version', 'opened_at')
+            $qb->select('course_id', 'document_id', 'doc_version', 'opened_at', 'notice_version_no')
                 ->from('learning_doc_opens')
                 ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
                 ->orderBy('opened_at', 'DESC');
@@ -381,7 +384,7 @@ class DataExportService {
                     'document_id' => (int)$row['document_id'],
                     'document_version' => (string)$row['doc_version'],
                     'opened_at' => (int)$row['opened_at'],
-                ];
+                ] + self::noticeVersionOf($row);
             }, $rows);
         } catch (\Throwable $e) {
             return [];
@@ -389,16 +392,27 @@ class DataExportService {
     }
 
     /**
+     * notice_version_no of an open or confirmation row, only when it has one (a notice course).
+     *
+     * @param array<string, mixed> $row
+     * @return array{notice_version_no?: int}
+     */
+    private static function noticeVersionOf(array $row): array {
+        return isset($row['notice_version_no']) ? ['notice_version_no' => (int)$row['notice_version_no']] : [];
+    }
+
+    /**
      * The read confirmations of required documents (learning_doc_confirms), all rows: the table is
      * append-only, an older confirmation is part of the user's history, not a stale copy.
-     * document_id is null for a confirmation of a legacy path row (then content_id names it).
+     * document_id is null for a confirmation of a legacy path row (then content_id names it). A
+     * confirmation in a notice course also names the notice version it was for.
      *
      * @return array<int, array<string, mixed>>
      */
     private function exportDocumentConfirmations(string $userId): array {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('course_id', 'document_id', 'content_id', 'doc_version', 'confirmed_at')
+            $qb->select('course_id', 'document_id', 'content_id', 'doc_version', 'confirmed_at', 'notice_version_no')
                 ->from('learning_doc_confirms')
                 ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
                 ->orderBy('confirmed_at', 'DESC');
@@ -414,7 +428,7 @@ class DataExportService {
                     'content_id' => (int)$row['content_id'],
                     'document_version' => $row['doc_version'] === null ? null : (string)$row['doc_version'],
                     'confirmed_at' => (int)$row['confirmed_at'],
-                ];
+                ] + self::noticeVersionOf($row);
             }, $rows);
         } catch (\Throwable $e) {
             return [];

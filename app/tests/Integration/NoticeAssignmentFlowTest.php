@@ -6,6 +6,7 @@ namespace OCA\Learning\Tests\Integration;
 use OCA\Learning\Controller\DocumentController;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CourseVideoMapper;
+use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
@@ -132,7 +133,7 @@ final class NoticeAssignmentFlowTest extends TestCase {
         $this->assertSame(['notice_state' => 'confirmed', 'next_due_at' => null, 'timezone' => $me['timezone']], $reports->learnerSummaries(self::LEARNER, [$this->courseId])[$this->courseId]);
 
         // a new version: a new round, the old confirmation stops counting
-        sleep(1); // confirm_after is second-granular
+        sleep(1); // one confirmation per person, document row and second (unique index)
         Server::get(NoticeDocumentService::class)->publishVersion($this->courseId, $docId, self::OWNER, $this->upload('hausordnung.md', "# Hausordnung\n\nRuhezeit ab 21 Uhr.\n"), 'Ruhezeit früher');
         $cell = $reports->build($this->courseId, self::OWNER)['rows'][0]['documents'][0];
         $this->assertSame('open', $cell['status']);
@@ -202,7 +203,7 @@ final class NoticeAssignmentFlowTest extends TestCase {
     private function download(string $uid, int $docId): int {
         $controller = new DocumentController('learning', Server::get(IRequest::class), Server::get(DocumentService::class),
             Server::get(CourseService::class), Server::get(RoleService::class), Server::get(LoggerInterface::class),
-            $uid, Server::get(RequiredDocumentService::class));
+            $uid, Server::get(RequiredDocumentService::class), Server::get(NoticeVersionMapper::class), Server::get(NoticeEvidenceStore::class));
         $response = $controller->download($this->courseId, $docId);
         if ($response instanceof JSONResponse) {
             $this->fail('download answered ' . $response->getStatus() . ': ' . json_encode($response->getData()));

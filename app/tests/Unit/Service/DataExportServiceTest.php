@@ -269,12 +269,15 @@ class DataExportServiceTest extends TestCase {
         $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
             ['course_id' => '7', 'document_id' => '31', 'content_id' => '90', 'doc_version' => 'etag-2', 'confirmed_at' => '1763400000'],
             ['course_id' => '7', 'document_id' => null, 'content_id' => '12', 'doc_version' => null, 'confirmed_at' => '1700000000'],
+            // a notice course: the confirmation names its version; the other rows keep their shape
+            ['course_id' => '8', 'document_id' => '40', 'content_id' => '91', 'doc_version' => str_repeat('b', 64), 'confirmed_at' => '1690000000', 'notice_version_no' => '2'],
         ]));
         $result = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER);
 
         $this->assertSame([
             ['course_id' => 7, 'document_id' => 31, 'content_id' => 90, 'document_version' => 'etag-2', 'confirmed_at' => 1763400000],
             ['course_id' => 7, 'document_id' => null, 'content_id' => 12, 'document_version' => null, 'confirmed_at' => 1700000000],
+            ['course_id' => 8, 'document_id' => 40, 'content_id' => 91, 'document_version' => str_repeat('b', 64), 'confirmed_at' => 1690000000, 'notice_version_no' => 2],
         ], $result['document_confirmations'] ?? null);
     }
 

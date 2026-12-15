@@ -5,9 +5,11 @@ namespace OCA\Learning\Tests\Integration;
 
 use OCA\Learning\BackgroundJob\ConsistencyCheckJob;
 use OCA\Learning\Controller\DocumentController;
+use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\DocOpenMapper;
+use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
@@ -33,8 +35,8 @@ use Psr\Log\LoggerInterface;
  * Course type "notice", WP2, against a real Nextcloud (files, app data, PostgreSQL/MariaDB):
  * an upload lands in the owner's notice folder with version 1 and its write-once evidence copy;
  * a new version replaces the content of the same file (same file id), gets its own evidence copy,
- * and a learner's download afterwards records the open of the NEW content, so an open of version
- * 1 no longer counts. The same bytes again are refused. A deleted notice loses its evidence
+ * and a learner's download afterwards records the open of the NEW version (its number), so an
+ * open of version 1 no longer counts. The same bytes again are refused. A deleted notice loses its evidence
  * folder at the next sweep.
  */
 final class NoticeDocumentTest extends TestCase {
@@ -101,15 +103,10 @@ final class NoticeDocumentTest extends TestCase {
         $fileId = $file->getId();
         $this->assertSame($v1, $file->getContent());
         $this->assertSame(200, $this->download(self::LEARNER, $docId), 'the learner opens version 1');
-        $openV1 = Server::get(DocOpenMapper::class)->lastOpens($this->courseId, self::LEARNER, [$docId])[$docId] ?? null;
+        $openV1 = Server::get(DocOpenMapper::class)->lastOpens($this->courseId, self::LEARNER, [$docId], true)[$docId] ?? null;
         $this->assertNotNull($openV1);
-        $this->assertSame(DocumentService::fileVersion($file), $openV1['doc_version']);
-        $this->assertTrue(RequiredDocumentService::openCounts($openV1, $this->confirmAfter($docId), $this->fileInfo($file)), 'before the new version the open counts');
-
-        // The rule is second-granular (opened_at >= confirm_after); a learner's open and the new
-        // version in the same second would still count. Real use is never that close; the test
-        // waits so it checks the rule and not the clock.
-        sleep(1);
+        $this->assertSame([hash('sha256', $v1), 1], [$openV1['doc_version'], $openV1['notice_version_no']], 'the bytes and the number of the version served');
+        $this->assertTrue(RequiredDocumentService::noticeOpenCounts($openV1, 1), 'before the new version the open counts');
 
         $published = $documents->publishVersion($this->courseId, $docId, self::OWNER, $this->upload('hausordnung.md', $v2), 'Ruhezeit früher');
         $this->assertSame(2, $published['version']['version_no']);
@@ -119,14 +116,15 @@ final class NoticeDocumentTest extends TestCase {
         $file = $this->ownerFile($docId);
         $this->assertSame($fileId, $file->getId(), 'the same file, not a new one');
         $this->assertSame($v2, $file->getContent());
-        // Not the file version: without a storage checksum it is mtime + size, which a same-size
-        // edit within one second keeps. confirm_after = the publish time is what retires the open.
-        $this->assertFalse(RequiredDocumentService::openCounts($openV1, $this->confirmAfter($docId), $this->fileInfo($file)), 'the open of version 1 no longer counts');
+        // Neither the file version (mtime + size without a storage checksum, which a same-size
+        // edit within one second keeps) nor the time: the version number retires the open.
+        $this->assertFalse(RequiredDocumentService::noticeOpenCounts($openV1, 2), 'the open of version 1 no longer counts');
 
         $this->assertSame(200, $this->download(self::LEARNER, $docId), 'the learner opens version 2');
-        $openV2 = Server::get(DocOpenMapper::class)->lastOpens($this->courseId, self::LEARNER, [$docId])[$docId] ?? null;
+        $openV2 = Server::get(DocOpenMapper::class)->lastOpens($this->courseId, self::LEARNER, [$docId], true)[$docId] ?? null;
         $this->assertNotNull($openV2);
-        $this->assertTrue(RequiredDocumentService::openCounts($openV2, $this->confirmAfter($docId), $this->fileInfo($file)), 'the open of version 2 counts');
+        $this->assertSame([hash('sha256', $v2), 2], [$openV2['doc_version'], $openV2['notice_version_no']]);
+        $this->assertTrue(RequiredDocumentService::noticeOpenCounts($openV2, 2), 'the open of version 2 counts');
 
         try {
             $documents->publishVersion($this->courseId, $docId, self::OWNER, $this->upload('hausordnung.md', $v2), null);
@@ -147,7 +145,9 @@ final class NoticeDocumentTest extends TestCase {
     /**
      * Codex review: only the latest version's file version means "unchanged" now, so it must be
      * the token of the file as it is after the publish. A sync right after a new version finds
-     * nothing; the content of version 1 written back in Files becomes version 3.
+     * nothing; the content of version 1 written back in Files becomes version 3. The file is
+     * resolved by its path: after the publish and a sync getById() found no node in the owner's
+     * view (the file cache of the test user), the path always names the served file.
      */
     public function testASyncAfterAVersionFindsNothingAndARestoreBecomesAVersion(): void {
         $documents = Server::get(NoticeDocumentService::class);
@@ -212,41 +212,24 @@ final class NoticeDocumentTest extends TestCase {
         return new NoticeUpload($name, $path);
     }
 
+    /** The document's file in the owner's notice folder, by its path (see the restore test). */
     private function ownerFile(int $docId): File {
-        $nodes = Server::get(IRootFolder::class)->getUserFolder(self::OWNER)->getById($this->docFileId($docId));
-        $this->assertCount(1, $nodes);
-        $this->assertInstanceOf(File::class, $nodes[0]);
-        return $nodes[0];
-    }
-
-    /** @return array{version: string, mtime: int} */
-    private function fileInfo(File $file): array {
-        return ['version' => DocumentService::fileVersion($file), 'mtime' => (int)$file->getMTime()];
-    }
-
-    private function confirmAfter(int $docId): int {
+        $course = Server::get(CourseMapper::class)->findById((int)$this->courseId);
         $qb = Server::get(IDBConnection::class)->getQueryBuilder();
-        $qb->select('confirm_after')->from('learning_course_documents')->where($qb->expr()->eq('id', $qb->createNamedParameter($docId)));
+        $qb->select('file_name')->from('learning_course_documents')->where($qb->expr()->eq('id', $qb->createNamedParameter($docId)));
         $result = $qb->executeQuery();
-        $at = (int)$result->fetchOne();
+        $name = (string)$result->fetchOne();
         $result->closeCursor();
-        return $at;
-    }
-
-    private function docFileId(int $docId): int {
-        $qb = Server::get(IDBConnection::class)->getQueryBuilder();
-        $qb->select('file_id')->from('learning_course_documents')->where($qb->expr()->eq('id', $qb->createNamedParameter($docId)));
-        $result = $qb->executeQuery();
-        $id = (int)$result->fetchOne();
-        $result->closeCursor();
-        return $id;
+        $node = Server::get(IRootFolder::class)->getUserFolder(self::OWNER)->get(NoticeDocumentService::folderPath($course) . '/' . $name);
+        $this->assertInstanceOf(File::class, $node);
+        return $node;
     }
 
     /** The real download route as that user; returns the status. */
     private function download(string $uid, int $docId): int {
         $controller = new DocumentController('learning', Server::get(IRequest::class), Server::get(DocumentService::class),
             Server::get(CourseService::class), Server::get(RoleService::class), Server::get(LoggerInterface::class),
-            $uid, Server::get(RequiredDocumentService::class));
+            $uid, Server::get(RequiredDocumentService::class), Server::get(NoticeVersionMapper::class), Server::get(NoticeEvidenceStore::class));
         $response = $controller->download($this->courseId, $docId);
         if ($response instanceof JSONResponse) {
             $this->fail('download answered ' . $response->getStatus() . ': ' . json_encode($response->getData()));

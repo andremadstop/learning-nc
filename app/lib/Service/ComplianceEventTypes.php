@@ -23,7 +23,9 @@ final class ComplianceEventTypes {
     // GitHub #84 / #87: an instructor opened a new certification cycle for one learner
     // (AssignmentService::reopenPeriod); context {course_id, subject_type, reason, opened_at, verification_id?}
     public const PERIOD_REOPENED = 'cert.period.reopened';
-    // Defined here for Phase 162 (VideoProgressService emits this event)
+    // Defined here for Phase 162 (VideoProgressService emits this event). For a required document
+    // (RequiredDocumentService::confirm) context {course_id, content_id, document_id?,
+    // document_version?, notice_version_no? (course type "notice" only)}
     public const VIDEO_COMPLETED = 'course.video.completed';
     // GitHub #75: an instructor asked every learner to confirm a required document again
     // (RequiredDocumentService::requestReconfirm); context {course_id, content_id, document_id}

@@ -930,7 +930,12 @@ certificate and no game modes, and it cannot be turned into a normal course late
 5. **New version:** **Upload new version** replaces the file's content (same file, same
    link). Everyone must open and confirm again, with a new deadline. If the file did not change,
    Learning offers to ask everyone to confirm again anyway. An edit made directly in Files is
-   registered as a version by the next sync ("changed in Files").
+   registered as a version by the next sync ("changed in Files"). Until then learners keep
+   getting the latest registered version: **Open document** serves Learning's copy of that
+   version, not the file in Files, so an edit reaches them only once the sync has made it a
+   version (at the latest after 15 minutes, or at once with **Sync now**). Every open and every
+   confirmation records the number of the version it was for, and only a confirmation of the
+   latest version counts.
 6. **Report:** per person and document *on time*, *late* (with days late), *open*, *overdue*,
    and *left* for people no longer assigned (with the reason and what they had reached).
    **Export as CSV** and **Export as PDF** use the current filter. The PDF footer carries the

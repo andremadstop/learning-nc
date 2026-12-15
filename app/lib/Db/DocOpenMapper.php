@@ -24,23 +24,28 @@ class DocOpenMapper {
      * Store the open (update first, insert when there is no row yet). Not inside a transaction:
      * a concurrent insert of the same row (unique violation) only means the other request stored
      * it, and on PostgreSQL a failed statement inside a transaction would poison it (25P02).
+     * $noticeVersionNo: the notice version whose copy was served (course type "notice" only); a
+     * regular course passes null and never writes the column.
      */
-    public function record(string $userId, int $courseId, int $documentId, string $docVersion, int $openedAt): void {
+    public function record(string $userId, int $courseId, int $documentId, string $docVersion, int $openedAt, ?int $noticeVersionNo = null): void {
         if ($docVersion === '') {
             throw new \InvalidArgumentException('An open of a document needs the version of its file');
         }
-        if ($this->update($userId, $courseId, $documentId, $docVersion, $openedAt) > 0) {
+        if ($this->update($userId, $courseId, $documentId, $docVersion, $openedAt, $noticeVersionNo) > 0) {
             return;
         }
         $qb = $this->db->getQueryBuilder();
-        $qb->insert(self::TABLE)
-            ->values([
-                'user_id' => $qb->createNamedParameter($userId),
-                'course_id' => $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT),
-                'document_id' => $qb->createNamedParameter($documentId, IQueryBuilder::PARAM_INT),
-                'doc_version' => $qb->createNamedParameter($docVersion),
-                'opened_at' => $qb->createNamedParameter($openedAt, IQueryBuilder::PARAM_INT),
-            ]);
+        $values = [
+            'user_id' => $qb->createNamedParameter($userId),
+            'course_id' => $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT),
+            'document_id' => $qb->createNamedParameter($documentId, IQueryBuilder::PARAM_INT),
+            'doc_version' => $qb->createNamedParameter($docVersion),
+            'opened_at' => $qb->createNamedParameter($openedAt, IQueryBuilder::PARAM_INT),
+        ];
+        if ($noticeVersionNo !== null) {
+            $values['notice_version_no'] = $qb->createNamedParameter($noticeVersionNo, IQueryBuilder::PARAM_INT);
+        }
+        $qb->insert(self::TABLE)->values($values);
         try {
             $qb->executeStatement();
         } catch (\OCP\DB\Exception $e) {
@@ -49,16 +54,19 @@ class DocOpenMapper {
             }
             // The row exists: MySQL reports 0 affected rows for an UPDATE that changes nothing
             // (same version, same second), or a concurrent request inserted it meanwhile.
-            $this->update($userId, $courseId, $documentId, $docVersion, $openedAt);
+            $this->update($userId, $courseId, $documentId, $docVersion, $openedAt, $noticeVersionNo);
         }
     }
 
-    private function update(string $userId, int $courseId, int $documentId, string $docVersion, int $openedAt): int {
+    private function update(string $userId, int $courseId, int $documentId, string $docVersion, int $openedAt, ?int $noticeVersionNo): int {
         $qb = $this->db->getQueryBuilder();
         $qb->update(self::TABLE)
             ->set('doc_version', $qb->createNamedParameter($docVersion))
-            ->set('opened_at', $qb->createNamedParameter($openedAt, IQueryBuilder::PARAM_INT))
-            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+            ->set('opened_at', $qb->createNamedParameter($openedAt, IQueryBuilder::PARAM_INT));
+        if ($noticeVersionNo !== null) {
+            $qb->set('notice_version_no', $qb->createNamedParameter($noticeVersionNo, IQueryBuilder::PARAM_INT));
+        }
+        $qb->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->eq('document_id', $qb->createNamedParameter($documentId, IQueryBuilder::PARAM_INT)));
         return $qb->executeStatement();
@@ -68,9 +76,11 @@ class DocOpenMapper {
      * The last open of each given document by one user in one course.
      *
      * @param list<int> $documentIds
-     * @return array<int, array{doc_version: string, opened_at: int}> document id => open
+     * @param bool $withNoticeVersion course type "notice": read notice_version_no too (a regular
+     *        course never reads the column, and its rows keep their shape)
+     * @return array<int, array{doc_version: string, opened_at: int, notice_version_no?: int|null}> document id => open
      */
-    public function lastOpens(int $courseId, string $userId, array $documentIds): array {
+    public function lastOpens(int $courseId, string $userId, array $documentIds, bool $withNoticeVersion = false): array {
         $documentIds = array_values(array_unique(array_map('intval', $documentIds)));
         if ($documentIds === []) {
             return [];
@@ -78,17 +88,24 @@ class DocOpenMapper {
         $opens = [];
         foreach (array_chunk($documentIds, 999) as $chunk) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('document_id', 'doc_version', 'opened_at')
-                ->from(self::TABLE)
+            $qb->select('document_id', 'doc_version', 'opened_at');
+            if ($withNoticeVersion) {
+                $qb->addSelect('notice_version_no');
+            }
+            $qb->from(self::TABLE)
                 ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
                 ->andWhere($qb->expr()->in('document_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
             $result = $qb->executeQuery();
             while ($row = $result->fetch()) {
-                $opens[(int)$row['document_id']] = [
+                $open = [
                     'doc_version' => (string)$row['doc_version'],
                     'opened_at' => (int)$row['opened_at'],
                 ];
+                if ($withNoticeVersion) {
+                    $open['notice_version_no'] = isset($row['notice_version_no']) ? (int)$row['notice_version_no'] : null;
+                }
+                $opens[(int)$row['document_id']] = $open;
             }
             $result->closeCursor();
         }

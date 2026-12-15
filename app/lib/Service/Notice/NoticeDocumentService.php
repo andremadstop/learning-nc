@@ -32,13 +32,15 @@ use Psr\Log\LoggerInterface;
 /**
  * The documents of a notice course. A notice has no material folder of the instructor's
  * choosing: the server keeps one per course in the owner's home, and the existing download,
- * open and confirm routes work on it unchanged.
+ * open and confirm routes work on it (the download serves the evidence copy of the latest
+ * version, DocumentController::download()).
  *
  * Every document is required (a learner confirms it after opening it) and every change of its
- * content is a numbered version (learning_notice_versions, insert only). A new version moves the
- * document's confirm_after to now, so every earlier confirmation stops counting, also when the
- * new bytes equal an older version's or the storage keeps no checksum (DocumentService::
- * fileVersion() then only sees mtime and size).
+ * content is a numbered version (learning_notice_versions, insert only). Opens and confirmations
+ * name the version number, and only one of the latest version counts
+ * (RequiredDocumentService::evaluateNotice()), so a new version makes every earlier confirmation
+ * stop counting, also when the new bytes equal an older version's or the storage keeps no
+ * checksum. A change in Files reaches learners once the sync registered it as a version.
  *
  * Order of every write: check, write the file and the evidence copy (NoticeEvidenceStore), then
  * the rows in one transaction. The files layer writes its own rows over the same connection; an
@@ -404,10 +406,7 @@ class NoticeDocumentService {
         return $registered;
     }
 
-    /**
-     * What notice_seen_version holds: the latest version's bytes and a file version verified to
-     * carry them. The report reads it too (NoticeReportService::isLatestVersion()).
-     */
+    /** What notice_seen_version holds: the latest version's bytes and a file version verified to carry them. */
     public static function seenMarker(string $latestSha, string $docVersion): string {
         return hash('sha256', $latestSha . '|' . $docVersion);
     }

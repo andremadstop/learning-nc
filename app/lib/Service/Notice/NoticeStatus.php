@@ -10,8 +10,9 @@ use OCA\Learning\Db\NoticeVersion;
 /**
  * The state of one person for one document of a notice (pure, no storage).
  *
- * Whether a confirmation counts is decided by RequiredDocumentService::evaluate() alone, the
- * same rule as for the exam gate; this class only puts the result next to the frozen due date:
+ * Whether a confirmation counts is decided by RequiredDocumentService::evaluateNotice() alone (by
+ * the version number it names), the rule of the learner's own list; this class only puts the
+ * result next to the frozen due date:
  *  - on_time: confirmed, and the confirmation is not later than the due date (also a
  *    confirmation of the same version from before a re-join);
  *  - late: confirmed after the due date, with the started days of delay;
@@ -33,7 +34,7 @@ final class NoticeStatus {
     private const DAY = 86400;
 
     /**
-     * @param array{confirmed: bool, confirmed_at: int|null} $state evaluate()'s result for the round's version
+     * @param array{confirmed: bool, confirmed_at: int|null} $state evaluateNotice()'s result for the round's version
      * @return array{status: string, left: bool, due_at: int|null, confirmed_at: int|null, days_late: int|null, unavailable: bool}
      */
     public static function compute(?NoticeDue $due, array $state, NoticeAssignment $assignment, int $now, bool $unavailable = false): array {
@@ -78,7 +79,7 @@ final class NoticeStatus {
     }
 
     /**
-     * Which version a confirmation was for: the newest version published before it. By time,
+     * Which version a confirmation was for: the newest version published not after it. By time,
      * not by the stored file hash, which may be stale (a storage without checksums).
      *
      * @param list<NoticeVersion> $versions the versions of one document, any order
@@ -90,9 +91,7 @@ final class NoticeStatus {
         $found = null;
         foreach ($versions as $version) {
             $no = (int)$version->getVersionNo();
-            // strictly before: a confirmation in the second of a publication may have come first
-            // (the same boundary as NoticeReportService::noticeValidFrom())
-            if ((int)$version->getPublishedAt() < $confirmedAt && ($found === null || $no > $found)) {
+            if ((int)$version->getPublishedAt() <= $confirmedAt && ($found === null || $no > $found)) {
                 $found = $no;
             }
         }

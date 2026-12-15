@@ -24,26 +24,29 @@ class DocConfirmMapper {
 
     /**
      * Append a confirmation. Throws \OCP\DB\Exception (unique violation) for a second row of the
-     * same user, content and second.
+     * same user, content and second. $noticeVersionNo: the notice version the confirmation is for
+     * (course type "notice" only); a regular course passes null and never writes the column.
      *
      * @throws \InvalidArgumentException a confirmation of a document without its version: such a
      *         row would count like one taken over from before 5.14.0 (GitHub #75, review)
      */
-    public function insert(string $userId, int $contentId, int $courseId, int $confirmedAt, ?string $docVersion, ?int $documentId = null): void {
+    public function insert(string $userId, int $contentId, int $courseId, int $confirmedAt, ?string $docVersion, ?int $documentId = null, ?int $noticeVersionNo = null): void {
         if ($documentId !== null && ($docVersion === null || $docVersion === '')) {
             throw new \InvalidArgumentException('A confirmation of a document needs the version of its file');
         }
         $qb = $this->db->getQueryBuilder();
-        $qb->insert(self::TABLE)
-            ->values([
-                'user_id' => $qb->createNamedParameter($userId),
-                'content_id' => $qb->createNamedParameter($contentId, IQueryBuilder::PARAM_INT),
-                'course_id' => $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT),
-                'confirmed_at' => $qb->createNamedParameter($confirmedAt, IQueryBuilder::PARAM_INT),
-                'doc_version' => $qb->createNamedParameter($docVersion, $docVersion === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
-                'document_id' => $qb->createNamedParameter($documentId, $documentId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
-            ])
-            ->executeStatement();
+        $values = [
+            'user_id' => $qb->createNamedParameter($userId),
+            'content_id' => $qb->createNamedParameter($contentId, IQueryBuilder::PARAM_INT),
+            'course_id' => $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT),
+            'confirmed_at' => $qb->createNamedParameter($confirmedAt, IQueryBuilder::PARAM_INT),
+            'doc_version' => $qb->createNamedParameter($docVersion, $docVersion === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
+            'document_id' => $qb->createNamedParameter($documentId, $documentId === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT),
+        ];
+        if ($noticeVersionNo !== null) {
+            $values['notice_version_no'] = $qb->createNamedParameter($noticeVersionNo, IQueryBuilder::PARAM_INT);
+        }
+        $qb->insert(self::TABLE)->values($values)->executeStatement();
     }
 
     /**
@@ -53,9 +56,11 @@ class DocConfirmMapper {
      *
      * @param list<string> $userIds
      * @param array<int, int|null> $documentOf registry row id (content id) => document id, null for a legacy path row
-     * @return array<string, array<int, array{confirmed_at: int, doc_version: string|null}>> user => content id => row
+     * @param bool $withNoticeVersion course type "notice": read notice_version_no too (a regular
+     *        course never reads the column, and its rows keep their shape)
+     * @return array<string, array<int, array{confirmed_at: int, doc_version: string|null, notice_version_no?: int|null}>> user => content id => row
      */
-    public function latestByUsers(int $courseId, array $userIds, array $documentOf): array {
+    public function latestByUsers(int $courseId, array $userIds, array $documentOf, bool $withNoticeVersion = false): array {
         if ($userIds === [] || $documentOf === []) {
             return [];
         }
@@ -81,8 +86,11 @@ class DocConfirmMapper {
                     $qb->expr()->in('content_id', $qb->createNamedParameter($legacyContentIds, IQueryBuilder::PARAM_INT_ARRAY))
                 );
             }
-            $qb->select('user_id', 'content_id', 'document_id', 'confirmed_at', 'doc_version')
-                ->from(self::TABLE)
+            $qb->select('user_id', 'content_id', 'document_id', 'confirmed_at', 'doc_version');
+            if ($withNoticeVersion) {
+                $qb->addSelect('notice_version_no');
+            }
+            $qb->from(self::TABLE)
                 ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->in('user_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_STR_ARRAY)))
                 ->andWhere($qb->expr()->orX(...$or));
@@ -96,10 +104,25 @@ class DocConfirmMapper {
                     continue;
                 }
                 $at = (int)$row['confirmed_at'];
-                if (!isset($latest[$uid][$cid]) || $at > $latest[$uid][$cid]['confirmed_at']) {
+                if (!$withNoticeVersion) {
+                    if (!isset($latest[$uid][$cid]) || $at > $latest[$uid][$cid]['confirmed_at']) {
+                        $latest[$uid][$cid] = [
+                            'confirmed_at' => $at,
+                            'doc_version' => $row['doc_version'] !== null ? (string)$row['doc_version'] : null,
+                        ];
+                    }
+                    continue;
+                }
+                $noticeVersionNo = isset($row['notice_version_no']) ? (int)$row['notice_version_no'] : null;
+                $known = $latest[$uid][$cid] ?? null;
+                // newest by time; within one second (a document required again has a new content
+                // id, so two rows can share it) the higher notice version wins
+                if ($known === null || $at > $known['confirmed_at']
+                    || ($at === $known['confirmed_at'] && ($noticeVersionNo ?? 0) > ($known['notice_version_no'] ?? 0))) {
                     $latest[$uid][$cid] = [
                         'confirmed_at' => $at,
                         'doc_version' => $row['doc_version'] !== null ? (string)$row['doc_version'] : null,
+                        'notice_version_no' => $noticeVersionNo,
                     ];
                 }
             }

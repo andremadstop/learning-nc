@@ -17,7 +17,6 @@ use OCA\Learning\Db\NoticeDueMapper;
 use OCA\Learning\Db\NoticeMapper;
 use OCA\Learning\Db\NoticeReminderMapper;
 use OCA\Learning\Db\NoticeVersion;
-use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\CsvExportL10n;
 use OCA\Learning\Service\DocumentService;
@@ -68,8 +67,6 @@ class NoticeReportServiceTest extends TestCase {
     /** @var array<int, array{version: string, mtime: int}|null> */
     private array $files = [];
     private ?int $confirmAfter = null;
-    /** what the sync remembered for document 7 (notice_seen_version), null = nothing */
-    private ?string $seenMarker = null;
     private bool $ledgerTableMissing = false;
     /** the course list chip: reading a file or the opens fails the test */
     private bool $noFiles = false;
@@ -88,7 +85,6 @@ class NoticeReportServiceTest extends TestCase {
         $this->confirmRows = [];
         $this->files = [7 => ['version' => 'v2', 'mtime' => 0]];
         $this->confirmAfter = null;
-        $this->seenMarker = null;
         $this->ledgerTableMissing = false;
         $this->noFiles = false;
         $this->linked = [[], []];
@@ -135,10 +131,7 @@ class NoticeReportServiceTest extends TestCase {
         )));
         $dueMapper = $this->createMock(NoticeDueMapper::class);
         $dueMapper->method('findByCourseAndUsers')->willReturnCallback(fn (): array => $this->dues);
-        $v1 = NoticeVersion::fromRow(['id' => 71, 'document_id' => 7, 'version_no' => 1, 'published_at' => 500, 'content_sha256' => str_repeat('a', 64)]);
         $v2 = NoticeVersion::fromRow(['id' => 72, 'document_id' => 7, 'version_no' => 2, 'published_at' => 2000, 'content_sha256' => str_repeat('b', 64), 'change_note' => 'Neu: Abschnitt 3']);
-        $versions = $this->createMock(NoticeVersionMapper::class);
-        $versions->method('findByCourse')->willReturn([$v1, $v2]);
         $dueService = $this->createMock(NoticeDueService::class);
         $dueService->method('currentVersions')->willReturn([7 => $v2]);
         $video = CourseVideo::fromRow(['id' => 70, 'course_id' => 42, 'source_type' => 'document', 'document_id' => 7, 'title' => 'Hausordnung']);
@@ -147,7 +140,6 @@ class NoticeReportServiceTest extends TestCase {
         $docs = $this->createMock(CourseDocumentMapper::class);
         $docs->method('findByCourseId')->willReturn([CourseDocument::fromRow(['id' => 7, 'file_name' => 'hausordnung.pdf'])]);
         $docs->method('confirmAfterByIds')->willReturnCallback(fn (): array => $this->confirmAfter === null ? [] : [7 => $this->confirmAfter]);
-        $docs->method('noticeSeenVersion')->willReturnCallback(fn (): ?string => $this->seenMarker);
         $documentService = $this->createMock(DocumentService::class);
         $required = $this->createMock(RequiredDocumentService::class);
         if ($this->noFiles) {
@@ -192,7 +184,7 @@ class NoticeReportServiceTest extends TestCase {
         }
 
         return new NoticeReportService(
-            $courses, $notices, $ledger, $dueMapper, $versions, $dueService, $videos, $docs, $confirms,
+            $courses, $notices, $ledger, $dueMapper, $dueService, $videos, $docs, $confirms,
             $documentService, $required, $users, $time, $this->createMock(LoggerInterface::class), $assignments,
             $reminderMapper, $appConfig,
         );
@@ -206,8 +198,9 @@ class NoticeReportServiceTest extends TestCase {
         $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 1000, 'due_at' => self::DUE]);
     }
 
-    private function confirmed(string $uid, int $at, string $version = 'v2'): void {
-        $this->confirmRows[] = ['user_id' => $uid, 'content_id' => 70, 'document_id' => 7, 'confirmed_at' => $at, 'doc_version' => $version];
+    /** A confirmation of notice version $versionNo; $token is the file token it was given with (judged by nobody). */
+    private function confirmed(string $uid, int $at, ?int $versionNo = 2, string $token = 'v2'): void {
+        $this->confirmRows[] = ['user_id' => $uid, 'content_id' => 70, 'document_id' => 7, 'confirmed_at' => $at, 'doc_version' => $token, 'notice_version_no' => $versionNo];
     }
 
     /** @return array<string, string|null> member_ref => status of document 7 */
@@ -261,7 +254,7 @@ class NoticeReportServiceTest extends TestCase {
     public function testAConfirmationOfAnOlderVersionDoesNotCount(): void {
         $this->confirmAfter = 2000; // v2 moved confirm_after
         $this->assign('lea');
-        $this->confirmed('lea', 600, 'v2'); // same hash as now (a storage without checksums)
+        $this->confirmed('lea', 600, 1, 'v2'); // same token as now (a storage without checksums)
         $report = $this->service()->build(42, 'owner');
 
         $cell = $report['rows'][0]['documents'][0];
@@ -270,44 +263,54 @@ class NoticeReportServiceTest extends TestCase {
     }
 
     /**
-     * Codex review (#1): "ask everyone to confirm again" moves confirm_after to the second it is
-     * pressed. A confirmation in that same second may have come before it and must not count;
-     * the label of a confirmation in the second a version was published is the version before.
+     * Version binding: a confirmation of v1 given after confirm_after with the token of the file
+     * now (the file swapped in Files and back) does not count; the time and the token decided it
+     * before. Report, chip and bells agree.
      */
-    public function testAConfirmationInTheSecondOfANewRoundDoesNotCount(): void {
-        $this->confirmAfter = 2100;
+    public function testAConfirmationOfAnOlderVersionDoesNotCountWhateverItsTimeAndToken(): void {
+        $this->confirmAfter = 2000;
         $this->assign('lea');
-        $this->confirmed('lea', 2100);
+        $this->confirmed('lea', 2100, 1, 'v2');
         $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
-        $this->assertSame(['overdue', null], [$cell['status'], $cell['confirmed_at']]);
-        $this->assertSame('overdue', $this->service()->learnerSummaries('lea', [42])[42]['notice_state'], 'the chip says the same');
-
-        $this->setUp();
-        $this->assign('lea');
-        $this->confirmed('lea', 2000); // the second v2 was published
-        $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
-        $this->assertSame(1, $cell['last_confirmed_version_no']);
+        $this->assertSame(['overdue', null, null, 1], [$cell['status'], $cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']]);
+        $this->assertSame('overdue', $this->service()->learnerSummaries('lea', [42])[42]['notice_state'], 'the chip');
+        $this->assertSame(['lea'], array_keys($this->service()->openDues(42, $this->ledger)), 'the bells');
     }
 
     /**
-     * Codex review (#3): the same bytes saved again on a storage without checksums give the file a
-     * new version token. The sync verified the bytes and remembered it (notice_seen_version); the
-     * report then judges by the registered versions, as the chip and the bells do, and an on-time
-     * confirmation stays on time. A change the sync has not seen yet still counts against it.
+     * Version binding: a confirmation of v2 counts in the very second v2 was published (and
+     * confirm_after moved), with any file token: a file changed in Files and not synced yet is no
+     * version (rule 4). Before, the second and the token both turned it into "not confirmed".
      */
-    public function testTheSameBytesUnderANewFileTokenKeepAConfirmation(): void {
+    public function testAConfirmationOfTheLatestVersionCountsWhateverItsTimeAndToken(): void {
+        $this->confirmAfter = 2000;
         $this->assign('lea');
-        $this->confirmed('lea', 2100, 'v2');
-        $this->files = [7 => ['version' => 'v2-saved-again', 'mtime' => 2200]];
-        $this->seenMarker = hash('sha256', str_repeat('b', 64) . '|v2-saved-again');
+        $this->confirmed('lea', 2000, 2, 'v1');
+        $this->files = [7 => ['version' => 'edited-in-files', 'mtime' => 2200]];
         $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
-        $this->assertSame(['on_time', 2100], [$cell['status'], $cell['confirmed_at']], 'the report');
+        $this->assertSame(['on_time', 2000, 2, 2], [$cell['status'], $cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'the report');
         $this->assertSame('confirmed', $this->service()->learnerSummaries('lea', [42])[42]['notice_state'], 'the chip');
         $this->assertSame([], $this->service()->openDues(42, $this->ledger), 'the bells');
+        $this->assertSame('on_time', $this->service()->forLearner(42, 'lea')['documents'][0]['status'], 'the learner view');
+    }
 
-        $this->seenMarker = null; // changed in Files, not registered yet
+    /**
+     * Someone who left before the current version keeps the state of the version of their round:
+     * the number their confirmation names decides, also in the second that version was published.
+     */
+    public function testSomeoneWhoLeftBeforeTheCurrentVersionIsJudgedByTheVersionOfTheirRound(): void {
+        $this->ledger[] = NoticeAssignment::fromRow([
+            'id' => 1, 'course_id' => 42, 'user_id' => 'tom', 'direct' => true,
+            'first_assigned_at' => 400, 'assigned_at' => 400, 'left_at' => 1500, 'left_reason' => 'removed',
+        ]);
+        $this->dues[] = NoticeDue::fromRow(['id' => 1, 'user_id' => 'tom', 'document_id' => 7, 'version_no' => 1, 'period_start' => 400, 'due_at' => self::DUE]);
+        $this->confirmed('tom', 500, 1, 'v1'); // the second v1 was published
         $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
-        $this->assertNotSame('on_time', $cell['status'], 'an unseen change still counts against it');
+        $this->assertSame(['on_time', 500, 1, 1], [$cell['status'], $cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']]);
+
+        $this->confirmRows = [];
+        $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
+        $this->assertSame(['open', null, null], [$cell['status'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'nothing confirmed before leaving (measured at left_at, before the due date)');
     }
 
     public function testAnUnreadableFileIsAMarkerNotAnError(): void {
@@ -495,7 +498,7 @@ class NoticeReportServiceTest extends TestCase {
             'confirmed late' => [fn () => $this->confirmed('lea', self::DUE + 10), ['confirmed', null]],
             'confirmed before the new version' => [function (): void {
                 $this->confirmAfter = 2000;
-                $this->confirmed('lea', 600);
+                $this->confirmed('lea', 600, 1);
             }, ['overdue', self::DUE]],
         ];
         foreach ($cases as $name => [$arrange, $expected]) {
@@ -593,21 +596,22 @@ class NoticeReportServiceTest extends TestCase {
 
     /**
      * The button counts with the recipients' rule (remindTargets()): a disabled account gets no
-     * reminder, so it is not counted; whether a confirmation counts is judged without the file,
-     * as the reminder judges it, so the number the instructor confirms is the number reminded.
+     * reminder, so it is not counted; whether a confirmation counts is judged by the version
+     * number alone, as the reminder judges it, so the number the instructor confirms is the
+     * number reminded.
      */
     public function testTheReminderButtonCountsOnlyWhomAReminderReaches(): void {
         $this->assign('lea');                 // overdue
         $this->assign('off');                 // overdue, account disabled
         $this->disabled = ['off'];
         $this->assign('max');
-        $this->confirmed('max', 2100, 'v1');  // the file was edited outside the app since (now v2)
+        $this->confirmed('max', 2100, 2, 'v1'); // v2, under a token the file in Files no longer has
         $this->lastReminded = [];
 
         $report = $this->service()->build(42, 'owner');
 
-        $this->assertSame('overdue', self::statuses($report)[ReportPerson::memberRef('max')], 'the report itself reads the file');
-        $this->assertSame(1, $report['remind']['open'], 'only lea: off is disabled, max counts as confirmed for the reminder');
+        $this->assertSame('on_time', self::statuses($report)[ReportPerson::memberRef('max')], 'the report judges by the version, not the file');
+        $this->assertSame(1, $report['remind']['open'], 'only lea: off is disabled, max has confirmed v2');
         $targets = $this->service()->remindTargets(42, array_values(array_filter($this->ledger, static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null)));
         $this->assertSame(['lea'], array_keys($targets['recipients']));
         $this->assertSame([1, 1], [$targets['skipped_confirmed'], $targets['skipped_disabled']]);

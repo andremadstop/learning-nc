@@ -16,7 +16,6 @@ use OCA\Learning\Db\NoticeDueMapper;
 use OCA\Learning\Db\NoticeMapper;
 use OCA\Learning\Db\NoticeReminderMapper;
 use OCA\Learning\Db\NoticeVersion;
-use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\ForbiddenException;
@@ -32,13 +31,14 @@ use Psr\Log\LoggerInterface;
  * Who has confirmed what, and by when: the one source of the instructors' report (and of the
  * later CSV, PDF and reminders) and of the learner's own view of a notice.
  *
- * Whether a confirmation counts comes from RequiredDocumentService::evaluate() with the inputs of
- * the exam gate (the newest confirmation by DocConfirmMapper::latestByUsers(), the document's
- * confirm_after, the version of the file now) — there is no second rule. NoticeStatus puts that
- * next to the frozen due date of the person's current round. A file that cannot be read now
- * is a marker, never a state; a missing table gives an empty report and a log entry, not an error.
+ * Whether a confirmation counts comes from RequiredDocumentService::evaluateNotice(), the rule the
+ * learner's material list and confirm() use too (the newest confirmation by
+ * DocConfirmMapper::latestByUsers() names the latest version of its document) — there is no
+ * second rule, and no time, file token or confirm_after in it. NoticeStatus puts that next to the
+ * frozen due date of the person's current round. A file that cannot be read now is a marker,
+ * never a state; a missing table gives an empty report and a log entry, not an error.
  *
- * @phpstan-type Doc array{document_id: int, content_id: int|null, title: string, version: NoticeVersion, versions: list<NoticeVersion>, file: array{version: string, mtime: int}|null, judge_file: array{version: string, mtime: int}|null, valid_from: int, video: CourseVideo|null}
+ * @phpstan-type Doc array{document_id: int, content_id: int|null, title: string, version: NoticeVersion, file: array{version: string, mtime: int}|null, video: CourseVideo|null}
  */
 class NoticeReportService {
     /** Allowed values of the status filter. */
@@ -49,7 +49,6 @@ class NoticeReportService {
         private NoticeMapper $noticeMapper,
         private NoticeAssignmentMapper $assignmentMapper,
         private NoticeDueMapper $dueMapper,
-        private NoticeVersionMapper $versionMapper,
         private NoticeDueService $dues,
         private CourseVideoMapper $videoMapper,
         private CourseDocumentMapper $documentMapper,
@@ -268,9 +267,8 @@ class NoticeReportService {
      * Same states as forLearner() (states() and NoticeStatus), but cheaper, because it runs on
      * every load of the course list: the open periods of the person come from one query for all
      * courses, the caller has already checked the access rows, and no file is read — neither the
-     * current file of a document nor the opens. Without the file, evaluate() checks a
-     * confirmation by time alone (confirm_after, which every new version moves); only an edit of
-     * the file outside the app is not seen here, the notice itself still shows it.
+     * current file of a document nor the opens. The states need no file: a confirmation counts by
+     * the version it names alone; only the 'unavailable' marker is left out here.
      *
      * @param list<int> $courseIds notice courses the person is a learner of
      * @return array<int, array{notice_state: string, next_due_at: int|null, timezone: string}>
@@ -402,9 +400,8 @@ class NoticeReportService {
     }
 
     /**
-     * The documents of the notice with their current version, every version (for the label by
-     * time), the file as it is now (null = cannot be read: the 'unavailable' marker) and the
-     * moment from which confirmations count.
+     * The documents of the notice with their current version and the file as it is now (null =
+     * cannot be read: the 'unavailable' marker; the file decides no state).
      *
      * @param Course|null $readFilesOf the course whose files are read; null = read none (the file
      *        stays null, see learnerSummaries(), which shows no marker)
@@ -415,60 +412,25 @@ class NoticeReportService {
         if ($current === []) {
             return [];
         }
-        $allVersions = [];
-        foreach ($this->versionMapper->findByCourse($courseId) as $version) {
-            $allVersions[(int)$version->getDocumentId()][] = $version;
-        }
         $names = [];
         foreach ($this->documentMapper->findByCourseId($courseId) as $doc) {
             $names[(int)$doc->getId()] = (string)$doc->getFileName();
         }
         $videos = $this->videoMapper->findDocumentRowsByCourse($courseId);
-        $confirmAfter = $this->documentMapper->confirmAfterByIds($courseId, array_keys($current));
         ksort($current);
         $docs = [];
         foreach ($current as $documentId => $version) {
             $video = $videos[$documentId] ?? null;
-            $file = $readFilesOf !== null ? $this->documentService->currentFileInfo($readFilesOf, (int)$documentId) : null;
             $docs[] = [
                 'document_id' => (int)$documentId,
                 'content_id' => $video !== null ? (int)$video->getId() : null,
                 'title' => $video !== null && $video->getTitle() !== null && $video->getTitle() !== '' ? (string)$video->getTitle() : ($names[$documentId] ?? ''),
                 'version' => $version,
-                'versions' => $allVersions[$documentId] ?? [$version],
-                'file' => $file,
-                'judge_file' => $file !== null && !$this->isLatestVersion($courseId, (int)$documentId, $version, $file) ? $file : null,
-                'valid_from' => self::noticeValidFrom($confirmAfter[$documentId] ?? null),
+                'file' => $readFilesOf !== null ? $this->documentService->currentFileInfo($readFilesOf, (int)$documentId) : null,
                 'video' => $video,
             ];
         }
         return $docs;
-    }
-
-    /**
-     * A notice judges a confirmation by its registered versions: every change of the bytes becomes
-     * a version (an upload, or the sync for a change in Files), and each moves confirm_after.
-     * A confirmation in the very second confirm_after was set may have come before it and does
-     * not count (Codex review): at worst the person confirms once more.
-     */
-    public static function noticeValidFrom(?int $confirmAfter): int {
-        return RequiredDocumentService::validFrom($confirmAfter === null ? null : $confirmAfter + 1, null);
-    }
-
-    /**
-     * Whether the file in Files now is the latest registered version: its file version is the
-     * version's own, or the sync verified the same bytes under it (notice_seen_version). Then the
-     * file token says nothing more and the confirmation is judged by time alone, as the chip and
-     * the bells judge it; otherwise (a change the sync has not registered yet) the token decides.
-     *
-     * @param array{version: string, mtime: int} $file
-     */
-    private function isLatestVersion(int $courseId, int $documentId, NoticeVersion $latest, array $file): bool {
-        if ($latest->getDocVersion() !== null && hash_equals((string)$latest->getDocVersion(), $file['version'])) {
-            return true;
-        }
-        $seen = $this->documentMapper->noticeSeenVersion($courseId, $documentId);
-        return $seen !== null && hash_equals($seen, NoticeDocumentService::seenMarker((string)$latest->getContentSha256(), $file['version']));
     }
 
     /**
@@ -489,7 +451,7 @@ class NoticeReportService {
                 $documentOf[$doc['content_id']] = $doc['document_id'];
             }
         }
-        $latest = $this->confirmMapper->latestByUsers($courseId, $uids, $documentOf);
+        $latest = $this->confirmMapper->latestByUsers($courseId, $uids, $documentOf, true);
         /** @var array<string, array<int, list<NoticeDue>>> $dues */
         $dues = [];
         foreach ($this->dueMapper->findByCourseAndUsers($courseId, $uids) as $due) {
@@ -504,17 +466,17 @@ class NoticeReportService {
             foreach ($docs as $doc) {
                 $documentId = $doc['document_id'];
                 $confirmation = $doc['content_id'] !== null ? ($latest[$uid][$doc['content_id']] ?? null) : null;
+                $confirmationNo = $confirmation['notice_version_no'] ?? null;
                 $currentNo = (int)$doc['version']->getVersionNo();
                 $round = NoticeDueService::currentRound($dues[$uid][$documentId] ?? [], $assignment, $currentNo);
                 if ($round !== null && (int)$round->getVersionNo() < $currentNo) {
                     // someone who left before the current version: the version they had to confirm
-                    $confirmedNo = NoticeStatus::versionAt($doc['versions'], $confirmation['confirmed_at'] ?? null);
                     $state = [
-                        'confirmed' => $confirmedNo !== null && $confirmedNo >= (int)$round->getVersionNo(),
+                        'confirmed' => $confirmationNo !== null && $confirmationNo >= (int)$round->getVersionNo(),
                         'confirmed_at' => $confirmation['confirmed_at'] ?? null,
                     ];
                 } else {
-                    $state = RequiredDocumentService::evaluate($confirmation, $doc['valid_from'], $doc['judge_file'], false);
+                    $state = RequiredDocumentService::evaluateNotice($confirmation, $currentNo);
                 }
                 $cell = NoticeStatus::compute($round, $state, $assignment, $now, $doc['file'] === null);
                 if (!$published) {
@@ -525,8 +487,8 @@ class NoticeReportService {
                     'status' => $cell['status'],
                     'due_at' => $cell['due_at'],
                     'confirmed_at' => $cell['confirmed_at'],
-                    'confirmed_version_no' => NoticeStatus::versionAt($doc['versions'], $cell['confirmed_at']),
-                    'last_confirmed_version_no' => NoticeStatus::versionAt($doc['versions'], $confirmation['confirmed_at'] ?? null),
+                    'confirmed_version_no' => $state['confirmed'] ? $confirmationNo : null,
+                    'last_confirmed_version_no' => $confirmationNo,
                     'days_late' => $cell['days_late'],
                     'unavailable' => $cell['unavailable'],
                 ];

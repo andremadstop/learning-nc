@@ -66,4 +66,17 @@ class NoticeMigrationShapeTest extends TestCase {
         }
         $this->assertStringNotContainsString('postSchemaChange', $code, 'a fresh install runs changeSchema() only');
     }
+
+    /** Version binding: one nullable INTEGER on the opens and the confirmations, nothing else. */
+    public function testTheVersionBindingStepOnlyAddsTheNullableVersionNumber(): void {
+        $code = (string)file_get_contents(__DIR__ . '/../../../lib/Migration/Version012400Date20261215160000.php');
+        $this->assertStringContainsString("'learning_doc_opens', 'learning_doc_confirms'", $code);
+        $this->assertStringContainsString("hasColumn('notice_version_no')", $code);
+        preg_match_all("/addColumn\\('([a-z_]+)',\\s*Types::([A-Z]+),\\s*\\[([^\\]]*)\\]/", $code, $m);
+        $this->assertSame(['notice_version_no'], $m[1]);
+        $this->assertSame(['INTEGER'], $m[2]);
+        $this->assertStringContainsString("'notnull' => false", $m[3][0]);
+        $this->assertStringNotContainsString('postSchemaChange', $code, 'a fresh install runs changeSchema() only');
+        $this->assertStringNotContainsString('OCA\\Learning', preg_replace('/^namespace .*$/m', '', $code) ?? '', 'no app class');
+    }
 }

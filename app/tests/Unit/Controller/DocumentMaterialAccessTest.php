@@ -8,9 +8,12 @@ use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseDocument;
 use OCA\Learning\Db\CourseDocumentMapper;
 use OCA\Learning\Db\CourseMapper;
+use OCA\Learning\Db\NoticeVersion;
+use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeEvidenceStore;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\RoleService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -135,9 +138,10 @@ class DocumentMaterialAccessTest extends TestCase {
         return $this->pdfAvailable;
     }
 
-    private function controller(string $uid, ?RequiredDocumentService $required = null): DocumentController {
+    private function controller(string $uid, ?RequiredDocumentService $required = null, ?NoticeVersionMapper $noticeVersions = null, ?NoticeEvidenceStore $noticeEvidence = null): DocumentController {
         return new DocumentController('learning', $this->createMock(IRequest::class), $this->service(),
-            $this->courseService, $this->roleService, $this->createMock(LoggerInterface::class), $uid, $required);
+            $this->courseService, $this->roleService, $this->createMock(LoggerInterface::class), $uid, $required,
+            $noticeVersions, $noticeEvidence);
     }
 
     private static function doc(int $id, string $name, string $type = 'pdf', ?string $path = null, int $courseId = self::COURSE): CourseDocument {
@@ -371,6 +375,50 @@ class DocumentMaterialAccessTest extends TestCase {
 
         $this->assertSame(Http::STATUS_OK, $response->getStatus());
         $this->assertSame('%PDF-1.7 bytes', $this->body($response));
+    }
+
+    // ---------------------------------------------------------------- course type "notice" ----
+
+    /**
+     * A notice serves the evidence copy of its latest registered version, not the file in Files:
+     * a change there reaches learners only once the sync made it a version. The open names that
+     * version's number and bytes; the length is the copy's, not the edited file's.
+     */
+    public function testANoticeServesTheLatestVersionAndRecordsItsNumber(): void {
+        [, $required] = $this->openScenario(true, false);
+        $this->course->setCourseType('notice');
+        $this->children['skript.pdf'] = $this->fileNode('%PDF-1.7 edited in Files, not synced');
+        $sha = hash('sha256', '%PDF-1.7 v2');
+        $versions = $this->createMock(NoticeVersionMapper::class);
+        $versions->expects($this->once())->method('findLatest')->with(self::COURSE, 11)->willReturn(NoticeVersion::fromRow([
+            'id' => 5, 'course_id' => self::COURSE, 'document_id' => 11, 'version_no' => 2, 'content_sha256' => $sha, 'blob_ref' => $sha, 'file_size' => 11,
+        ]));
+        $evidence = $this->createMock(NoticeEvidenceStore::class);
+        $evidence->expects($this->once())->method('read')->with(self::COURSE, $sha)->willReturnCallback(function () {
+            $h = fopen('php://memory', 'r+');
+            fwrite($h, '%PDF-1.7 v2');
+            rewind($h);
+            return $h;
+        });
+        $required->expects($this->once())->method('recordOpen')->with($this->course, 11, $sha, 'student', 2)->willReturn(true);
+
+        $response = $this->controller('student', $required, $versions, $evidence)->download(self::COURSE, 11);
+
+        $this->assertSame(Http::STATUS_OK, $response->getStatus());
+        $this->assertSame('11', $response->getHeaders()['Content-Length']);
+        $this->assertSame('%PDF-1.7 v2', $this->body($response));
+    }
+
+    /** Without its versions a notice serves nothing and records nothing (never the live file). */
+    public function testANoticeWithoutItsVersionsServesNothing(): void {
+        [, $required] = $this->openScenario(true, false);
+        $this->course->setCourseType('notice');
+        $required->expects($this->never())->method('recordOpen');
+
+        $this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $this->controller('student', $required)->download(self::COURSE, 11)->getStatus());
+        $versions = $this->createMock(NoticeVersionMapper::class);
+        $versions->method('findLatest')->willReturn(null);
+        $this->assertSame(Http::STATUS_NOT_FOUND, $this->controller('student', $required, $versions, $this->createMock(NoticeEvidenceStore::class))->download(self::COURSE, 11)->getStatus(), 'no version');
     }
 
     /** Markdown is served as plain text: an uploaded file must not become an HTML page here. */

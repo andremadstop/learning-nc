@@ -186,6 +186,15 @@ class NoticeVerifierTest extends TestCase {
         self::failsOnce($data, 'content 21');
     }
 
+    /** A confirmation counts for the version it names: that version must exist. */
+    public function testAConfirmationOfAVersionThatDoesNotExistFails(): void {
+        $data = $this->consistent();
+        $data['confirms'][0] += ['document_id' => 11, 'notice_version_no' => 1];
+        self::assertSame([], NoticeVerifier::check($data)['failures'], 'version 1 exists');
+        $data['confirms'][0]['notice_version_no'] = 2;
+        self::failsOnce($data, 'Person "alice", content 21: a confirmation names version 2 of document 11, which does not exist');
+    }
+
     public function testTwoConfirmationsNeedTwoEvents(): void {
         $data = $this->consistent();
         $data['confirms'][] = ['user_id' => 'alice', 'content_id' => 21, 'doc_version' => 'dv1'];

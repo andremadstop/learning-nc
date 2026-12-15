@@ -25,7 +25,8 @@ use OCP\IDBConnection;
  *                    notice.unassigned event, every confirmation (learning_doc_confirms) a
  *                    course.video.completed event with the same content and document version,
  *                    every version a notice.version.published/detected event with the same
- *                    sha256, and a published notice its notice.published event.
+ *                    sha256, and a published notice its notice.published event. A
+ *                    confirmation names an existing version of its document (notice_version_no).
  *   2. ROUNDS        every round's start is recomputed from the period, the version and the
  *                    notice's publication, and its due date from its own snapshot (deadline days
  *                    and timezone of the round, never the notice's current values).
@@ -389,6 +390,19 @@ class NoticeVerifier {
             }
         }
 
+        // 1e. a confirmation names an existing version of its document (the version it counts for)
+        foreach ($confirms as $confirm) {
+            if (!isset($confirm['notice_version_no'], $confirm['document_id'])) {
+                continue;
+            }
+            if (!isset($versionAt[self::versionKey((int)$confirm['document_id'], (int)$confirm['notice_version_no'])])) {
+                $failures[] = sprintf(
+                    'Person %s, content %d: a confirmation names version %d of document %d, which does not exist',
+                    self::ref((string)$confirm['user_id']), (int)$confirm['content_id'], (int)$confirm['notice_version_no'], (int)$confirm['document_id'],
+                );
+            }
+        }
+
         // 2. rounds
         foreach ($dues as $due) {
             $label = sprintf('Round %d (person %s, document %d, version %d)', (int)$due['id'], self::ref((string)$due['user_id']), (int)$due['document_id'], (int)$due['version_no']);
@@ -502,10 +516,10 @@ class NoticeVerifier {
         }
     }
 
-    /** @return list<array{user_id: string, content_id: int, doc_version: ?string, confirmed_at: int}> */
+    /** @return list<array{user_id: string, content_id: int, document_id: ?int, doc_version: ?string, confirmed_at: int, notice_version_no: ?int}> */
     private function confirms(int $courseId): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('user_id', 'content_id', 'doc_version', 'confirmed_at')
+        $qb->select('user_id', 'content_id', 'document_id', 'doc_version', 'confirmed_at', 'notice_version_no')
             ->from('learning_doc_confirms')
             ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
             ->orderBy('id', 'ASC');
@@ -515,8 +529,10 @@ class NoticeVerifier {
             $out[] = [
                 'user_id' => (string)$row['user_id'],
                 'content_id' => (int)$row['content_id'],
+                'document_id' => $row['document_id'] === null ? null : (int)$row['document_id'],
                 'doc_version' => $row['doc_version'] === null ? null : (string)$row['doc_version'],
                 'confirmed_at' => (int)$row['confirmed_at'],
+                'notice_version_no' => $row['notice_version_no'] === null ? null : (int)$row['notice_version_no'],
             ];
         }
         $result->closeCursor();

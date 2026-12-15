@@ -8,6 +8,7 @@ use OCA\Learning\Controller\DocumentController;
 use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\CourseVideoMapper;
 use OCA\Learning\Db\DocConfirmMapper;
+use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
@@ -220,7 +221,7 @@ final class NoticeVerifyTest extends TestCase {
     private function download(string $uid, int $docId): int {
         $controller = new DocumentController('learning', Server::get(IRequest::class), Server::get(DocumentService::class),
             Server::get(CourseService::class), Server::get(RoleService::class), Server::get(LoggerInterface::class),
-            $uid, Server::get(RequiredDocumentService::class));
+            $uid, Server::get(RequiredDocumentService::class), Server::get(NoticeVersionMapper::class), Server::get(NoticeEvidenceStore::class));
         $response = $controller->download((int)$this->courseId, $docId);
         if ($response instanceof JSONResponse) {
             $this->fail('download answered ' . $response->getStatus() . ': ' . json_encode($response->getData()));
