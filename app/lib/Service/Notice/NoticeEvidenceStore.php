@@ -40,8 +40,14 @@ class NoticeEvidenceStore {
      * Stores the bytes of $source under their sha256, unless a complete copy is already there
      * (write-once). A copy of another size (left by an interrupted write) is replaced.
      *
+     * The bytes are read once into a snapshot and checked against $sha256 and $size before
+     * anything is written (Codex review): a caller that hashed a file and then opened it again
+     * could otherwise store other bytes under the name of the first ones (a save in Files between
+     * the two reads), and the download of a notice serves this copy as that version.
+     *
      * @param resource $source read from its current position to the end
      * @throws \InvalidArgumentException $sha256 is no sha256 hex string
+     * @throws \RuntimeException the bytes are not the ones named (nothing is written)
      */
     public function put(int $courseId, string $sha256, $source, int $size): void {
         self::assertSha($sha256);
@@ -49,15 +55,57 @@ class NoticeEvidenceStore {
         if ($folder === null) {
             throw new \RuntimeException('Cannot create the evidence folder of notice ' . $courseId);
         }
-        if ($folder->fileExists($sha256)) {
-            $existing = $folder->getFile($sha256);
-            if ($existing->getSize() === $size) {
-                return;
-            }
-            $existing->putContent($source);
+        if ($folder->fileExists($sha256) && $folder->getFile($sha256)->getSize() === $size) {
             return;
         }
-        $folder->newFile($sha256, $source);
+        $snapshot = self::verifiedSnapshot($source, $sha256, $size);
+        try {
+            if ($folder->fileExists($sha256)) {
+                $folder->getFile($sha256)->putContent($snapshot);
+                return;
+            }
+            $folder->newFile($sha256, $snapshot);
+        } finally {
+            if (is_resource($snapshot)) {
+                fclose($snapshot);
+            }
+        }
+    }
+
+    /**
+     * A copy of $source (spilling to a temporary file past 2 MiB), rewound, once its bytes are
+     * known to be $sha256 with $size bytes.
+     *
+     * @param resource $source
+     * @return resource
+     * @throws \RuntimeException a read failed, or the bytes are other ones
+     */
+    private static function verifiedSnapshot($source, string $sha256, int $size) {
+        $snapshot = fopen('php://temp/maxmemory:2097152', 'w+b');
+        if ($snapshot === false) {
+            throw new \RuntimeException('Cannot open a snapshot for the evidence copy');
+        }
+        $hash = hash_init('sha256');
+        $read = 0;
+        while (!feof($source)) {
+            $chunk = fread($source, 1 << 20);
+            if ($chunk === false) {
+                fclose($snapshot);
+                throw new \RuntimeException('The notice document could not be read for its evidence copy');
+            }
+            if ($chunk === '') {
+                continue;
+            }
+            hash_update($hash, $chunk);
+            $read += strlen($chunk);
+            fwrite($snapshot, $chunk);
+        }
+        if ($read !== $size || !hash_equals($sha256, hash_final($hash))) {
+            fclose($snapshot);
+            throw new \RuntimeException('The bytes read for the evidence copy are not the ones hashed (the file changed meanwhile)');
+        }
+        rewind($snapshot);
+        return $snapshot;
     }
 
     /** Whether a complete copy of these bytes is stored. Any error counts as "no". */

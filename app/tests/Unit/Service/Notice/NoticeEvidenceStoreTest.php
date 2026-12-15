@@ -31,6 +31,8 @@ use Psr\Log\LoggerInterface;
 #[AllowMockObjectsWithoutExpectations]
 final class NoticeEvidenceStoreTest extends TestCase {
     private const SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    /** sha256('abc'): put() checks the bytes it stores */
+    private const ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 
     private IAppData $appData;
     private ISimpleFolder $folder;
@@ -62,9 +64,36 @@ final class NoticeEvidenceStoreTest extends TestCase {
         $this->appData->expects($this->once())->method('getFolder')->with('notices-42')->willThrowException(new NotFoundException());
         $this->appData->expects($this->once())->method('newFolder')->with('notices-42')->willReturn($this->folder);
         $this->folder->method('fileExists')->willReturn(false);
-        $stream = $this->stream('abc');
-        $this->folder->expects($this->once())->method('newFile')->with(self::SHA, $stream)->willReturn($this->createMock(ISimpleFile::class));
-        $this->store()->put(42, self::SHA, $stream, 3);
+        $written = null;
+        $this->folder->expects($this->once())->method('newFile')->willReturnCallback(function (string $name, $data) use (&$written): ISimpleFile {
+            $written = [$name, stream_get_contents($data)];
+            return $this->createMock(ISimpleFile::class);
+        });
+        $this->store()->put(42, self::ABC, $this->stream('abc'), 3);
+        $this->assertSame([self::ABC, 'abc'], $written);
+    }
+
+    /**
+     * Codex review: the caller hashed the file, then opened it again for the copy, and the file
+     * was saved in between. Bytes that are not the named ones are never stored under that name.
+     *
+     * @return array<string, array{string, int}>
+     */
+    public static function otherBytes(): array {
+        return [
+            'other bytes, same length' => ['abd', 3],
+            'other length' => ['abcd', 3],
+            'shorter' => ['ab', 3],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('otherBytes')]
+    public function testOtherBytesThanTheNamedOnesAreRefused(string $bytes, int $size): void {
+        $this->appData->method('getFolder')->willReturn($this->folder);
+        $this->folder->method('fileExists')->willReturn(false);
+        $this->folder->expects($this->never())->method('newFile');
+        $this->expectException(\RuntimeException::class);
+        $this->store()->put(42, self::ABC, $this->stream($bytes), $size);
     }
 
     public function testACompleteCopyIsNeverOverwritten(): void {
@@ -75,7 +104,7 @@ final class NoticeEvidenceStoreTest extends TestCase {
         $existing->expects($this->never())->method('putContent');
         $this->folder->method('getFile')->willReturn($existing);
         $this->folder->expects($this->never())->method('newFile');
-        $this->store()->put(42, self::SHA, $this->stream('abc'), 3);
+        $this->store()->put(42, self::ABC, $this->stream('abc'), 3);
     }
 
     public function testAnIncompleteCopyIsReplaced(): void {
@@ -83,10 +112,13 @@ final class NoticeEvidenceStoreTest extends TestCase {
         $this->folder->method('fileExists')->willReturn(true);
         $existing = $this->createMock(ISimpleFile::class);
         $existing->method('getSize')->willReturn(1);
-        $stream = $this->stream('abc');
-        $existing->expects($this->once())->method('putContent')->with($stream);
+        $written = null;
+        $existing->expects($this->once())->method('putContent')->willReturnCallback(function ($data) use (&$written): void {
+            $written = stream_get_contents($data);
+        });
         $this->folder->method('getFile')->willReturn($existing);
-        $this->store()->put(42, self::SHA, $stream, 3);
+        $this->store()->put(42, self::ABC, $this->stream('abc'), 3);
+        $this->assertSame('abc', $written);
     }
 
     /** @return array<string, array{string}> */
