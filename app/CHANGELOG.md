@@ -2,10 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [5.23.0] - 2026-12-15 — Notices: documents to read and confirm
 
-> **Administrators:** two migrations (six new tables for notices, new columns on courses, course
-> documents and notice groups). Existing courses stay courses. A new background job syncs notices every 15 minutes.
+> **Administrators:** three migrations (six new tables for notices, new columns on courses, course
+> documents, notice groups, and the version number on document opens and confirmations). Existing
+> courses stay courses. A new background job syncs notices every 15 minutes.
 
 ### Added
 - **Notices: documents to read and confirm.** A new course type for documents that people must
@@ -18,6 +19,10 @@ All notable changes to this project will be documented in this file.
   beginning of the text, and reminders before the deadline; instructors can also remind by
   hand and add co-instructors. The privacy notice in a notice lists what it stores and for how
   long. See the manual, 4.1.
+- Each open and confirmation of a notice document records the version it was for, and the
+  download serves the stored copy of that version, so the report says exactly which version
+  someone read and confirmed. A change made in Files becomes a new version at the next sync
+  (every 15 minutes, or "Sync now").
 - `occ learning:notices:verify <course id>` checks a notice against the audit trail and the
   stored copies of its documents: every assignment and confirmation is logged, every due date
   follows from its record, and every version still has the bytes it was published with.
