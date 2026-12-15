@@ -2,8 +2,11 @@
 declare(strict_types=1);
 namespace OCA\Learning\Notification;
 
+use OCA\Learning\Service\Notice\NoticeNotificationContent;
+use OCP\IL10N;
 use OCP\IURLGenerator;
 use OCP\L10N\IFactory;
+use OCP\Notification\AlreadyProcessedException;
 use OCP\Notification\UnknownNotificationException;
 use OCP\Notification\INotification;
 use OCP\Notification\INotifier;
@@ -18,6 +21,7 @@ class Notifier implements INotifier {
         private ?\OCP\IUserManager $userManager = null,
         private ?\OCA\Learning\Db\CourseMemberMapper $memberMapper = null,
         private ?\OCA\Learning\Db\CourseMapper $courseMapper = null,
+        private ?NoticeNotificationContent $notices = null,
     ) {
         $this->l10nFactory = $l10nFactory;
         $this->urlGenerator = $urlGenerator;
@@ -259,10 +263,51 @@ class Notifier implements INotifier {
                 $notification->setIcon($this->urlGenerator->getAbsoluteURL($this->urlGenerator->imagePath('learning', 'app-dark.svg')));
                 break;
 
+            case 'notice_assigned':
+            case 'notice_version_published':
+            case 'notice_reminder':
+                $this->prepareNotice($notification, $l, $appUrl);
+                break;
+
             default:
                 throw new UnknownNotificationException('Unknown subject');
         }
 
         return $notification;
+    }
+
+    /**
+     * A notice to read and confirm (NoticeNotificationQueue). The bell holds only ids and the due
+     * date; the title and the excerpt of the explanatory text are read now, so an edited text shows
+     * its new wording. Gone once it no longer matters: the notice is gone or not published, the
+     * document it names has a newer version, or the person confirmed everything. Someone who left
+     * the notice keeps the subject without the text.
+     */
+    private function prepareNotice(INotification $notification, IL10N $l, string $appUrl): void {
+        if ($this->notices === null) {
+            throw new UnknownNotificationException('Notices are not available');
+        }
+        $params = $notification->getSubjectParameters();
+        $courseId = (int)($params['course_id'] ?? $notification->getObjectId());
+        $documentId = isset($params['document_id']) ? (int)$params['document_id'] : null;
+        $versionNo = isset($params['version_no']) ? (int)$params['version_no'] : null;
+        $dueAt = (int)($params['due_at'] ?? 0);
+        $view = $this->notices->view($courseId, $notification->getUser(), $documentId, $versionNo);
+        if ($dueAt <= 0 || in_array($view['state'], [NoticeNotificationContent::GONE, NoticeNotificationContent::SUPERSEDED, NoticeNotificationContent::CONFIRMED], true)) {
+            throw new AlreadyProcessedException();
+        }
+        $date = $this->notices->formatDue($dueAt, $view['timezone'], $l);
+        $notification->setParsedSubject(match ($notification->getSubject()) {
+            'notice_version_published' => $l->t('%1$s: Neue Version, bitte bis %2$s lesen und bestätigen', [$view['title'], $date]),
+            'notice_reminder' => $l->t('Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen', [$view['title'], $date]),
+            default => $l->t('%1$s: Bitte bis %2$s lesen und bestätigen', [$view['title'], $date]),
+        });
+        $active = $view['state'] === NoticeNotificationContent::ACTIVE;
+        if ($active && $view['excerpt'] !== null) {
+            $notification->setParsedMessage($view['excerpt']);
+        }
+        // the notice opens on its documents; someone who left has no access any more
+        $notification->setLink($active ? rtrim($appUrl, '/') . '/courses/' . $courseId : $appUrl);
+        $notification->setIcon($this->urlGenerator->getAbsoluteURL($this->urlGenerator->imagePath('learning', 'app-dark.svg')));
     }
 }

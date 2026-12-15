@@ -4363,6 +4363,10 @@
         "über Gruppe {groups}": "via le groupe {groups}",
         "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch.": "La synchronisation des groupes est suspendue, car un groupe associé est trop grand. Les personnes arrivées dans un groupe ou parties depuis n'apparaissent pas encore ici.",
         "wird gelöst, sobald der Abgleich wieder läuft": "sera dissocié dès que la synchronisation reprendra",
-        "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später).": "Les heures issues de la synchronisation (groupes, modifications dans Fichiers) sont des heures de détection (jusqu'à 15 minutes plus tard)."
+        "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später).": "Les heures issues de la synchronisation (groupes, modifications dans Fichiers) sont des heures de détection (jusqu'à 15 minutes plus tard).",
+        "Aushänge zum Lesen und Bestätigen": "Avis à lire et à confirmer",
+        "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s : veuillez lire et confirmer d’ici le %2$s",
+        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s : nouvelle version, veuillez lire et confirmer d’ici le %2$s",
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Rappel – %1$s : veuillez lire et confirmer d’ici le %2$s"
     }
 }

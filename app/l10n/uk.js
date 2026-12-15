@@ -4325,5 +4325,9 @@ OC.L10N.register(
     "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch." : "Синхронізацію груп призупинено, бо одна з призначених груп завелика. Ті, хто відтоді приєднався до групи чи вийшов з неї, тут ще не показані.",
     "wird gelöst, sobald der Abgleich wieder läuft" : "буде відв’язана, щойно синхронізація знову запрацює",
     "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später)." : "Час із синхронізації (групи, зміни у «Файлах») — це час виявлення (до 15 хвилин пізніше).",
+    "Aushänge zum Lesen und Bestätigen" : "Оголошення для прочитання й підтвердження",
+    "%1$s: Bitte bis %2$s lesen und bestätigen" : "%1$s: прочитайте й підтвердьте до %2$s",
+    "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen" : "%1$s: нова версія, прочитайте й підтвердьте до %2$s",
+    "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen" : "Нагадування – %1$s: прочитайте й підтвердьте до %2$s",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

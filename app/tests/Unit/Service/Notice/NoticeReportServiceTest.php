@@ -380,6 +380,50 @@ class NoticeReportServiceTest extends TestCase {
         }
     }
 
+    /**
+     * The bells ask the same question for everyone at once (NoticeNotificationQueue): who still has
+     * something open, by when. Same answer as the chip, without reading a file.
+     */
+    public function testOpenDuesSayWhatTheChipSaysForEveryoneAtOnce(): void {
+        $this->assign('lea');
+        $this->assign('max');
+        $this->assign('ida');
+        $this->dues[1]->setDueAt(self::NOW + 5000);
+        $this->confirmed('ida', 2100);
+        $this->noFiles = true;
+        $service = $this->service();
+        $rows = array_values(array_filter($this->ledger, static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null));
+
+        $this->assertSame([
+            'lea' => ['due_at' => self::DUE, 'document_ids' => [7]],
+            'max' => ['due_at' => self::NOW + 5000, 'document_ids' => [7]],
+        ], $service->openDues(42, $rows), 'ida confirmed: nothing open, left out');
+
+        $this->notice->setPublishedAt(null);
+        $this->assertSame([], $this->service()->openDues(42, $rows), 'a draft: nothing');
+        $this->assertSame([], $this->service()->openDues(42, []));
+    }
+
+    /**
+     * Back in a linked group: a new period, and a confirmation of the current version from before
+     * it still counts (WP3), so nothing is open and no "please confirm" bell goes out. Someone in
+     * the same new period without a confirmation is open.
+     */
+    public function testOpenDuesLeaveOutSomeoneWhoRejoinedWithAValidConfirmation(): void {
+        foreach (['lea', 'max'] as $uid) {
+            $this->ledger[] = NoticeAssignment::fromRow([
+                'id' => count($this->ledger) + 1, 'course_id' => 42, 'user_id' => $uid, 'direct' => false,
+                'first_assigned_at' => 1000, 'assigned_at' => 3000, 'left_at' => null, 'left_reason' => null,
+            ]);
+            $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 3000, 'due_at' => self::NOW + 5000]);
+        }
+        $this->confirmAfter = 2000;
+        $this->confirmed('lea', 2100); // v2, before she left and came back
+        $this->noFiles = true;
+
+        $this->assertSame(['max' => ['due_at' => self::NOW + 5000, 'document_ids' => [7]]], $this->service()->openDues(42, $this->ledger));
+    }
+
     public function testTheChipLeavesOutDraftsAndPeopleWhoLeft(): void {
         $this->assign('tom', 2500);
         $this->noFiles = true;

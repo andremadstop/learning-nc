@@ -10,6 +10,7 @@ use OCA\Learning\Activity\EnrollmentSetting;
 use OCA\Learning\Activity\ExamAttemptsSetting;
 use OCA\Learning\Activity\LearningActivitySetting;
 use OCA\Learning\Activity\MandatoryReminderSetting;
+use OCA\Learning\Activity\NoticeSetting;
 use OCA\Learning\Activity\Setting;
 use OCA\Learning\AppInfo\Application;
 use OCP\IL10N;
@@ -29,7 +30,7 @@ final class ActivitySettingsTest extends TestCase {
         $l10n = $this->createMock(IL10N::class);
         $l10n->method('t')->willReturnArgument(0);
         $all = [];
-        foreach ([EnrollmentSetting::class, CertificateSetting::class, MandatoryReminderSetting::class, CourseFeedSetting::class, Setting::class, ExamAttemptsSetting::class] as $class) {
+        foreach ([EnrollmentSetting::class, CertificateSetting::class, MandatoryReminderSetting::class, CourseFeedSetting::class, Setting::class, ExamAttemptsSetting::class, NoticeSetting::class] as $class) {
             $setting = new $class($l10n);
             $all[$setting->getIdentifier()] = $setting;
         }
@@ -47,6 +48,8 @@ final class ActivitySettingsTest extends TestCase {
             'learning_badge_earned' => false,
             // GitHub #87: the instructors' "attempts used up", like the certificates
             'learning_exam_attempts' => true,
+            // notices to read and confirm by a date
+            'learning_notice' => true,
         ], $defaults);
     }
 

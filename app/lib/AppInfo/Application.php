@@ -7,6 +7,7 @@ use OCA\Learning\Activity\CourseFeedSetting;
 use OCA\Learning\Activity\EnrollmentSetting;
 use OCA\Learning\Activity\ExamAttemptsSetting;
 use OCA\Learning\Activity\MandatoryReminderSetting;
+use OCA\Learning\Activity\NoticeSetting;
 use OCA\Learning\Command\ArchiveCourseCommand;
 use OCA\Learning\Command\AuditVerifyCommand;
 use OCA\Learning\Command\ExportCourseCommand;
@@ -56,6 +57,7 @@ class Application extends App implements IBootstrap {
         MandatoryReminderSetting::class,
         CourseFeedSetting::class,
         ExamAttemptsSetting::class,
+        NoticeSetting::class,
     ];
 
     public function __construct() {

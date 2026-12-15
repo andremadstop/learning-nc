@@ -81,6 +81,7 @@ class NoticeDocumentService {
         private IUserManager $userManager,
         private LoggerInterface $logger,
         private NoticeDueService $dues,
+        private ?NoticeNotificationQueue $notifications = null,
     ) {
     }
 
@@ -203,7 +204,7 @@ class NoticeDocumentService {
 
             $version = $this->insertVersion($courseId, $documentId, 1, self::REASON_INITIAL, $docVersion, $sha, $size, $name, null, $now, $actor);
             // a new document of a published notice: a round for everyone assigned now
-            $this->dues->createForVersion($courseId, $version, $now);
+            $rounds = $this->dues->createForVersion($courseId, $version, $now);
             $this->auditVersion($actor, $version, $contentId);
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -214,6 +215,7 @@ class NoticeDocumentService {
             $this->logger->error('Notice upload failed and was undone: {msg}', ['app' => 'learning', 'msg' => $e->getMessage()]);
             throw $e;
         }
+        $this->noteVersion($version, $rounds);
         return $this->projectDocument($doc, $version, $contentId);
     }
 
@@ -338,7 +340,7 @@ class NoticeDocumentService {
                 (string)$doc->getFileName(), $note, $now, $actor,
             );
             // a new round for everyone assigned now (the earlier confirmations no longer count)
-            $this->dues->createForVersion($courseId, $version, $now);
+            $rounds = $this->dues->createForVersion($courseId, $version, $now);
             $contentId = $this->contentIdOf($courseId, $documentId);
             $this->auditVersion($actor, $version, $contentId);
             $this->db->commit();
@@ -356,7 +358,18 @@ class NoticeDocumentService {
             }
             throw $e;
         }
+        $this->noteVersion($version, $rounds);
         return $this->projectDocument($doc, $version, $contentId);
+    }
+
+    /**
+     * Committed: the people with a round of the new version get a bell once the notice's lock is
+     * released (NoticeLock, NoticeNotificationQueue). Nothing for a draft (no rounds).
+     */
+    private function noteVersion(NoticeVersion $version, int $rounds): void {
+        if ($rounds > 0) {
+            $this->notifications?->versionPublished((int)$version->getCourseId(), (int)$version->getDocumentId(), (int)$version->getVersionNo());
+        }
     }
 
     /**
@@ -446,7 +459,7 @@ class NoticeDocumentService {
                 $courseId, $documentId, (int)$latest->getVersionNo() + 1, self::REASON_DETECTED, $docVersion, $sha, $size,
                 (string)$doc->getFileName(), null, $now, null,
             );
-            $this->dues->createForVersion($courseId, $version, $now);
+            $rounds = $this->dues->createForVersion($courseId, $version, $now);
             $context = [
                 'course_id' => $courseId,
                 'document_id' => $documentId,
@@ -467,6 +480,7 @@ class NoticeDocumentService {
             }
             throw $e;
         }
+        $this->noteVersion($version, $rounds);
         return true;
     }
 

@@ -4325,5 +4325,9 @@ OC.L10N.register(
     "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch." : "群组同步已暂停，因为某个已关联的群组过大。此后加入或离开群组的人员尚未在此显示。",
     "wird gelöst, sobald der Abgleich wieder läuft" : "同步恢复后将解除关联",
     "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später)." : "来自同步（群组、“文件”中的更改）的时间为检测时间（最多晚 15 分钟）。",
+    "Aushänge zum Lesen und Bestätigen" : "需阅读并确认的公告",
+    "%1$s: Bitte bis %2$s lesen und bestätigen" : "%1$s：请在 %2$s 前阅读并确认",
+    "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen" : "%1$s：新版本，请在 %2$s 前阅读并确认",
+    "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen" : "提醒 – %1$s：请在 %2$s 前阅读并确认",
 },
 "nplurals=1; plural=0;");

@@ -388,6 +388,12 @@ namespace OCP\Notification {
         }
     }
 
+    // NC 17+: thrown by prepare() for a notification that no longer matters (Nextcloud deletes it).
+    if (!class_exists(AlreadyProcessedException::class)) {
+        class AlreadyProcessedException extends \RuntimeException {
+        }
+    }
+
     if (!interface_exists(INotifier::class)) {
         interface INotifier {
             public function getID(): string;
@@ -398,6 +404,13 @@ namespace OCP\Notification {
 }
 
 namespace OCP {
+    // Signature copied from NC 33's lib/public/IDateTimeFormatter.php (notice bells, WP5).
+    if (!interface_exists(IDateTimeFormatter::class)) {
+        interface IDateTimeFormatter {
+            public function formatDate($timestamp, $format = 'long', ?\DateTimeZone $timeZone = null, ?IL10N $l = null);
+        }
+    }
+
     if (!class_exists(Defaults::class)) {
         class Defaults {
             public function getName(): string { return ''; }

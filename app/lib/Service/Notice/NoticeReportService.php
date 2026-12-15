@@ -297,6 +297,40 @@ class NoticeReportService {
     }
 
     /**
+     * What each of $assignments still has to confirm in a published notice, for its bells
+     * (NoticeNotificationQueue): the earliest due date of what is open or overdue and the
+     * documents that are. Someone with nothing open is left out. The same states as
+     * learnerSummaries() (no file read), for all of them at once.
+     *
+     * @param list<NoticeAssignment> $assignments open periods of the notice
+     * @return array<string, array{due_at: int, document_ids: list<int>}> uid => what is open
+     */
+    public function openDues(int $courseId, array $assignments): array {
+        if ($assignments === []) {
+            return [];
+        }
+        try {
+            $notice = $this->noticeMapper->findByCourse($courseId);
+        } catch (DoesNotExistException $e) {
+            return [];
+        }
+        if ($notice->getPublishedAt() === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->states($courseId, $notice, $this->documents($courseId, null), $assignments) as $uid => $cells) {
+            $cells = array_values($cells);
+            $due = self::nextDue($cells);
+            if ($due === null) {
+                continue;
+            }
+            $open = array_filter($cells, static fn (array $cell): bool => in_array($cell['status'], [NoticeStatus::OPEN, NoticeStatus::OVERDUE], true));
+            $out[(string)$uid] = ['due_at' => $due, 'document_ids' => array_values(array_map(static fn (array $cell): int => (int)$cell['document_id'], $open))];
+        }
+        return $out;
+    }
+
+    /**
      * The earliest due date of what is still open or overdue.
      *
      * @param list<array<string, mixed>> $cells

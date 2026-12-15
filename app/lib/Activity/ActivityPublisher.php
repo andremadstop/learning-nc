@@ -44,6 +44,14 @@ class ActivityPublisher {
     public const SUBJECT_BADGE_EARNED = 'badge_earned';
     /** GitHub #87: to the course's instructors; the same subject as their bell notification. */
     public const SUBJECT_EXAM_ATTEMPTS_EXHAUSTED = 'exam_attempts_exhausted';
+    /**
+     * Notices: someone got a notice, a document of it has a new version, a reminder before the due
+     * date. The same subjects as the bells (Service\Notice\NoticeNotificationQueue). Sent per
+     * person through toUser(), never in bulk: the bulk path ignores the email default.
+     */
+    public const SUBJECT_NOTICE_ASSIGNED = 'notice_assigned';
+    public const SUBJECT_NOTICE_VERSION = 'notice_version_published';
+    public const SUBJECT_NOTICE_REMINDER = 'notice_reminder';
 
     /** Subject → activity type (= the setting's identifier). */
     public const TYPES = [
@@ -58,6 +66,9 @@ class ActivityPublisher {
         self::SUBJECT_FEED_ANNOUNCEMENT => CourseFeedSetting::ID,
         self::SUBJECT_BADGE_EARNED => Setting::ID,
         self::SUBJECT_EXAM_ATTEMPTS_EXHAUSTED => ExamAttemptsSetting::ID,
+        self::SUBJECT_NOTICE_ASSIGNED => NoticeSetting::ID,
+        self::SUBJECT_NOTICE_VERSION => NoticeSetting::ID,
+        self::SUBJECT_NOTICE_REMINDER => NoticeSetting::ID,
     ];
 
     public function __construct(

@@ -24,6 +24,7 @@ use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDueService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeLock;
+use OCA\Learning\Service\Notice\NoticeNotificationQueue;
 use OCA\Learning\Service\ReportPerson;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -83,6 +84,10 @@ class NoticeAssignmentServiceTest extends TestCase {
     /** @var list<array{string, int, int}> searchUsers calls: gid, limit, offset */
     private array $groupReads = [];
     private ?string $syncError = null;
+    /** rounds createFor() reports as inserted (0 = the person had them all already) */
+    private int $roundsInserted = 1;
+    /** @var list<array{int, string, int}> bells noted: course, uid, open transactions at that moment */
+    private array $noted = [];
 
     protected function setUp(): void {
         $this->ledger = [];
@@ -101,6 +106,8 @@ class NoticeAssignmentServiceTest extends TestCase {
         $this->enumerationRestricted = false;
         $this->groupReads = [];
         $this->syncError = null;
+        $this->roundsInserted = 1;
+        $this->noted = [];
         $this->db = new FakeDbConnection();
         $this->notice = Notice::fromRow(['id' => 1, 'course_id' => 42, 'deadline_days' => 10, 'timezone' => 'Europe/Berlin', 'published_at' => null]);
     }
@@ -160,7 +167,7 @@ class NoticeAssignmentServiceTest extends TestCase {
         $dues->method('createFor')->willReturnCallback(function (Notice $notice, array $rows, array $versions): int {
             $this->assertNotNull($notice->getPublishedAt(), 'rounds only for a published notice');
             $this->roundCalls[] = [array_map(static fn (NoticeAssignment $a): string => (string)$a->getUserId(), $rows), array_keys($versions)];
-            return 1;
+            return $this->roundsInserted;
         });
 
         $audit = $this->createMock(AuditService::class);
@@ -246,9 +253,14 @@ class NoticeAssignmentServiceTest extends TestCase {
         $courseMapper = $this->createMock(CourseMapper::class);
         $courseMapper->method('findById')->willReturnCallback(fn (): Course => $this->course());
 
+        $queue = $this->createMock(NoticeNotificationQueue::class);
+        $queue->method('assigned')->willReturnCallback(function (int $courseId, string $uid): void {
+            $this->noted[] = [$courseId, $uid, $this->db->beginTransactionCalls - $this->db->commitCalls - $this->db->rollBackCalls];
+        });
+
         return new NoticeAssignmentService(
             $memberMapper, $ledger, $this->db, $time, $notices, $dues, $this->lock(), $audit, $users, $courses, $enrollment,
-            $this->createMock(LoggerInterface::class), $groupMapper, $groupManager, $policy, $config, $courseMapper,
+            $this->createMock(LoggerInterface::class), $groupMapper, $groupManager, $policy, $config, $courseMapper, $queue,
         );
     }
 
@@ -472,6 +484,45 @@ class NoticeAssignmentServiceTest extends TestCase {
         $this->assertSame(['lea', 'tom'], array_keys($this->members));
         $this->assertSame([[['lea'], [7]], [['tom'], [7]]], $this->roundCalls);
         $this->assertSame([self::NOW, self::NOW], [$this->ledger['lea']->getAssignedAt(), $this->ledger['tom']->getAssignedAt()], 'the periods keep their start');
+    }
+
+    // --- notifications (WP5) ------------------------------------------------------------------
+
+    public function testAnAssignmentOfAPublishedNoticeNotesTheBellAfterItsCommit(): void {
+        $this->publish();
+        $this->service()->addAssignees(42, ['lea'], 'owner');
+        $this->assertSame([[42, 'lea', 0]], $this->noted, 'noted once, with no transaction open');
+    }
+
+    public function testADraftNotesNoBell(): void {
+        $this->service()->addAssignees(42, ['lea'], 'owner');
+        $this->assertSame([], $this->noted);
+    }
+
+    public function testPublishingNotesTheBellOfEveryoneAssignedToTheDraft(): void {
+        $this->service()->addAssignees(42, ['lea', 'tom'], 'owner');
+        $this->publish();
+        $this->locked = true;
+        $this->service()->reconcileLocked($this->course(), $this->notice);
+        $this->assertSame([[42, 'lea', 0], [42, 'tom', 0]], $this->noted);
+    }
+
+    /** The sync job completes every open period on every run: without a new round, no bell. */
+    public function testARunThatCreatesNoRoundNotesNoBell(): void {
+        $this->publish();
+        $this->row('lea');
+        $this->member('lea', 'student');
+        $this->roundsInserted = 0;
+        $this->service()->reconcile($this->course(), NoticeAssignmentService::DETECTED_JOB);
+        $this->assertNotSame([], $this->roundCalls, 'the period was completed');
+        $this->assertSame([], $this->noted);
+    }
+
+    public function testAPeriodThatWasNotOpenedNotesNoBell(): void {
+        $this->publish();
+        $this->insertFails = new \OCP\DB\Exception(\OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION, 'learn_ntca_crs_usr_uq');
+        $this->service()->addAssignees(42, ['lea'], 'owner');
+        $this->assertSame([], $this->noted);
     }
 
     public function testReconcileTwiceChangesNothingTheSecondTime(): void {

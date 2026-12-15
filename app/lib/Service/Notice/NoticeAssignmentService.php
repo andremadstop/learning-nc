@@ -99,6 +99,7 @@ class NoticeAssignmentService {
         private GroupAccessPolicy $groupAccess,
         private IAppConfig $appConfig,
         private CourseMapper $courseMapper,
+        private ?NoticeNotificationQueue $notifications = null,
     ) {
     }
 
@@ -775,7 +776,8 @@ class NoticeAssignmentService {
     /**
      * Opens (or reopens) a period: ledger row, then, in a published notice, the access row and
      * the rounds of the current versions; audit notice.assigned. One transaction. A concurrent
-     * insert of the same row (unique violation) is caught outside it and counts as done.
+     * insert of the same row (unique violation) is caught outside it and counts as done. In a
+     * published notice the person's bell is noted after the commit (NoticeNotificationQueue).
      *
      * @param bool $direct assigned directly (true) or through a linked group (false)
      * @return bool whether this call opened the period
@@ -820,12 +822,17 @@ class NoticeAssignmentService {
             }
             return false; // another request opened it at the same moment
         }
+        if ($notice->getPublishedAt() !== null) {
+            // committed: the bell goes out once the notice's lock is released (NoticeLock)
+            $this->notifications?->assigned($courseId, $uid);
+        }
         return true;
     }
 
     /**
      * An open period of a published notice that misses its access row or a round (assigned
      * while the notice was a draft, or an earlier run stopped half-way): adds what is missing.
+     * New rounds note the person's "please confirm" bell, sent after the lock is released.
      *
      * @param array<int, \OCA\Learning\Db\NoticeVersion> $versions
      */
@@ -836,7 +843,7 @@ class NoticeAssignmentService {
             $this->db->beginTransaction();
             try {
                 $this->ensureAccess($courseId, (string)$row->getUserId(), $now);
-                $this->dues->createFor($notice, [$row], $versions, $now);
+                $inserted = $this->dues->createFor($notice, [$row], $versions, $now);
                 $this->db->commit();
             } catch (\Throwable $e) {
                 $this->db->rollBack();
@@ -846,6 +853,12 @@ class NoticeAssignmentService {
             if ($e->getReason() !== DBException::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
                 throw $e;
             }
+            return;
+        }
+        // Only when rounds were missing (publishing a draft, a repair): the sync job completes
+        // every open period on every run and must not ring anybody's bell again.
+        if ($inserted > 0) {
+            $this->notifications?->assigned($courseId, (string)$row->getUserId());
         }
     }
 

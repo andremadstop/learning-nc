@@ -18,12 +18,17 @@ use OCP\Lock\LockedException;
  * 409 'busy'. Take it before beginTransaction(): without a memory cache the lock is a row in
  * oc_file_locks on the same connection, which other requests would not see until the commit.
  * Without file locking (filelocking.enabled = false) the provider locks nothing.
+ *
+ * Once the lock is released, the notifications the action noted are sent
+ * (NoticeNotificationQueue::flush()): never while the notice is locked, never inside the action's
+ * transactions, also when the action failed half-way (what it committed is read back first).
  */
 class NoticeLock {
     public const WAIT_MS = 15000;
 
     public function __construct(
         private ILockingProvider $lockingProvider,
+        private ?NoticeNotificationQueue $notifications = null,
     ) {
     }
 
@@ -58,6 +63,7 @@ class NoticeLock {
             return $action();
         } finally {
             $this->lockingProvider->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+            $this->sendNoted();
         }
     }
 
@@ -78,8 +84,16 @@ class NoticeLock {
             $action();
         } finally {
             $this->lockingProvider->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+            $this->sendNoted();
         }
         return true;
+    }
+
+    /** After the release: the notifications the action noted. flush() never throws. */
+    private function sendNoted(): void {
+        if ($this->notifications !== null && $this->notifications->hasPending()) {
+            $this->notifications->flush();
+        }
     }
 
     protected function waitMs(): int {

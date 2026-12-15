@@ -4325,5 +4325,9 @@ OC.L10N.register(
     "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch." : "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch.",
     "wird gelöst, sobald der Abgleich wieder läuft" : "wird gelöst, sobald der Abgleich wieder läuft",
     "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später)." : "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später).",
+    "Aushänge zum Lesen und Bestätigen" : "Aushänge zum Lesen und Bestätigen",
+    "%1$s: Bitte bis %2$s lesen und bestätigen" : "%1$s: Bitte bis %2$s lesen und bestätigen",
+    "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen" : "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen",
+    "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen" : "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen",
 },
 "nplurals=2; plural=(n != 1);");

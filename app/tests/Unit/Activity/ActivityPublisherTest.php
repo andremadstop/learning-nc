@@ -9,6 +9,7 @@ use OCA\Learning\Activity\CourseFeedSetting;
 use OCA\Learning\Activity\EnrollmentSetting;
 use OCA\Learning\Activity\ExamAttemptsSetting;
 use OCA\Learning\Activity\MandatoryReminderSetting;
+use OCA\Learning\Activity\NoticeSetting;
 use OCA\Learning\Activity\Setting;
 use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseMapper;
@@ -117,6 +118,9 @@ final class ActivityPublisherTest extends TestCase {
             'feed_announcement' => CourseFeedSetting::ID,
             'badge_earned' => Setting::ID,
             'exam_attempts_exhausted' => ExamAttemptsSetting::ID,
+            'notice_assigned' => NoticeSetting::ID,
+            'notice_version_published' => NoticeSetting::ID,
+            'notice_reminder' => NoticeSetting::ID,
         ], ActivityPublisher::TYPES);
     }
 

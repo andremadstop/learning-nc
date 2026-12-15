@@ -4325,5 +4325,9 @@ OC.L10N.register(
     "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch." : "مزامنة المجموعات متوقفة لأن إحدى المجموعات المعيّنة كبيرة جدًا. من انضم إلى مجموعة أو غادرها منذ ذلك الحين لا يظهر هنا بعد.",
     "wird gelöst, sobald der Abgleich wieder läuft" : "سيُفصل عند استئناف المزامنة",
     "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später)." : "الأوقات الواردة من المزامنة (المجموعات، التغييرات في الملفات) هي أوقات الاكتشاف (حتى 15 دقيقة لاحقًا).",
+    "Aushänge zum Lesen und Bestätigen" : "إعلانات للقراءة والتأكيد",
+    "%1$s: Bitte bis %2$s lesen und bestätigen" : "%1$s: يرجى القراءة والتأكيد قبل %2$s",
+    "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen" : "%1$s: نسخة جديدة، يرجى القراءة والتأكيد قبل %2$s",
+    "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen" : "تذكير – %1$s: يرجى القراءة والتأكيد قبل %2$s",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

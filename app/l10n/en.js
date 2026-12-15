@@ -4325,5 +4325,9 @@ OC.L10N.register(
     "Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch." : "Group sync is paused because a linked group is too large. Anyone who joined or left a group since then is not shown here yet.",
     "wird gelöst, sobald der Abgleich wieder läuft" : "will be unlinked once the sync runs again",
     "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später)." : "Times from the sync (groups, changes in Files) are detection times (up to 15 minutes later).",
+    "Aushänge zum Lesen und Bestätigen" : "Notices to read and confirm",
+    "%1$s: Bitte bis %2$s lesen und bestätigen" : "%1$s: please read and confirm by %2$s",
+    "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen" : "%1$s: new version, please read and confirm by %2$s",
+    "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen" : "Reminder – %1$s: please read and confirm by %2$s",
 },
 "nplurals=2; plural=(n != 1);");

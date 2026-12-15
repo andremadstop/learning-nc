@@ -234,8 +234,9 @@ class NoticeService {
 
     /**
      * Publishes the draft. It needs at least one document. Everyone assigned so far gets access
-     * and their rounds now (NoticeAssignmentService::reconcileLocked()); the notifications
-     * follow in a later step of the feature.
+     * and their rounds now (NoticeAssignmentService::reconcileLocked()), and a bell and an
+     * activity once the lock is released (NoticeNotificationQueue via NoticeLock): a failing
+     * notification backend is logged and never undoes the publication.
      *
      * Under the notice's lock, so an upload or an assignment running at the same moment cannot
      * slip between the publication and the rounds it creates.

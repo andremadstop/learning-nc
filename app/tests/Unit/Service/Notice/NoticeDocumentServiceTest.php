@@ -21,6 +21,7 @@ use OCA\Learning\Service\Notice\NoticeDueService;
 use OCA\Learning\Service\Notice\NoticeEvidenceStore;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeLock;
+use OCA\Learning\Service\Notice\NoticeNotificationQueue;
 use OCA\Learning\Service\Notice\NoticeUpload;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -81,6 +82,8 @@ class NoticeDocumentServiceTest extends TestCase {
     private IAppConfig&MockObject $appConfig;
     private NoticeDueService&MockObject $dues;
     private bool $inTransaction = false;
+    /** @var list<array{int, int, int, bool}> new versions noted for the bells: course, document, version, in a transaction */
+    private array $noted = [];
     /** whether the course's lock is held right now (fake ILockingProvider) */
     private bool $locked = false;
     /** @var list<string> acquire/release log of the lock */
@@ -90,6 +93,7 @@ class NoticeDocumentServiceTest extends TestCase {
     private array $insertedVersions = [];
 
     protected function setUp(): void {
+        $this->noted = [];
         $this->dues = $this->createMock(NoticeDueService::class);
         $this->courseMapper = $this->createMock(CourseMapper::class);
         $this->root = $this->createMock(IRootFolder::class);
@@ -157,10 +161,14 @@ class NoticeDocumentServiceTest extends TestCase {
             $user->method('getDisplayName')->willReturn('Name of ' . $uid);
             return $user;
         });
+        $queue = $this->createMock(NoticeNotificationQueue::class);
+        $queue->method('versionPublished')->willReturnCallback(function (int $courseId, int $documentId, int $versionNo): void {
+            $this->noted[] = [$courseId, $documentId, $versionNo, $this->inTransaction];
+        });
         return new NoticeDocumentService(
             $this->courseMapper, $this->root, $this->courseService, $this->documentMapper, $this->videoMapper,
             $this->versionMapper, $this->required, $this->documentService, $this->evidence, $this->lock(), $this->audit,
-            $this->db, $time, $this->appConfig, $users, $this->createMock(LoggerInterface::class), $this->dues,
+            $this->db, $time, $this->appConfig, $users, $this->createMock(LoggerInterface::class), $this->dues, $queue,
         );
     }
 
@@ -446,6 +454,21 @@ class NoticeDocumentServiceTest extends TestCase {
         $this->assertSame('Name of co', $result['version']['published_by_name']);
         $this->assertArrayNotHasKey('published_by', $result['version'], 'no account names in the answer');
         $this->assertFalse($this->inTransaction);
+        $this->assertSame([], $this->noted, 'no round (a draft, nobody assigned): no bell');
+    }
+
+    public function testANewDocumentOfAPublishedNoticeNotesItsBellsAfterTheCommit(): void {
+        $this->dues->expects($this->once())->method('createForVersion')->willReturn(3);
+        $folder = $this->createMock(Folder::class);
+        $folder->method('nodeExists')->willReturn(false);
+        $folder->method('newFile')->willReturn($this->file());
+        $this->homeWith($folder);
+
+        $this->service()->upload(self::COURSE, 'owner', $this->upload('a.pdf', "%PDF-1.7
+hello"));
+
+        $this->assertCount(1, $this->noted);
+        $this->assertSame([self::COURSE, 1, false], [$this->noted[0][0], $this->noted[0][2], $this->noted[0][3]]);
     }
 
     public function testMarkdownIsStoredWithTheScansType(): void {
@@ -551,6 +574,7 @@ class NoticeDocumentServiceTest extends TestCase {
         $this->assertSame('a.pdf', $doc->getFileName(), 'the name stays');
         $this->assertSame(self::NOW, $doc->getConfirmAfter());
         $this->assertSame(4, $result['version']['version_no']);
+        $this->assertSame([[self::COURSE, 7, 4, false]], $this->noted, 'the bells are noted after the commit');
     }
 
     public function testTheSameBytesAreIdenticalAndWriteNothing(): void {
@@ -640,6 +664,7 @@ class NoticeDocumentServiceTest extends TestCase {
         }
         $this->assertSame([$new, $old], $written, 'the new bytes, then the previous ones back');
         $this->assertFalse($this->inTransaction);
+        $this->assertSame([], $this->noted, 'a rolled back version rings no bell');
     }
 
     public function testAFileDeletedInFilesComesBackWithANewVersion(): void {
@@ -945,6 +970,7 @@ class NoticeDocumentServiceTest extends TestCase {
         $this->assertSame([3, 'detected', null, hash('sha256', $bytes), DocumentService::fileVersion($file)],
             [$v->getVersionNo(), $v->getReason(), $v->getPublishedBy(), $v->getContentSha256(), $v->getDocVersion()]);
         $this->assertSame([], $this->lockLog, 'the caller holds the lock; it is never taken again here');
+        $this->assertSame([[self::COURSE, 7, 3, false]], $this->noted, 'a version found in Files rings the bells too');
     }
 
     public function testAKnownFileVersionIsNoChange(): void {
