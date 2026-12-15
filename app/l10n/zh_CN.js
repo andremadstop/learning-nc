@@ -4395,5 +4395,12 @@ OC.L10N.register(
     "Your message was not sent: {text}" : "您的消息未发送：{text}",
     "{done} of {total}" : "第 {done} / {total}",
     "_seen %n time_::_seen %n times_" : ["出现 %n 次"],
+    "Auswertung nach der Prüfung" : "考试后的回顾",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "完整：每道题及其正确答案",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "标出哪些题答错了，不显示正确答案",
+    "Nur die Punktzahl" : "仅显示分数",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "适用于计分考试。被隐藏的答案不会离开服务器。如果课程在相同题目上提供训练、模拟考试或 AI 助手，那里仍可看到答案。",
+    "This course shows only the score after an exam, no questions or answers." : "本课程考试后仅显示分数，不显示题目和答案。",
+    "This course shows which questions were wrong, but not the correct answers." : "本课程会显示哪些题答错了，但不显示正确答案。",
 },
 "nplurals=1; plural=0;");

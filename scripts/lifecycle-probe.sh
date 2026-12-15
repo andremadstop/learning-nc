@@ -2,7 +2,7 @@
 # lifecycle-probe.sh — fresh install and 5.5.1 -> working-state upgrade in throwaway containers.
 #
 # Usage: ENGINE=pgsql|mysql [PROBE_REF=<git-ref>] [PROBE_FAIL_AFTER=key_write] [LIFECYCLE_NC_IMAGE=<image>]
-#        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
+#        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
 #          scripts/lifecycle-probe.sh
 #
 # Per engine, three scenarios, each on its own Nextcloud + database pair. Nextcloud is 33 (pinned
@@ -89,11 +89,12 @@ declare -A RECENT_SHA256=(
 	[5.20.0]=ed3d36df6e91aa70de1d9eedab5375839c76ff6c815b84cf9f4e1c06e53c301f
 	[5.20.1]=80605a1487808995ee7e7b52930018133eda2cf2f84bfe4bcc326edb26455d7a
 	[5.20.2]=d5e208c208985a3baa2bd4f6e221b936ac94f6588837b3917091536504baa097
+	[5.21.0]=5442cfe8425538cee28e0b5c875cb765cf9e7f13d9d68224f7b257b6f9a48557
 )
 # Default bases: add a release only in the commit that raises info.xml past it; while info.xml
 # still holds that version, recent_<v>_version_jump fails (see TESTING.md, "Before every release").
 # A pinned release that is not yet a default base runs with RECENT_BASES="… <v>" PROBE_BUMP_VERSION=<next>.
-RECENT_BASES="${RECENT_BASES-5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2}"
+RECENT_BASES="${RECENT_BASES-5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0}"
 RECENT_TARBALL_DIR="${RECENT_TARBALL_DIR:-}"
 PROBE_BUMP_VERSION="${PROBE_BUMP_VERSION:-}"
 for v in $RECENT_BASES; do
@@ -187,9 +188,30 @@ for v in $RECENT_BASES; do
 done
 
 # --- instance helpers -------------------------------------------------------------------------
+# retire_instance — remove the previous scenario's containers and network and forget them in
+# CREATED. Without it every scenario's network stays until EXIT: with ~15 scenarios plus the
+# host's own networks, docker's default address pools run out ("fully subnetted") and the last
+# scenarios fail before they start. Later checks only read files in $WORK, never an old instance.
+retire_instance() {
+	[ -n "${NET:-}" ] || return 0
+	local name keep=() entry ok=0
+	for name in "$NC" "$DB"; do docker rm -f -v "$name" >/dev/null 2>&1 || true; done
+	docker network rm "$NET" >/dev/null 2>&1 || true
+	for name in "$NC" "$DB"; do docker container inspect "$name" >/dev/null 2>&1 && ok=1; done
+	docker network inspect "$NET" >/dev/null 2>&1 && ok=1
+	if [ "$ok" = 1 ]; then echo "lifecycle-probe: could not retire $NET; cleanup() retries at exit" >&2; NET=""; return 0; fi
+	for entry in "${CREATED[@]}"; do
+		case "$entry" in "container:$NC"|"container:$DB"|"network:$NET") ;; *) keep+=("$entry") ;; esac
+	done
+	CREATED=("${keep[@]}"); NET=""
+}
+
 # new_instance <scenario> — start DB + Nextcloud (source copied, not installed); sets DB, NC.
+# Retires the previous scenario's instance first.
 new_instance() {
+	retire_instance
 	local net="learning-gate-life-net-$1-$$"
+	NET="$net"
 	DB="learning-gate-life-db-$1-$$"; NC="learning-gate-life-nc-$1-$$"
 	docker network create "$net" >/dev/null || return 1
 	CREATED+=("network:$net")

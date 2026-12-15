@@ -4395,5 +4395,12 @@ OC.L10N.register(
     "Your message was not sent: {text}" : "Your message was not sent: {text}",
     "{done} of {total}" : "{done} of {total}",
     "_seen %n time_::_seen %n times_" : ["seen %n time", "seen %n times"],
+    "Auswertung nach der Prüfung" : "Review after the exam",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "Full: every question with the correct answer",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "Only which questions were wrong, without the correct answers",
+    "Nur die Punktzahl" : "Score only",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "Applies to exams that count. The withheld answers never leave the server. Where the course offers training, practice exams or the AI assistant on the same questions, the solutions remain visible there.",
+    "This course shows only the score after an exam, no questions or answers." : "This course shows only the score after an exam, no questions or answers.",
+    "This course shows which questions were wrong, but not the correct answers." : "This course shows which questions were wrong, but not the correct answers.",
 },
 "nplurals=2; plural=(n != 1);");

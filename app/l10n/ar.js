@@ -4395,5 +4395,12 @@ OC.L10N.register(
     "Your message was not sent: {text}" : "لم تُرسل رسالتك: {text}",
     "{done} of {total}" : "{done} من {total}",
     "_seen %n time_::_seen %n times_" : ["شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة", "شوهد %n مرة"],
+    "Auswertung nach der Prüfung" : "المراجعة بعد الامتحان",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "كاملة: كل سؤال مع الإجابة الصحيحة",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "بيان أيّ الأسئلة كانت خاطئة، دون الإجابات الصحيحة",
+    "Nur die Punktzahl" : "النتيجة فقط",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "ينطبق على الامتحانات المحتسبة. لا تغادر الإجابات المحجوبة الخادم. وحيث يتيح المقرر التدريب أو الامتحانات التجريبية أو المساعد الذكي على الأسئلة نفسها، تبقى الحلول ظاهرة هناك.",
+    "This course shows only the score after an exam, no questions or answers." : "يعرض هذا المقرر النتيجة فقط بعد الامتحان، دون الأسئلة أو الإجابات.",
+    "This course shows which questions were wrong, but not the correct answers." : "يعرض هذا المقرر الأسئلة الخاطئة، لكن ليس الإجابات الصحيحة.",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

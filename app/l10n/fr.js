@@ -4395,5 +4395,12 @@ OC.L10N.register(
     "Your message was not sent: {text}" : "Votre message n'a pas été envoyé : {text}",
     "{done} of {total}" : "{done} sur {total}",
     "_seen %n time_::_seen %n times_" : ["vu %n fois", "vu %n fois"],
+    "Auswertung nach der Prüfung" : "Correction après l’examen",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "Complète : chaque question avec la bonne réponse",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "Indiquer quelles questions étaient fausses, sans les bonnes réponses",
+    "Nur die Punktzahl" : "Score uniquement",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "S’applique aux examens qui comptent. Les réponses retenues ne quittent jamais le serveur. Là où le cours propose l’entraînement, des examens blancs ou l’assistant IA sur les mêmes questions, les solutions y restent visibles.",
+    "This course shows only the score after an exam, no questions or answers." : "Ce cours n’affiche que le score après un examen, sans questions ni réponses.",
+    "This course shows which questions were wrong, but not the correct answers." : "Ce cours indique quelles questions étaient fausses, mais pas les bonnes réponses.",
 },
 "nplurals=2; plural=(n > 1);");
