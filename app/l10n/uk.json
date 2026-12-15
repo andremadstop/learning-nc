@@ -4446,6 +4446,13 @@
             "Будь ласка, підтвердьте не пізніше {date} (залишився %n день).",
             "Будь ласка, підтвердьте не пізніше {date} (залишилося %n дні).",
             "Будь ласка, підтвердьте не пізніше {date} (залишилося %n днів)."
-        ]
+        ],
+        "Auswertung nach der Prüfung": "Розбір після іспиту",
+        "Vollständig: jede Frage mit der richtigen Antwort": "Повний: кожне питання з правильною відповіддю",
+        "Nur welche Fragen falsch waren, ohne richtige Antworten": "Лише які питання були хибними, без правильних відповідей",
+        "Nur die Punktzahl": "Лише результат",
+        "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "Діє для залікових іспитів. Приховані відповіді не залишають сервер. Якщо курс пропонує тренування, пробні іспити чи ШІ-асистента з тими самими питаннями, розв’язки там і далі видно.",
+        "This course shows only the score after an exam, no questions or answers.": "У цьому курсі після іспиту показується лише результат, без питань і відповідей.",
+        "This course shows which questions were wrong, but not the correct answers.": "У цьому курсі показується, які питання були хибними, але не правильні відповіді."
     }
 }

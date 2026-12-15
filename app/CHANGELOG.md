@@ -24,6 +24,33 @@ All notable changes to this project will be documented in this file.
   Entries older than the retention period, whose audit events no longer name the person, are
   matched by count and reported as a warning.
 
+## [5.22.0] - 2026-12-15 — How much the review shows after an exam
+
+> **Administrators:** one migration. It adds the column for the new review setting; existing
+> courses keep today's full review.
+
+### Added
+- **Review after a graded exam, in three levels:** a course setting decides what a learner sees
+  after an exam that counts: the full review as before, only which questions were wrong
+  (without the correct answers), or the score only. It is enforced on the server: for the two
+  stricter levels the correct answers are never sent to the browser, and no automatic weakness
+  note is written from them. Practice exams keep their full review. Training, practice exams and
+  the assistant on the same questions still show solutions; the setting says so.
+
+### Fixed
+- The exam result no longer fails to build its review when an entry carries no correct answers.
+- **Open questions in a graded exam:** the question sent at the start of the exam carried its
+  model answer (hidden from view, but readable in the browser). It no longer does.
+- **CSV exports:** a cell starting with a tab or a carriage return is now protected against
+  formula injection too, like cells starting with = + - @. This covers every CSV export.
+- **First question images uploaded at the same moment:** the second upload failed while the
+  images folder was being created. It now goes on.
+
+### Changed
+- **Smaller download for the browser:** the main script shrank from 4.8 MB to 3.5 MB (one
+  component imported the whole component library). The build now has a size budget per file.
+- Build tooling updated (Vite 8, Vue 3.5.46, Pinia 4, vue-router 5); no visible change intended.
+
 ## [5.21.0] - 2026-11-27 — The certificate PDF carries its proof, and Chinese content
 
 > **Administrators:** one migration. On PostgreSQL instances upgraded through 3.2 it widens the

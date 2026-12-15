@@ -153,4 +153,33 @@ class ExamScopeConfigTest extends TestCase {
             $this->assertSame([], $this->updated);
         }
     }
+    /**
+     * Review after a graded exam: saved with the certification settings, 'full' is stored as NULL
+     * (the default), omitted = unchanged, and the course payload always carries a known level.
+     */
+    public function testTheReviewLevelIsSavedAndFullIsTheDefault(): void {
+        $controller = $this->makeController('teacher');
+        $this->assertSame('full', $this->course->jsonSerialize()['exam_review'], 'a course without the setting reviews fully');
+
+        $response = $controller->updateCertConfig(7, examReview: 'score');
+        $this->assertSame(200, $response->getStatus());
+        $this->assertSame('score', $response->getData()['examReview']);
+        $this->assertSame('score', $this->course->jsonSerialize()['exam_review']);
+
+        $kept = $controller->updateCertConfig(7, examQuestions: 25);
+        $this->assertSame('score', $kept->getData()['examReview'], 'omitted = unchanged');
+
+        $response = $controller->updateCertConfig(7, examReview: 'full');
+        $this->assertSame('full', $response->getData()['examReview']);
+        $this->assertNull($this->course->getExamReview(), 'full is stored as NULL');
+    }
+
+    public function testAnUnknownReviewLevelIsRefused(): void {
+        foreach (['', 'none', 'FULL'] as $value) {
+            $this->updated = [];
+            $response = $this->makeController('teacher')->updateCertConfig(7, examReview: $value);
+            $this->assertSame(400, $response->getStatus(), $value);
+            $this->assertSame([], $this->updated);
+        }
+    }
 }

@@ -131,6 +131,34 @@ class TrainingServiceTest extends TestCase {
     }
 
     /**
+     * The one answer row of an open question is its model answer. The exam start payload carried
+     * it (only is_correct was removed), so the solution sat in the browser during the exam.
+     */
+    public function testExamStartPayloadCarriesNoModelAnswerOfAnOpenQuestion(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetchOne(0)),
+            new FakeQueryBuilder(FakeResult::fromFetchOne(0)),
+            new FakeQueryBuilder(new FakeResult(), 1),
+            new FakeQueryBuilder(new FakeResult(), 0, 99),
+        ]);
+        $question = $this->makeQuestion(10, 42, 'Explain the port');
+        $question->setQuestionType('open');
+        $questionMapper = $this->createMock(QuestionMapper::class);
+        $questionMapper->method('findByPoolId')->willReturn([$question]);
+        $answerMapper = $this->createMock(AnswerMapper::class);
+        $answerMapper->method('findByQuestions')->willReturn([10 => [$this->makeAnswer(100, 10, 'SecretModelAnswer')]]);
+        $poolMapper = $this->createMock(PoolMapper::class);
+        $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
+
+        $payload = $this->createService(db: $db, questionMapper: $questionMapper, answerMapper: $answerMapper, poolMapper: $poolMapper)
+            ->startSession(42, 'alice', null, 'exam');
+
+        $this->assertSame([], $payload['questions'][0]['answers']);
+        $this->assertStringNotContainsString('SecretModelAnswer', (string)json_encode($payload));
+    }
+
+    /**
      * 2026-11 audit S04: cli and multi_panel PBQs are graded against
      * evaluation[].required_pattern. The exam start payload sent it, so the student could type
      * the expected command. evaluation is grading data only — no client component reads it.
@@ -1935,6 +1963,7 @@ class TrainingServiceTest extends TestCase {
         ]));
         $db = new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch($session)),   // verifySessionOwnership
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),      // review level: the pool is in no course
             new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)), // review: user answers
             $answersQuery,                                           // review: all answers, once
         ]);
@@ -1942,7 +1971,7 @@ class TrainingServiceTest extends TestCase {
 
         $result = $service->completeSession(700, 'alice');
 
-        $this->assertCount(3, $db->issuedBuilders, 'no query per answered question');
+        $this->assertCount(4, $db->issuedBuilders, 'no query per answered question');
         $review = array_column($result['review'], null, 'questionId');
         $this->assertSame([100], $review[10]['correct_answer_ids']);
         $this->assertSame(['Yes'], $review[10]['correct_answer_texts']);
@@ -2062,11 +2091,224 @@ class TrainingServiceTest extends TestCase {
         $none->expects($this->never())->method('forQuestions');
         $counting = $this->createService(db: new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch(['exam_kind' => null] + $this->completedPracticeSession(1, 2, 50))),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])), // course review level: full
             new FakeQueryBuilder(FakeResult::fromFetchAll([$uaRow])),
             new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
         ]), richFeedbackService: $none)->completeSession(600, 'alice');
         $this->assertArrayNotHasKey('rich_feedback', $counting['review'][0]);
         $this->assertArrayNotHasKey('explanation', $counting['review'][0]);
+    }
+
+    // ── Review level of a graded exam (course setting exam_review) ───────────────────────────
+
+    /** A completed graded exam of course 7: Q10 right, Q11 wrong, with a visible note on Q10. */
+    private function gradedReviewFixture(): array {
+        $session = [
+            'id' => 710, 'pool_id' => 42, 'course_id' => 7, 'user_id' => 'alice', 'mode' => 'exam', 'exam_kind' => null,
+            'started_at' => time() - 600, 'completed_at' => time() - 10, 'time_limit_seconds' => 0,
+            'total_questions' => 2, 'correct_answers' => 1, 'attempt_no' => 1,
+        ];
+        $uaRows = [
+            ['id' => 1, 'question_id' => 10, 'is_correct' => '1', 'answer_id' => 100, 'answer_ids' => null,
+                'question_text' => 'Q10', 'question_type' => 'single', 'question_explanation' => 'Because ten.',
+                'question_scenario' => null, 'question_instructor_note' => 'Remember the port list.', 'question_note_visible' => '1'],
+            ['id' => 2, 'question_id' => 11, 'is_correct' => '0', 'answer_id' => 111, 'answer_ids' => null,
+                'question_text' => 'Q11', 'question_type' => 'single', 'question_explanation' => '',
+                'question_scenario' => null, 'question_instructor_note' => '', 'question_note_visible' => '0'],
+        ];
+        $answers = [
+            ['id' => 100, 'question_id' => 10, 'text' => 'Yes', 'is_correct' => '1'],
+            ['id' => 101, 'question_id' => 10, 'text' => 'No', 'is_correct' => '0'],
+            ['id' => 110, 'question_id' => 11, 'text' => 'SecretRight', 'is_correct' => '1'],
+            ['id' => 111, 'question_id' => 11, 'text' => 'Wrong', 'is_correct' => '0'],
+        ];
+        return [$session, $uaRows, $answers];
+    }
+
+    public function testGradedExamWithoutReviewSettingKeepsTheFullReview(): void {
+        [$session, $uaRows, $answers] = $this->gradedReviewFixture();
+        $result = $this->createService(db: new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])),       // exam_review NULL = full
+            new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
+        ]))->completeSession(710, 'alice');
+
+        $this->assertSame('full', $result['review_level']);
+        $review = array_column($result['review'], null, 'questionId');
+        $this->assertSame([110], $review[11]['correct_answer_ids']);
+        $this->assertSame(['SecretRight'], $review[11]['correct_answer_texts']);
+    }
+
+    /**
+     * Level 'wrong': the learner sees which questions were wrong and what they picked, but nothing
+     * that names or marks the correct answer — no correct ids or texts, no per-option correctness,
+     * no instructor note, no explanation.
+     */
+    public function testGradedExamReviewLevelWrongWithholdsTheCorrectAnswers(): void {
+        [$session, $uaRows, $answers] = $this->gradedReviewFixture();
+        $result = $this->createService(db: new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'wrong']])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
+        ]))->completeSession(710, 'alice');
+
+        $this->assertSame('wrong', $result['review_level']);
+        $review = array_column($result['review'], null, 'questionId');
+        $this->assertTrue($review[10]['is_correct']);
+        $this->assertFalse($review[11]['is_correct']);
+        $this->assertSame([111], $review[11]['user_answer_ids']);
+        $this->assertTrue($review[11]['answers_withheld']);
+        foreach ($review as $entry) {
+            foreach (['correct_answer_ids', 'correct_answer_texts', 'instructor_note', 'explanation', 'rich_feedback'] as $field) {
+                $this->assertArrayNotHasKey($field, $entry);
+            }
+            foreach ($entry['answers'] as $option) {
+                $this->assertSame(['id', 'text', 'was_selected'], array_keys($option));
+            }
+        }
+        $this->assertSame([false, true], array_column($review[11]['answers'], 'was_selected'));
+        $json = (string)json_encode($result);
+        $this->assertStringNotContainsString('is_correct":true,"was_selected', $json);
+        $this->assertStringNotContainsString('Remember the port list', $json);
+    }
+
+    /** Level 'score': no review entries at all, and no query reads the answers. */
+    public function testGradedExamReviewLevelScoreReturnsNoQuestions(): void {
+        [$session] = $this->gradedReviewFixture();
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'score']])),
+        ]);
+        $result = $this->createService(db: $db)->completeSession(710, 'alice');
+
+        $this->assertSame('score', $result['review_level']);
+        $this->assertSame([], $result['review']);
+        $this->assertTrue($result['review_withheld']);
+        $this->assertSame(1, $result['correct_answers']);
+        $this->assertSame(2, $result['total_questions']);
+        $this->assertCount(2, $db->issuedBuilders, 'the answers are not even read');
+    }
+
+    /** The one answer row of an open question is its model answer: level 'wrong' sends no rows for it. */
+    public function testReviewLevelWrongSendsNoModelAnswerOfAnOpenQuestion(): void {
+        [$session] = $this->gradedReviewFixture();
+        $uaRows = [['id' => 1, 'question_id' => 12, 'is_correct' => '0', 'answer_id' => null, 'answer_ids' => json_encode(['text' => 'my guess']),
+            'question_text' => 'Q12', 'question_type' => 'open', 'question_explanation' => '', 'question_scenario' => null,
+            'question_instructor_note' => '', 'question_note_visible' => '0']];
+        $result = $this->createService(db: new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'wrong']])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 120, 'question_id' => 12, 'text' => 'SecretModelAnswer', 'is_correct' => '1']])),
+        ]))->completeSession(710, 'alice');
+
+        $this->assertSame([], $result['review'][0]['answers']);
+        $this->assertFalse($result['review'][0]['is_correct']);
+        $this->assertStringNotContainsString('SecretModelAnswer', (string)json_encode($result));
+    }
+
+    /**
+     * A graded exam started on a course pool without naming the course takes the strictest level
+     * of the courses containing the pool; leaving out the course id must not unlock the review.
+     */
+    public function testAGradedExamWithoutCourseTakesTheStrictestLevelOfThePoolsCourses(): void {
+        [$session] = $this->gradedReviewFixture();
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch(['course_id' => null] + $session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null], ['exam_review' => 'score'], ['exam_review' => 'wrong']])),
+        ]);
+        $result = $this->createService(db: $db)->completeSession(710, 'alice');
+
+        $this->assertSame('score', $result['review_level']);
+        $this->assertSame([], $result['review']);
+        $this->assertSame('learning_course_pools', $db->issuedBuilders[1]->from['table'] ?? null);
+        $this->assertNotEmpty($db->issuedBuilders[1]->joins, 'joined to the courses');
+    }
+
+    /** A pool in no course (a personal pool) keeps the full review. */
+    public function testAGradedExamOnAPoolWithoutCourseKeepsTheFullReview(): void {
+        [$session, $uaRows, $answers] = $this->gradedReviewFixture();
+        $result = $this->createService(db: new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch(['course_id' => null] + $session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
+        ]))->completeSession(710, 'alice');
+        $this->assertSame('full', $result['review_level']);
+        $this->assertSame([110], array_column($result['review'], null, 'questionId')[11]['correct_answer_ids']);
+    }
+
+    /** An unknown stored value falls back to the full review instead of failing the completion. */
+    public function testUnknownReviewLevelFallsBackToFull(): void {
+        [$session, $uaRows, $answers] = $this->gradedReviewFixture();
+        $result = $this->createService(db: new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($session)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'bogus']])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
+        ]))->completeSession(710, 'alice');
+        $this->assertSame('full', $result['review_level']);
+    }
+
+    /**
+     * The weakness note after a low score is built from the wrong answers and their solutions;
+     * a course that withholds the answers must not hand them out through the learner's files.
+     */
+    public function testNoAutoNoteWhenTheCourseWithholdsTheAnswers(): void {
+        $open = ['id' => 720, 'pool_id' => 42, 'course_id' => 7, 'user_id' => 'alice', 'mode' => 'exam', 'exam_kind' => null,
+            'started_at' => 100, 'completed_at' => null, 'time_limit_seconds' => 0,
+            'total_questions' => 4, 'correct_answers' => 1, 'attempt_no' => 1];
+        $notes = $this->createMock(NoteGeneratorService::class);
+        $notes->expects($this->never())->method('generateSummary');
+        $streak = $this->createMock(StreakService::class);
+        $streak->method('getStreak')->willReturn(['current_streak' => 0]);
+        $xp = $this->createMock(XpService::class);
+        $xp->method('calculateXp')->willReturn(['level' => 1]);
+
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($open)),           // verifySessionOwnership
+            new FakeQueryBuilder(new FakeResult(), 1),                    // set completed_at
+            new FakeQueryBuilder(FakeResult::fromFetch(['completed_at' => 200] + $open)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'score']])),      // review level (review)
+            new FakeQueryBuilder(FakeResult::fromFetch(['avg_pct' => 0])),
+            new FakeQueryBuilder(new FakeResult(), 1),                    // audit event
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'score']])),      // review level (auto note)
+        ]);
+        $result = $this->createService(db: $db, streakService: $streak, xpService: $xp, noteGeneratorService: $notes)->completeSession(720, 'alice');
+
+        $this->assertSame(25.0, $result['score_percentage']);
+        $this->assertArrayNotHasKey('auto_note', $result);
+        $this->assertCount(7, $db->issuedBuilders, 'the auto-note gate read the course level');
+    }
+
+    /** The same low score in a course with the full review still gets its note (TRIG-01 unchanged). */
+    public function testAutoNoteStillRunsWithTheFullReview(): void {
+        $open = ['id' => 721, 'pool_id' => 42, 'course_id' => 7, 'user_id' => 'alice', 'mode' => 'exam', 'exam_kind' => null,
+            'started_at' => 100, 'completed_at' => null, 'time_limit_seconds' => 0,
+            'total_questions' => 4, 'correct_answers' => 1, 'attempt_no' => 1];
+        $notes = $this->createMock(NoteGeneratorService::class);
+        $notes->expects($this->once())->method('generateSummary')->willReturn(['path' => '/Learning/note.md']);
+        $streak = $this->createMock(StreakService::class);
+        $streak->method('getStreak')->willReturn(['current_streak' => 0]);
+        $xp = $this->createMock(XpService::class);
+        $xp->method('calculateXp')->willReturn(['level' => 1]);
+
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($open)),
+            new FakeQueryBuilder(new FakeResult(), 1),
+            new FakeQueryBuilder(FakeResult::fromFetch(['completed_at' => 200] + $open)),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // review: no answers
+            new FakeQueryBuilder(FakeResult::fromFetch(['avg_pct' => 0])),
+            new FakeQueryBuilder(new FakeResult(), 1),                    // audit event
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])),         // review level (auto note)
+        ]);
+        $result = $this->createService(db: $db, streakService: $streak, xpService: $xp, noteGeneratorService: $notes)->completeSession(721, 'alice');
+
+        $this->assertSame(['generated' => true, 'path' => '/Learning/note.md'], $result['auto_note']);
+        $this->assertCount(8, $db->issuedBuilders, 'the auto-note gate read the course level');
     }
 
     private function createService(
@@ -2083,7 +2325,8 @@ class TrainingServiceTest extends TestCase {
         ?LoggerInterface $logger = null,
         ?IConfig $config = null,
         ?RichFeedbackService $richFeedbackService = null,
-        ?\OCP\Lock\ILockingProvider $lockingProvider = null
+        ?\OCP\Lock\ILockingProvider $lockingProvider = null,
+        ?NoteGeneratorService $noteGeneratorService = null
     ): TrainingService {
         $questionMapper ??= $this->createMock(QuestionMapper::class);
         $answerMapper ??= $this->createMock(AnswerMapper::class);
@@ -2113,7 +2356,7 @@ class TrainingServiceTest extends TestCase {
         // logger->info() is void — no willReturn needed, mock accepts any call by default
 
         $lernprofilService = $this->createMock(LernprofilService::class);
-        $noteGeneratorService = $this->createMock(NoteGeneratorService::class);
+        $noteGeneratorService ??= $this->createMock(NoteGeneratorService::class);
         $telosService = $this->createMock(TelosService::class);
         // Default: consent granted, so the existing auto-note (TRIG-01) path behaves as before.
         $telosService->method('hasAiConsent')->willReturn(true);

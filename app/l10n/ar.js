@@ -4383,5 +4383,12 @@ OC.L10N.register(
     "Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen." : "دليل على أنك اطّلعت على مستندات هذا الإعلان. لا تُعالَج إلا البيانات اللازمة لذلك. يمكنك الحصول على نسخة من بياناتك عبر «تصدير بياناتي» في إعداداتك الشخصية في Learning.",
     "Bitte bis heute, {date}, bestätigen." : "يرجى التأكيد في موعد أقصاه اليوم، {date}.",
     "_Bitte bis {date} bestätigen (noch %n Tag)._::_Bitte bis {date} bestätigen (noch %n Tage)._" : ["يرجى التأكيد في موعد أقصاه {date} (يتبقى %n يوم).", "يرجى التأكيد في موعد أقصاه {date} (يتبقى %n يوم).", "يرجى التأكيد في موعد أقصاه {date} (يتبقى %n يومان).", "يرجى التأكيد في موعد أقصاه {date} (يتبقى %n أيام).", "يرجى التأكيد في موعد أقصاه {date} (يتبقى %n يومًا).", "يرجى التأكيد في موعد أقصاه {date} (يتبقى %n يوم)."],
+    "Auswertung nach der Prüfung" : "المراجعة بعد الامتحان",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "كاملة: كل سؤال مع الإجابة الصحيحة",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "بيان أيّ الأسئلة كانت خاطئة، دون الإجابات الصحيحة",
+    "Nur die Punktzahl" : "النتيجة فقط",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "ينطبق على الامتحانات المحتسبة. لا تغادر الإجابات المحجوبة الخادم. وحيث يتيح المقرر التدريب أو الامتحانات التجريبية أو المساعد الذكي على الأسئلة نفسها، تبقى الحلول ظاهرة هناك.",
+    "This course shows only the score after an exam, no questions or answers." : "يعرض هذا المقرر النتيجة فقط بعد الامتحان، دون الأسئلة أو الإجابات.",
+    "This course shows which questions were wrong, but not the correct answers." : "يعرض هذا المقرر الأسئلة الخاطئة، لكن ليس الإجابات الصحيحة.",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

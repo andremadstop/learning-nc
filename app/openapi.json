@@ -17892,6 +17892,11 @@
                                         "format": "int64",
                                         "nullable": true,
                                         "default": null
+                                    },
+                                    "examReview": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null
                                     }
                                 }
                             }

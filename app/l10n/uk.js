@@ -4383,5 +4383,12 @@ OC.L10N.register(
     "Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen." : "Підтвердження того, що ви ознайомилися з документами цього оголошення. Обробляються лише потрібні для цього дані. Копію своїх даних можна отримати через «Експортувати мої дані» в особистих налаштуваннях Learning.",
     "Bitte bis heute, {date}, bestätigen." : "Будь ласка, підтвердьте не пізніше сьогодні, {date}.",
     "_Bitte bis {date} bestätigen (noch %n Tag)._::_Bitte bis {date} bestätigen (noch %n Tage)._" : ["Будь ласка, підтвердьте не пізніше {date} (залишився %n день).", "Будь ласка, підтвердьте не пізніше {date} (залишилося %n дні).", "Будь ласка, підтвердьте не пізніше {date} (залишилося %n днів)."],
+    "Auswertung nach der Prüfung" : "Розбір після іспиту",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "Повний: кожне питання з правильною відповіддю",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "Лише які питання були хибними, без правильних відповідей",
+    "Nur die Punktzahl" : "Лише результат",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "Діє для залікових іспитів. Приховані відповіді не залишають сервер. Якщо курс пропонує тренування, пробні іспити чи ШІ-асистента з тими самими питаннями, розв’язки там і далі видно.",
+    "This course shows only the score after an exam, no questions or answers." : "У цьому курсі після іспиту показується лише результат, без питань і відповідей.",
+    "This course shows which questions were wrong, but not the correct answers." : "У цьому курсі показується, які питання були хибними, але не правильні відповіді.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

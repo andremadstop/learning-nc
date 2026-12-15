@@ -4383,5 +4383,12 @@ OC.L10N.register(
     "Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen." : "用于证明你已知悉此公告的文档。只处理为此所需的数据。你可以在个人 Learning 设置中通过“导出我的数据”获取你的数据副本。",
     "Bitte bis heute, {date}, bestätigen." : "请最迟于今天（{date}）确认。",
     "_Bitte bis {date} bestätigen (noch %n Tag)._::_Bitte bis {date} bestätigen (noch %n Tage)._" : ["请最迟于 {date} 确认（还剩 %n 天）。"],
+    "Auswertung nach der Prüfung" : "考试后的回顾",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "完整：每道题及其正确答案",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "标出哪些题答错了，不显示正确答案",
+    "Nur die Punktzahl" : "仅显示分数",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "适用于计分考试。被隐藏的答案不会离开服务器。如果课程在相同题目上提供训练、模拟考试或 AI 助手，那里仍可看到答案。",
+    "This course shows only the score after an exam, no questions or answers." : "本课程考试后仅显示分数，不显示题目和答案。",
+    "This course shows which questions were wrong, but not the correct answers." : "本课程会显示哪些题答错了，但不显示正确答案。",
 },
 "nplurals=1; plural=0;");

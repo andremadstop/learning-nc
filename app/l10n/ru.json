@@ -4446,6 +4446,13 @@
             "Пожалуйста, подтвердите не позднее {date} (остался %n день).",
             "Пожалуйста, подтвердите не позднее {date} (осталось %n дня).",
             "Пожалуйста, подтвердите не позднее {date} (осталось %n дней)."
-        ]
+        ],
+        "Auswertung nach der Prüfung": "Разбор после экзамена",
+        "Vollständig: jede Frage mit der richtigen Antwort": "Полный: каждый вопрос с правильным ответом",
+        "Nur welche Fragen falsch waren, ohne richtige Antworten": "Только какие вопросы были неверны, без правильных ответов",
+        "Nur die Punktzahl": "Только результат",
+        "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "Действует для зачётных экзаменов. Скрытые ответы не покидают сервер. Если курс предлагает тренировку, пробные экзамены или ИИ-ассистента по тем же вопросам, решения там остаются видны.",
+        "This course shows only the score after an exam, no questions or answers.": "В этом курсе после экзамена показывается только результат, без вопросов и ответов.",
+        "This course shows which questions were wrong, but not the correct answers.": "В этом курсе показывается, какие вопросы были неверны, но не правильные ответы."
     }
 }

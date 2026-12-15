@@ -4383,5 +4383,12 @@ OC.L10N.register(
     "Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen." : "Evidence that you took note of the documents of this notice. Only the data needed for this is processed. You get a copy of your data with “Export my data” in your personal Learning settings.",
     "Bitte bis heute, {date}, bestätigen." : "Please confirm by today, {date}.",
     "_Bitte bis {date} bestätigen (noch %n Tag)._::_Bitte bis {date} bestätigen (noch %n Tage)._" : ["Please confirm by {date} (%n day left).", "Please confirm by {date} (%n days left)."],
+    "Auswertung nach der Prüfung" : "Review after the exam",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "Full: every question with the correct answer",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "Only which questions were wrong, without the correct answers",
+    "Nur die Punktzahl" : "Score only",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "Applies to exams that count. The withheld answers never leave the server. Where the course offers training, practice exams or the AI assistant on the same questions, the solutions remain visible there.",
+    "This course shows only the score after an exam, no questions or answers." : "This course shows only the score after an exam, no questions or answers.",
+    "This course shows which questions were wrong, but not the correct answers." : "This course shows which questions were wrong, but not the correct answers.",
 },
 "nplurals=2; plural=(n != 1);");

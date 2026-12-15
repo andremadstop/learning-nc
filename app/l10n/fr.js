@@ -4383,5 +4383,12 @@ OC.L10N.register(
     "Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen." : "Preuve que vous avez pris connaissance des documents de cet avis. Seules les données nécessaires à cette fin sont traitées. Vous obtenez une copie de vos données via « Exporter mes données » dans vos paramètres personnels de Learning.",
     "Bitte bis heute, {date}, bestätigen." : "Veuillez confirmer au plus tard aujourd’hui, le {date}.",
     "_Bitte bis {date} bestätigen (noch %n Tag)._::_Bitte bis {date} bestätigen (noch %n Tage)._" : ["Veuillez confirmer au plus tard le {date} (encore %n jour).", "Veuillez confirmer au plus tard le {date} (encore %n jours)."],
+    "Auswertung nach der Prüfung" : "Correction après l’examen",
+    "Vollständig: jede Frage mit der richtigen Antwort" : "Complète : chaque question avec la bonne réponse",
+    "Nur welche Fragen falsch waren, ohne richtige Antworten" : "Indiquer quelles questions étaient fausses, sans les bonnes réponses",
+    "Nur die Punktzahl" : "Score uniquement",
+    "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "S’applique aux examens qui comptent. Les réponses retenues ne quittent jamais le serveur. Là où le cours propose l’entraînement, des examens blancs ou l’assistant IA sur les mêmes questions, les solutions y restent visibles.",
+    "This course shows only the score after an exam, no questions or answers." : "Ce cours n’affiche que le score après un examen, sans questions ni réponses.",
+    "This course shows which questions were wrong, but not the correct answers." : "Ce cours indique quelles questions étaient fausses, mais pas les bonnes réponses.",
 },
 "nplurals=2; plural=(n > 1);");

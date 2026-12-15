@@ -805,6 +805,7 @@ class CourseController extends Controller {
         ?array $certLayout = null,
         ?string $certValidityUnit = null,
         ?int $examAttemptLimit = null,
+        ?string $examReview = null,
     ): DataResponse {
         try {
             if ($this->userId === null) {
@@ -937,6 +938,15 @@ class CourseController extends Controller {
                 \OCA\Learning\Service\ExamAttemptLimitService::applyLimit($course, $examAttemptLimit === 0 ? null : $examAttemptLimit, time());
             }
 
+            // How much a learner sees after a graded exam: full, wrong or score (ExamReviewLevel).
+            // Omitted = unchanged.
+            if ($examReview !== null) {
+                if (!\OCA\Learning\Service\ExamReviewLevel::isValid($examReview)) {
+                    return new DataResponse(['error' => "exam_review must be 'full', 'wrong' or 'score'"], Http::STATUS_BAD_REQUEST);
+                }
+                $course->setExamReview($examReview === \OCA\Learning\Service\ExamReviewLevel::FULL ? null : $examReview);
+            }
+
             $course->setUpdatedAt(time());
             if ($issuerChange !== null && $this->auditService !== null && $this->db !== null) {
                 // both or neither: no new name without its record
@@ -964,6 +974,7 @@ class CourseController extends Controller {
                 'examQuestions'       => $course->getExamQuestions(),
                 'examMinutes'         => $course->getExamMinutes(),
                 'examAttemptLimit'    => $course->getExamAttemptLimit(),
+                'examReview'          => \OCA\Learning\Service\ExamReviewLevel::normalize($course->getExamReview()),
                 'certLayout'          => \OCA\Learning\Service\CertLayout::forSettings($course->getCertLayout()),
             ]);
         } catch (\OCP\AppFramework\Db\DoesNotExistException $e) {

@@ -76,6 +76,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setExamAttemptLimit(?int $examAttemptLimit)
  * @method int|null getExamAttemptLimitSince()
  * @method void setExamAttemptLimitSince(?int $examAttemptLimitSince)
+ * @method string|null getExamReview()
+ * @method void setExamReview(?string $examReview)
  * @method bool|null getOpenBeforeConfirm()
  * @method void setOpenBeforeConfirm(bool $openBeforeConfirm)
  * @method string|null getCourseType()
@@ -123,6 +125,8 @@ class Course extends Entity implements \JsonSerializable {
     protected $examAttemptLimit;
     /** GitHub #87 (review): when the limit was switched on; attempts before it do not count. Internal, not serialized. */
     protected $examAttemptLimitSince;
+    /** Review after a graded exam: full / wrong / score (ExamReviewLevel); NULL = full. */
+    protected $examReview;
     /** GitHub #86: a required document is confirmed only after the learner opened it. */
     protected $openBeforeConfirm;
     /**
@@ -157,6 +161,7 @@ class Course extends Entity implements \JsonSerializable {
         $this->addType('reconfirmPerCycle', 'boolean');
         $this->addType('examAttemptLimit', 'integer');
         $this->addType('examAttemptLimitSince', 'integer');
+        $this->addType('examReview', 'string');
         $this->addType('openBeforeConfirm', 'boolean');
         $this->addType('courseType', 'string');
     }
@@ -209,6 +214,8 @@ class Course extends Entity implements \JsonSerializable {
             'exam_minutes' => $this->examMinutes !== null ? (int)$this->examMinutes : null,
             // GitHub #87: total counting exam attempts per pool in the current cycle; NULL = unlimited.
             'exam_attempt_limit' => $this->examAttemptLimit !== null ? (int)$this->examAttemptLimit : null,
+            // Review after a graded exam (ExamReviewLevel): full, wrong or score.
+            'exam_review' => \OCA\Learning\Service\ExamReviewLevel::normalize($this->examReview),
             // GitHub #43: the certificate layout without image bytes (has_stamp / has_signature only).
             'cert_layout' => \OCA\Learning\Service\CertLayout::forSettings($this->certLayout),
         ];
