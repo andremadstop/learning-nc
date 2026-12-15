@@ -928,11 +928,12 @@ hello"));
     // ---- changes made in Files (WP4, the sync job) ----
 
     /** Document 7 whose file now holds $bytes; its registered versions carry $knownDocVersions. */
-    private function changedInFiles(string $bytes, string $latestSha, array $knownDocVersions): File&MockObject {
+    private function changedInFiles(string $bytes, string $latestSha, array $knownDocVersions, ?string $latestDocVersion = null): File&MockObject {
         $file = $this->file(555, 'SHA1:changed');
         $file->method('fopen')->willReturnCallback(static fn () => self::memory($bytes));
         $this->existing($file, $latestSha, 2);
         $latest = $this->version(2, $latestSha);
+        $latest->setDocVersion($latestDocVersion);
         $this->dues->method('currentVersions')->willReturn([7 => $latest]);
         $this->versionMapper->method('findByDocument')->willReturn(array_map(function (string $dv): NoticeVersion {
             $v = $this->version(1, 'x');
@@ -973,12 +974,30 @@ hello"));
         $this->assertSame([[self::COURSE, 7, 3, false]], $this->noted, 'a version found in Files rings the bells too');
     }
 
-    public function testAKnownFileVersionIsNoChange(): void {
+    public function testTheFileVersionOfTheLatestVersionIsNoChange(): void {
         $known = DocumentService::fileVersion($this->file(555, 'SHA1:changed'));
-        $this->changedInFiles('whatever', 'sha-of-latest', [$known]);
+        $file = $this->changedInFiles('whatever', 'sha-of-latest', [], $known);
+        $file->expects($this->never())->method('fopen');
         $this->evidence->expects($this->never())->method('put');
         $this->documentMapper->expects($this->never())->method('setConfirmAfter');
         $this->assertSame(0, $this->service()->detectExternalChangesLocked($this->course()));
+    }
+
+    /**
+     * Codex review: v1 with bytes A, v2 with bytes B, then A restored in Files on a storage with
+     * checksums. The file version is v1's again; matching it against every version kept the
+     * restore silent, and a confirmation of A was shown as one of v2. Only the latest version's
+     * file version means "unchanged": the restore is a new version.
+     */
+    public function testRestoringTheFileOfAnOlderVersionIsANewVersion(): void {
+        $bytesA = "%PDF-1.7\nversion one";
+        $known = DocumentService::fileVersion($this->file(555, 'SHA1:changed'));
+        $this->changedInFiles($bytesA, hash('sha256', "%PDF-1.7\nversion two"), [$known], 'file-version-of-v2');
+        $this->evidence->method('has')->willReturn(true);
+        $this->documentMapper->expects($this->once())->method('setConfirmAfter')->willReturn(1);
+        $this->dues->method('createForVersion')->willReturn(1);
+        $this->assertSame(1, $this->service()->detectExternalChangesLocked($this->course()));
+        $this->assertSame([3, hash('sha256', $bytesA)], [$this->insertedVersions[0]->getVersionNo(), $this->insertedVersions[0]->getContentSha256()]);
     }
 
     public function testTheSameBytesUnderANewFileVersionAreNoChange(): void {

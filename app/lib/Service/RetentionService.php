@@ -180,29 +180,44 @@ class RetentionService {
             $result->closeCursor();
 
             foreach ($rows as $row) {
-                // The ledger row first, and only while its period is still closed: a person who
-                // re-joined has an open period again and keeps everything.
-                $del = $this->db->getQueryBuilder();
-                $del->delete('learning_notice_assign')
-                    ->where($del->expr()->eq('id', $del->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
-                    ->andWhere($del->expr()->isNotNull('left_at'))
-                    ->andWhere($del->expr()->lt('left_at', $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
-                if ($del->executeStatement() !== 1) {
-                    continue;
-                }
-                // Then the rounds and reminders of that person in that notice from before the
-                // cutoff; anything newer belongs to a later period.
-                foreach (['learning_notice_reminders' => 'sent_at', 'learning_notice_dues' => 'created_at'] as $table => $timeColumn) {
-                    $del = $this->db->getQueryBuilder();
-                    $del->delete($table)
-                        ->where($del->expr()->eq('course_id', $del->createNamedParameter((int)$row['course_id'], IQueryBuilder::PARAM_INT)))
-                        ->andWhere($del->expr()->eq('user_id', $del->createNamedParameter((string)$row['user_id'])))
-                        ->andWhere($del->expr()->lt($timeColumn, $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
-                    $del->executeStatement();
+                // One transaction per person (Codex review): the ledger row is the only way the
+                // next run finds this person again, so it must not go while their rounds or
+                // reminders stay behind after a failed delete.
+                $this->db->beginTransaction();
+                try {
+                    $this->deleteAgedNoticeRowsOf($row, $cutoff);
+                    $this->db->commit();
+                } catch (\Throwable $e) {
+                    $this->db->rollBack();
+                    throw $e;
                 }
             }
         } catch (\Throwable $e) {
             $this->logger->warning('anonymizeExpired: aged notice rows not removed, retrying next run: {msg}', ['msg' => $e->getMessage()]);
+        }
+    }
+
+    /** @param array{id: int|string, course_id: int|string, user_id: string} $row */
+    private function deleteAgedNoticeRowsOf(array $row, int $cutoff): void {
+        // The ledger row first, and only while its period is still closed: a person who
+        // re-joined has an open period again and keeps everything.
+        $del = $this->db->getQueryBuilder();
+        $del->delete('learning_notice_assign')
+            ->where($del->expr()->eq('id', $del->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
+            ->andWhere($del->expr()->isNotNull('left_at'))
+            ->andWhere($del->expr()->lt('left_at', $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
+        if ($del->executeStatement() !== 1) {
+            return;
+        }
+        // Then the rounds and reminders of that person in that notice from before the
+        // cutoff; anything newer belongs to a later period.
+        foreach (['learning_notice_reminders' => 'sent_at', 'learning_notice_dues' => 'created_at'] as $table => $timeColumn) {
+            $del = $this->db->getQueryBuilder();
+            $del->delete($table)
+                ->where($del->expr()->eq('course_id', $del->createNamedParameter((int)$row['course_id'], IQueryBuilder::PARAM_INT)))
+                ->andWhere($del->expr()->eq('user_id', $del->createNamedParameter((string)$row['user_id'])))
+                ->andWhere($del->expr()->lt($timeColumn, $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
+            $del->executeStatement();
         }
     }
 }

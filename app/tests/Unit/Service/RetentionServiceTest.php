@@ -213,4 +213,41 @@ class RetentionServiceTest extends TestCase {
         $this->assertSame('created_at', $notice[2]->andWhereCalls[1]['left']);
         $this->assertSame('sent_at', $notice[1]->andWhereCalls[1]['left']);
     }
+
+    /**
+     * Codex review: the ledger row is deleted, then the delete of that person's reminders fails.
+     * Both run in one transaction that is rolled back, so the ledger row survives and the next
+     * run finds the person again; the failure is only logged.
+     */
+    public function testAFailedNoticeCleanupKeepsTheLedgerRowForTheNextRun(): void {
+        $certMapper = $this->createMock(CertificateMapper::class);
+        $certMapper->method('findAnonymizableBefore')->willReturn([]);
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturn('3');
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn(1750000000);
+        $failing = new class extends \OCA\Learning\Tests\Support\FakeQueryBuilder {
+            public function executeStatement(): int {
+                throw new \RuntimeException('connection lost');
+            }
+        };
+        $fakeDb = new FakeDbConnection([
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(\OCA\Learning\Tests\Support\FakeResult::fromFetchAll([
+                ['id' => 7, 'course_id' => 42, 'user_id' => 'lea'],
+            ])),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(null, 1), // lea: ledger row deleted
+            $failing,                                                       // her reminders: fails
+        ]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning');
+
+        (new RetentionService($certMapper, $fakeDb, $config, $time, $logger))->anonymizeExpired();
+
+        $this->assertSame(1, $fakeDb->beginTransactionCalls);
+        $this->assertSame(0, $fakeDb->commitCalls, 'the ledger delete is not committed');
+        $this->assertSame(1, $fakeDb->rollBackCalls, 'it is rolled back with the failed delete');
+    }
 }

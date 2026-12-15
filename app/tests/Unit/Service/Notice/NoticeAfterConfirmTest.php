@@ -5,6 +5,7 @@ namespace OCA\Learning\Tests\Unit\Service\Notice;
 
 use OCA\Learning\Db\CourseVideoMapper;
 use OCA\Learning\Db\Notice;
+use OCA\Learning\Db\NoticeAssignment;
 use OCA\Learning\Db\NoticeAssignmentMapper;
 use OCA\Learning\Db\NoticeMapper;
 use OCA\Learning\Db\NoticeVersionMapper;
@@ -13,6 +14,7 @@ use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeLock;
+use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -31,15 +33,44 @@ use Psr\Log\LoggerInterface;
  */
 #[AllowMockObjectsWithoutExpectations]
 class NoticeAfterConfirmTest extends TestCase {
-    private function service(NoticeMapper $mapper, INotificationManager $notifications): NoticeService {
+    private function service(NoticeMapper $mapper, INotificationManager $notifications, ?NoticeReportService $report = null, ?NoticeAssignmentMapper $assignments = null): NoticeService {
         return new NoticeService(
             $mapper, $this->createMock(IAppConfig::class), $this->createMock(IConfig::class), $this->createMock(ITimeFactory::class),
             $this->createMock(NoticeDocumentService::class), $this->createMock(NoticeVersionMapper::class),
-            $this->createMock(NoticeAssignmentMapper::class), $this->createMock(CourseVideoMapper::class),
+            $assignments ?? $this->createMock(NoticeAssignmentMapper::class), $this->createMock(CourseVideoMapper::class),
             $this->createMock(DocumentService::class), $this->createMock(AuditService::class), $this->createMock(IDBConnection::class),
             $this->createMock(NoticeLock::class), $this->createMock(NoticeAssignmentService::class), $notifications,
-            $this->createMock(LoggerInterface::class),
+            $this->createMock(LoggerInterface::class), $report,
         );
+    }
+
+    /**
+     * Codex review: a notice with documents A and B. Confirming A must not take away the bell
+     * that still reminds of B (its slot was delivered and would never ring again); confirming the
+     * last open one does.
+     */
+    public function testTheBellStaysWhileAnotherDocumentIsOpen(): void {
+        $mapper = $this->createMock(NoticeMapper::class);
+        $mapper->method('findByCourse')->with(42)->willReturn(new Notice());
+        $assignment = new NoticeAssignment();
+        $assignments = $this->createMock(NoticeAssignmentMapper::class);
+        $assignments->method('findByCourseAndUser')->with(42, 'lea')->willReturn($assignment);
+        $report = $this->createMock(NoticeReportService::class);
+        $report->method('openDues')->with(42, [$assignment])->willReturnOnConsecutiveCalls(
+            ['lea' => ['due_at' => 1000, 'document_ids' => [8]]],
+            [],
+        );
+        $notification = $this->createMock(INotification::class);
+        $notification->method('setApp')->willReturnSelf();
+        $notification->method('setUser')->willReturnSelf();
+        $notification->method('setObject')->willReturnSelf();
+        $notifications = $this->createMock(INotificationManager::class);
+        $notifications->method('createNotification')->willReturn($notification);
+        $notifications->expects($this->once())->method('markProcessed');
+
+        $service = $this->service($mapper, $notifications, $report, $assignments);
+        $service->afterConfirm(42, 'lea'); // A confirmed, B still open: the bell stays
+        $service->afterConfirm(42, 'lea'); // B confirmed: nothing open, the bell is done
     }
 
     public function testTheBellsOfTheNoticeAreMarkedDone(): void {

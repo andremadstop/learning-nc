@@ -418,10 +418,12 @@ class NoticeDocumentService {
         if ($seen !== null && hash_equals($seen, $seenMarker)) {
             return false; // seen before with the bytes of the latest version
         }
-        foreach ($this->versionMapper->findByDocument($courseId, $documentId) as $known) {
-            if ($known->getDocVersion() !== null && hash_equals((string)$known->getDocVersion(), $docVersion)) {
-                return false;
-            }
+        // Only the latest version's file version means "unchanged". An older one again (a restore
+        // in Files on a storage with checksums) is compared by its bytes below and becomes a new
+        // version when they differ from the latest (Codex review: matching every version kept
+        // the restore silent and counted a confirmation of the old bytes as one of the latest).
+        if ($latest->getDocVersion() !== null && hash_equals((string)$latest->getDocVersion(), $docVersion)) {
+            return false;
         }
         [$sha, $size] = $this->hashNode($file);
         if (hash_equals((string)$latest->getContentSha256(), $sha)) {

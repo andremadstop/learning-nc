@@ -54,6 +54,7 @@ class NoticeService {
         private NoticeAssignmentService $assignments,
         private INotificationManager $notificationManager,
         private LoggerInterface $logger,
+        private ?NoticeReportService $report = null,
     ) {
     }
 
@@ -279,9 +280,11 @@ class NoticeService {
     }
 
     /**
-     * After a learner confirmed a document (VideoProgressController::documentRead): their open
-     * notice notifications of this notice are done. Nothing for a normal course. Best effort:
-     * a failure is logged and never changes the confirmation.
+     * After a learner confirmed a document (VideoProgressController::documentRead): once nothing
+     * of this notice is open for them any more, their notice notifications are done. While another
+     * document is still open the bell stays (Codex review: confirming one of two documents took the
+     * reminder of the other away, and its delivered slot never rang again). Nothing for a normal
+     * course. Best effort: a failure is logged and never changes the confirmation.
      */
     public function afterConfirm(int $courseId, string $userId): void {
         try {
@@ -290,6 +293,12 @@ class NoticeService {
             return; // not a notice
         }
         try {
+            if ($this->report !== null) {
+                $assignment = $this->assignmentMapper->findByCourseAndUser($courseId, $userId);
+                if ($this->report->openDues($courseId, [$assignment]) !== []) {
+                    return; // something else is still open: the bell keeps reminding of it
+                }
+            }
             $notification = $this->notificationManager->createNotification();
             $notification->setApp('learning')
                 ->setUser($userId)
