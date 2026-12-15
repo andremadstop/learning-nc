@@ -145,6 +145,17 @@ class CsvFormulaInjectionTest extends TestCase {
         self::assertSame(['C:\\path\\"quoted"', 'plain'], str_getcsv($line, ',', '"', ''));
     }
 
+    /**
+     * OWASP lists a leading tab and a carriage return next to = + - @: some spreadsheet apps skip
+     * them and evaluate what follows. Each gets the protecting tab; ordinary text stays as it is.
+     */
+    public function testALeadingTabOrCarriageReturnIsNeutralisedToo(): void {
+        self::assertSame(
+            ["\t\t=HYPERLINK(\"http://x\")", "\t\r=1+1", "\t=1", "\t+1", "\t-1", "\t@SUM(A1)", 'Handbuch', 'a=b', 42, ''],
+            CsvFormulaGuard::row(["\t=HYPERLINK(\"http://x\")", "\r=1+1", '=1', '+1', '-1', '@SUM(A1)', 'Handbuch', 'a=b', 42, '']),
+        );
+    }
+
     /** Audit #138/#139: the certificate report CSV uses the shared writer (guard + RFC 4180). */
     public function testCertificateReportCsvUsesTheSharedWriter(): void {
         $report = $this->createMock(CertificateReportService::class);
