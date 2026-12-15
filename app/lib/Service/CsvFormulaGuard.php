@@ -6,8 +6,9 @@ namespace OCA\Learning\Service;
 /**
  * The one CSV writer of the app's exports (audit #138, #139).
  *
- * Formula-injection protection: a string cell starting with = + - @ gets a leading tab, so a
- * spreadsheet app shows it as text instead of evaluating it. Non-strings (numbers) are left alone.
+ * Formula-injection protection: a string cell starting with = + - @, a tab or a carriage return
+ * (the OWASP list) gets a leading tab, so a spreadsheet app shows it as text instead of evaluating
+ * it. Non-strings (numbers) are left alone.
  *
  * Encoding: RFC 4180 with an explicit empty escape character — a quote is always doubled, a
  * backslash is an ordinary character. That is what ImportController::csvRecords() reads back,
@@ -15,6 +16,9 @@ namespace OCA\Learning\Service;
  * containing \" apart.
  */
 final class CsvFormulaGuard {
+    /** First characters a spreadsheet may treat as the start of a formula (OWASP CSV injection). */
+    private const TRIGGERS = ['=', '+', '-', '@', "\t", "\r"];
+
     private function __construct() {
     }
 
@@ -24,7 +28,7 @@ final class CsvFormulaGuard {
      */
     public static function row(array $fields): array {
         return array_map(static function ($f) {
-            if (is_string($f) && $f !== '' && in_array($f[0], ['=', '+', '-', '@'], true)) {
+            if (is_string($f) && $f !== '' && in_array($f[0], self::TRIGGERS, true)) {
                 return "\t" . $f;
             }
             return $f;

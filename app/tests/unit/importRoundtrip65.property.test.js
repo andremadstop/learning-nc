@@ -63,8 +63,8 @@ describe('csvRecords (property)', () => {
 
 /** fputcsv($h, $fields, ',', '"', ''): quote a field holding the delimiter, a quote, \n, \r, \t or a space. */
 const fputcsvField = (f) => (/[,"\n\r\t ]/.test(f) ? '"' + f.replace(/"/g, '""') + '"' : f)
-/** CsvFormulaGuard::row(): a field starting with = + - @ gets a leading tab. */
-const guard = (f) => (f !== '' && '=+-@'.includes(f[0]) ? '\t' + f : f)
+/** CsvFormulaGuard::row(): a field starting with = + - @, a tab or a CR gets a leading tab. */
+const guard = (f) => (f !== '' && '=+-@\t\r'.includes(f[0]) ? '\t' + f : f)
 /** DataMobilityService::exportPoolCsv(), one line per question. */
 function exportCsv(questions) {
 	return questions.map((q) => {
