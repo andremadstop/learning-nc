@@ -56,8 +56,15 @@ export function noticeErrorText(error) {
 		return t('learning', 'Bitte höchstens {max} Personen auf einmal zuweisen.', { max: data.max ?? 200 })
 	case 'assigned_via_group':
 		return t('learning', 'Diese Person ist über eine Gruppe zugewiesen und kann hier nicht einzeln entfernt werden.')
-	case 'groups_not_supported':
-		return t('learning', 'Gruppen lassen sich hier noch nicht zuweisen. Bitte wähle Personen aus.')
+	case 'too_many_groups':
+		return t('learning', 'Bitte höchstens {max} Gruppen auf einmal zuweisen.', { max: data.max ?? 20 })
+	case 'invalid_group_ids':
+	case 'invalid_user_ids':
+		return t('learning', 'Die Auswahl ist ungültig. Bitte wähle Personen oder Gruppen aus der Suche.')
+	case 'archived':
+		return t('learning', 'Der Aushang ist archiviert und wird nicht mehr abgeglichen.')
+	case 'not_found':
+		return t('learning', 'Das gibt es nicht mehr. Bitte lade die Seite neu.')
 	case 'forbidden':
 		return t('learning', 'Das dürfen nur die Lehrkräfte dieses Aushangs.')
 	default:

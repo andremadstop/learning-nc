@@ -47,4 +47,50 @@ class NoticeMapper extends QBMapper {
             ->andWhere($qb->expr()->isNull('published_at'));
         return $qb->executeStatement();
     }
+
+    /**
+     * The group sync's state: an error code ('group_too_large') with the time it was found, or
+     * NULL for both when the sync is fine again. Writes only when it changes.
+     */
+    public function setSyncError(Notice $notice, ?string $error, int $now): void {
+        if ($notice->getSyncError() === $error) {
+            return;
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('sync_error', $qb->createNamedParameter($error, $error === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR))
+            ->set('sync_error_at', $qb->createNamedParameter($error === null ? null : $now, $error === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_INT))
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter((int)$notice->getCourseId(), IQueryBuilder::PARAM_INT)));
+        $qb->executeStatement();
+        $notice->setSyncError($error);
+        $notice->setSyncErrorAt($error === null ? null : $now);
+    }
+
+    /**
+     * The published notices of courses that are not archived, with a course id above $afterId,
+     * lowest first: what the sync job works through (its cursor is the last id done).
+     *
+     * @return list<int> course ids
+     */
+    public function findSyncableCourseIds(int $afterId, int $limit): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('n.course_id')
+            ->from($this->getTableName(), 'n')
+            ->innerJoin('n', 'learning_courses', 'c', $qb->expr()->eq('c.id', 'n.course_id'))
+            ->where($qb->expr()->isNotNull('n.published_at'))
+            ->andWhere($qb->expr()->gt('n.course_id', $qb->createNamedParameter($afterId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('c.status'),
+                $qb->expr()->neq('c.status', $qb->createNamedParameter('archived')),
+            ))
+            ->orderBy('n.course_id', 'ASC')
+            ->setMaxResults(max(1, $limit));
+        $result = $qb->executeQuery();
+        $ids = [];
+        while (($id = $result->fetchOne()) !== false) {
+            $ids[] = (int)$id;
+        }
+        $result->closeCursor();
+        return $ids;
+    }
 }

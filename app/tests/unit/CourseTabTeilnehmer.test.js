@@ -115,6 +115,22 @@ describe('CourseTabTeilnehmer', () => {
 		expect(vm.$emit).not.toHaveBeenCalledWith('members-changed')
 	})
 
+	it('a notice says why a member cannot be removed (assigned through a linked group)', async () => {
+		const vm = createInstance({ course: { is_instructor: true, course_type: 'notice', mode_config: {} }, removingMember: { id: 9, user_id: 'lea' } })
+		vi.spyOn(console, 'error').mockImplementation(() => {})
+		axios.delete.mockRejectedValueOnce({ response: { status: 409, data: { error: 'assigned_via_group', groups: ['staff'] } } })
+		await vm.removeMember()
+		expect(vm.memberError).toBe('Diese Person ist über eine Gruppe zugewiesen und kann hier nicht einzeln entfernt werden.')
+	})
+
+	it('a normal course keeps the general message when removing fails', async () => {
+		const vm = createInstance({ removingMember: { id: 9, user_id: 'lea' } })
+		vi.spyOn(console, 'error').mockImplementation(() => {})
+		axios.delete.mockRejectedValueOnce({ response: { status: 400, data: { error: 'Failed to remove member' } } })
+		await vm.removeMember()
+		expect(vm.memberError).toBe('Mitglied konnte nicht entfernt werden.')
+	})
+
 	it('builds instructor sub-tabs: members, classbook, progress, heatmap, weak-questions, class-profile, summary', () => {
 		const instance = createInstance()
 

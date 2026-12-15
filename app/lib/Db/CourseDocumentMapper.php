@@ -119,6 +119,35 @@ class CourseDocumentMapper extends QBMapper {
     }
 
     /**
+     * Course type "notice": the file version a document was last seen with while its bytes equalled
+     * its latest version (notice_seen_version), or null. Kept outside the entity: only the notice
+     * sync reads and writes it.
+     */
+    public function noticeSeenVersion(int $courseId, int $documentId): ?string {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('notice_seen_version')
+            ->from($this->getTableName())
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($documentId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        try {
+            $value = $result->fetchOne();
+        } finally {
+            $result->closeCursor();
+        }
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    public function setNoticeSeenVersion(int $courseId, int $documentId, string $docVersion): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('notice_seen_version', $qb->createNamedParameter($docVersion))
+            ->where($qb->expr()->eq('id', $qb->createNamedParameter($documentId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)));
+        return $qb->executeStatement();
+    }
+
+    /**
      * Find documents that are extracted but not yet chunked.
      *
      * A document left in 'chunking' since before $staleChunkingBefore is picked up again: the job

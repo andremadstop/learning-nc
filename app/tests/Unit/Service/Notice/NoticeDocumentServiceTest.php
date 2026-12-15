@@ -899,4 +899,102 @@ class NoticeDocumentServiceTest extends TestCase {
         $this->assertSame(50, NoticeDocumentService::effectiveLimitMb(50, 512 * 1024 * 1024));
         $this->assertSame(1, NoticeDocumentService::effectiveLimitMb(50, 512 * 1024), 'never 0 MB');
     }
+
+    // ---- changes made in Files (WP4, the sync job) ----
+
+    /** Document 7 whose file now holds $bytes; its registered versions carry $knownDocVersions. */
+    private function changedInFiles(string $bytes, string $latestSha, array $knownDocVersions): File&MockObject {
+        $file = $this->file(555, 'SHA1:changed');
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory($bytes));
+        $this->existing($file, $latestSha, 2);
+        $latest = $this->version(2, $latestSha);
+        $this->dues->method('currentVersions')->willReturn([7 => $latest]);
+        $this->versionMapper->method('findByDocument')->willReturn(array_map(function (string $dv): NoticeVersion {
+            $v = $this->version(1, 'x');
+            $v->setDocVersion($dv);
+            return $v;
+        }, $knownDocVersions));
+        return $file;
+    }
+
+    public function testAChangeInFilesBecomesAVersionThatMovesConfirmAfter(): void {
+        $bytes = "%PDF-1.7\nedited in Files";
+        $file = $this->changedInFiles($bytes, hash('sha256', "%PDF-1.7\nas published"), ['registered-1', 'registered-2']);
+        $confirmAfter = null;
+        $this->documentMapper->expects($this->once())->method('setConfirmAfter')->willReturnCallback(function (int $c, int $d, int $at) use (&$confirmAfter): int {
+            $this->assertTrue($this->inTransaction);
+            $confirmAfter = [$c, $d, $at];
+            return 1;
+        });
+        $this->evidence->method('has')->willReturn(false);
+        $this->evidence->expects($this->once())->method('put')->with(self::COURSE, hash('sha256', $bytes), $this->anything(), strlen($bytes));
+        $this->dues->expects($this->once())->method('createForVersion')->willReturnCallback(function (int $c, NoticeVersion $v): int {
+            $this->assertTrue($this->inTransaction, 'new rounds with the version');
+            return 1;
+        });
+        $this->audit->expects($this->once())->method('logComplianceEvent')->with(
+            ComplianceEventTypes::NOTICE_VERSION_DETECTED,
+            NoticeDocumentService::SYSTEM_ACTOR,
+            $this->callback(static fn (array $c): bool => $c['reason'] === 'detected' && $c['version_no'] === 3 && $c['content_sha256'] === hash('sha256', $bytes)),
+        );
+
+        $this->assertSame(1, $this->service()->detectExternalChangesLocked($this->course()));
+
+        $this->assertSame([self::COURSE, 7, self::NOW], $confirmAfter, 'every earlier confirmation stops counting');
+        $v = $this->insertedVersions[0];
+        $this->assertSame([3, 'detected', null, hash('sha256', $bytes), DocumentService::fileVersion($file)],
+            [$v->getVersionNo(), $v->getReason(), $v->getPublishedBy(), $v->getContentSha256(), $v->getDocVersion()]);
+        $this->assertSame([], $this->lockLog, 'the caller holds the lock; it is never taken again here');
+    }
+
+    public function testAKnownFileVersionIsNoChange(): void {
+        $known = DocumentService::fileVersion($this->file(555, 'SHA1:changed'));
+        $this->changedInFiles('whatever', 'sha-of-latest', [$known]);
+        $this->evidence->expects($this->never())->method('put');
+        $this->documentMapper->expects($this->never())->method('setConfirmAfter');
+        $this->assertSame(0, $this->service()->detectExternalChangesLocked($this->course()));
+    }
+
+    public function testTheSameBytesUnderANewFileVersionAreNoChange(): void {
+        // a touch, or a storage that starts keeping checksums: nobody confirms again
+        $bytes = "%PDF-1.7\nas published";
+        $file = $this->changedInFiles($bytes, hash('sha256', $bytes), ['registered-before']);
+        $this->documentMapper->expects($this->never())->method('setConfirmAfter');
+        $remembered = [];
+        $this->documentMapper->method('setNoticeSeenVersion')->willReturnCallback(function (int $c, int $d, string $dv) use (&$remembered): int {
+            $remembered[] = [$c, $d, $dv];
+            return 1;
+        });
+        $this->versionMapper->expects($this->never())->method('update'); // the versions are insert only
+        $this->assertSame(0, $this->service()->detectExternalChangesLocked($this->course()));
+        $this->assertSame([], $this->insertedVersions);
+        $this->assertSame([[self::COURSE, 7, hash('sha256', hash('sha256', $bytes) . '|' . DocumentService::fileVersion($file))]], $remembered);
+    }
+
+    public function testAFileVersionSeenWithTheSameBytesIsNotReadAgain(): void {
+        $file = $this->changedInFiles('never read', 'sha-of-latest', ['registered-before']);
+        $this->documentMapper->method('noticeSeenVersion')->willReturn(hash('sha256', 'sha-of-latest|' . DocumentService::fileVersion($file)));
+        $file->expects($this->never())->method('fopen');
+        $this->documentMapper->expects($this->never())->method('setConfirmAfter');
+        $this->assertSame(0, $this->service()->detectExternalChangesLocked($this->course()));
+        $this->assertSame([], $this->insertedVersions);
+    }
+
+    public function testAFileVersionSeenUnderAnEarlierVersionIsReadAgain(): void {
+        // seen while an older version was the latest; a newer one was published since, and the
+        // file was put back to the old bytes: that is a change against the newer version
+        $bytes = "%PDF-1.7\nthe old bytes";
+        $file = $this->changedInFiles($bytes, hash('sha256', "%PDF-1.7\nthe newer version"), ['registered-before']);
+        $this->documentMapper->method('noticeSeenVersion')->willReturn(hash('sha256', hash('sha256', $bytes) . '|' . DocumentService::fileVersion($file)));
+        $this->documentMapper->method('setConfirmAfter')->willReturn(1);
+        $this->dues->method('createForVersion')->willReturn(1);
+        $this->assertSame(1, $this->service()->detectExternalChangesLocked($this->course()));
+    }
+
+    public function testAMissingFileIsLeftAlone(): void {
+        $this->dues->method('currentVersions')->willReturn([7 => $this->version(1, 'sha')]);
+        $this->documentService->method('resolveMaterialFile')->willThrowException(new NotFoundException('gone'));
+        $this->documentMapper->expects($this->never())->method('setConfirmAfter');
+        $this->assertSame(0, $this->service()->detectExternalChangesLocked($this->course()));
+    }
 }

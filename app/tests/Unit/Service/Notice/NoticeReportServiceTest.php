@@ -20,6 +20,7 @@ use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDueService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeReportService;
@@ -66,6 +67,8 @@ class NoticeReportServiceTest extends TestCase {
     private bool $ledgerTableMissing = false;
     /** the course list chip: reading a file or the opens fails the test */
     private bool $noFiles = false;
+    /** @var array{0: list<array<string, mixed>>, 1: array<string, list<string>>}|null what linkedGroups() returns; null = it throws */
+    private ?array $linked = [[], []];
 
     protected function setUp(): void {
         $this->notice = Notice::fromRow(['id' => 1, 'course_id' => 42, 'deadline_days' => 10, 'timezone' => 'Europe/Berlin', 'published_at' => 1000]);
@@ -76,6 +79,7 @@ class NoticeReportServiceTest extends TestCase {
         $this->confirmAfter = null;
         $this->ledgerTableMissing = false;
         $this->noFiles = false;
+        $this->linked = [[], []];
     }
 
     private function service(?string $enrolledAs = 'lea'): NoticeReportService {
@@ -147,9 +151,18 @@ class NoticeReportServiceTest extends TestCase {
         $time->method('getTime')->willReturn(self::NOW);
         $confirms = new DocConfirmMapper(new FakeDbConnection([new FakeQueryBuilder(new FakeResult($this->confirmRows))]));
 
+        $assignments = $this->createMock(NoticeAssignmentService::class);
+        $assignments->method('linkedGroups')->willReturnCallback(function (int $courseId): array {
+            $this->assertSame(42, $courseId);
+            if ($this->linked === null) {
+                throw new \RuntimeException('directory down');
+            }
+            return $this->linked;
+        });
+
         return new NoticeReportService(
             $courses, $notices, $ledger, $dueMapper, $versions, $dueService, $videos, $docs, $confirms,
-            $documentService, $required, $users, $time, $this->createMock(LoggerInterface::class),
+            $documentService, $required, $users, $time, $this->createMock(LoggerInterface::class), $assignments,
         );
     }
 
@@ -185,6 +198,32 @@ class NoticeReportServiceTest extends TestCase {
         $this->assertSame([7, 70, 'Hausordnung', 2, 2000, 'bbbbbbbbbbbb', false], [$doc['document_id'], $doc['content_id'], $doc['title'], $doc['version_no'], $doc['version_published_at'], $doc['content_sha256_short'], $doc['unavailable']]);
         $cell = $report['rows'][0]['documents'][0];
         $this->assertSame([2200, 2, 2], [$cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'the newest confirmation');
+    }
+
+    public function testEachPersonNamesTheLinkedGroupsTheyAreAssignedThrough(): void {
+        $this->assign('lea');
+        $this->assign('tom', 1500);
+        $this->linked = [
+            [['group_id' => 'staff', 'display_name' => 'Team', 'available' => true, 'member_count' => 2, 'too_large' => false, 'linked_at' => 900, 'missing_since' => null]],
+            ['lea' => ['staff'], 'tom' => ['staff']],
+        ];
+        $report = $this->service()->build(42, 'owner');
+
+        $via = array_column($report['rows'], 'via', 'member_ref');
+        $this->assertSame(['direct' => true, 'groups' => ['staff']], $via[ReportPerson::memberRef('lea')]);
+        $this->assertSame(['direct' => true, 'groups' => []], $via[ReportPerson::memberRef('tom')], 'who left is assigned through nothing now');
+        $this->assertSame([['group_id' => 'staff', 'display_name' => 'Team']], $report['groups'], 'names only, no counts');
+    }
+
+    public function testAGroupDirectoryThatFailsCostsTheGroupNamesNotTheReport(): void {
+        $this->assign('lea');
+        $this->linked = null;
+        $report = $this->service()->build(42, 'owner');
+
+        $this->assertSame(['direct' => true, 'groups' => []], $report['rows'][0]['via']);
+        $this->assertSame([], $report['groups']);
+        $this->assertCount(1, $report['rows'][0]['documents'], 'the states are still there');
+        $this->assertSame(1, $report['documents'][0]['counts']['assigned']);
     }
 
     public function testAConfirmationOfAnOlderVersionDoesNotCount(): void {

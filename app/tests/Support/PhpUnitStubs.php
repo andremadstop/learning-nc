@@ -277,6 +277,9 @@ namespace OCP {
 
             public function setValueString(string $app, string $key, string $value, bool $lazy = false, bool $sensitive = false): bool;
 
+            // Notices: the sync job's cursor (NC 33 lib/public/IAppConfig.php line 334, verbatim).
+            public function setValueInt(string $app, string $key, int $value, bool $lazy = false, bool $sensitive = false): bool;
+
             public function deleteKey(string $app, string $key): void;
 
             public function clearCache(bool $reload = false): void;
@@ -295,6 +298,8 @@ namespace OCP {
             public function hideFromCollaboration(): bool;
             // Bounded group expansion (NC 33 lib/public/IGroup.php).
             public function searchUsers(string $search, ?int $limit = null, ?int $offset = null): array;
+            // Notices: the group size against notice_max_group_members (NC 33 lib/public/IGroup.php)
+            public function count(string $search = ''): int|bool;
             // GitHub #60: the instructor picker labels groups (NC 33 lib/public/IGroup.php)
             public function getDisplayName();
         }
@@ -1731,6 +1736,35 @@ namespace OCP\User\Events {
         class UserDeletedEvent extends Event {
             public function __construct(private IUser $user) { parent::__construct(); }
             public function getUser(): IUser { return $this->user; }
+        }
+    }
+}
+
+// Notices (WP4): the group listeners. Signatures copied from NC 33's
+// lib/public/Group/Events/{UserAddedEvent,UserRemovedEvent,GroupDeletedEvent}.php.
+namespace OCP\Group\Events {
+    use OCP\EventDispatcher\Event;
+    use OCP\IGroup;
+    use OCP\IUser;
+
+    if (!class_exists(UserAddedEvent::class)) {
+        class UserAddedEvent extends Event {
+            public function __construct(private IGroup $group, private IUser $user) { parent::__construct(); }
+            public function getGroup(): IGroup { return $this->group; }
+            public function getUser(): IUser { return $this->user; }
+        }
+    }
+    if (!class_exists(UserRemovedEvent::class)) {
+        class UserRemovedEvent extends Event {
+            public function __construct(private IGroup $group, private IUser $user) { parent::__construct(); }
+            public function getGroup(): IGroup { return $this->group; }
+            public function getUser(): IUser { return $this->user; }
+        }
+    }
+    if (!class_exists(GroupDeletedEvent::class)) {
+        class GroupDeletedEvent extends Event {
+            public function __construct(private IGroup $group) { parent::__construct(); }
+            public function getGroup(): IGroup { return $this->group; }
         }
     }
 }

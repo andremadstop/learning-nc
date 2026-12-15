@@ -47,6 +47,9 @@ final class ComplianceEventTypes {
     // NoticeDocumentService::upload/publishVersion; context {course_id, document_id, content_id?,
     // version_no, reason, content_sha256, doc_version}
     public const NOTICE_VERSION_PUBLISHED = 'notice.version.published';
+    // NoticeDocumentService::detectExternalChangesLocked, a document changed in Files (actor
+    // 'system'); context as notice.version.published with reason 'detected'
+    public const NOTICE_VERSION_DETECTED = 'notice.version.detected';
     // NoticeService::update, only when the text changed; context {course_id, body_sha256, previous_sha256}
     public const NOTICE_TEXT_CHANGED = 'notice.text.changed';
     // NoticeService::update, only when the deadline changed (applies to rounds created afterwards);

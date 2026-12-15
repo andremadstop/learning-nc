@@ -701,6 +701,7 @@ import { buildCertReportQuery, buildCoverageQuery, COVERAGE_STATUSES, formatPool
 import { formatContentProgress } from '../utils/requiredContent.js'
 import { abschlussTabIds, buddiesEnabled, isNoticeCourse, previewsCourseAsStudent, teilnehmerTabIds } from '../utils/courseView.js'
 import NoticeAssignment from './NoticeAssignment.vue'
+import { noticeErrorText } from '../utils/noticeErrors.js'
 import NoticeReport from './NoticeReport.vue'
 import Klassenbuch from './Klassenbuch.vue'
 import CourseMemberPicker from './CourseMemberPicker.vue'
@@ -1154,7 +1155,10 @@ export default {
 				this.$emit('members-changed')
 			} catch (err) {
 				console.error('Failed to remove member:', err)
-				this.memberError = t('learning', 'Mitglied konnte nicht entfernt werden.')
+				// a notice says why (assigned_via_group: unlink the group or take them out of it; busy)
+				this.memberError = isNoticeCourse(this.course) && typeof err?.response?.data?.error === 'string'
+					? noticeErrorText(err)
+					: t('learning', 'Mitglied konnte nicht entfernt werden.')
 			} finally {
 				this.savingMember = null
 			}

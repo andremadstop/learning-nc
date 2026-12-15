@@ -290,7 +290,7 @@
 				first focus lands on the text (AccessibleDialog falls back to its content) and not on a
 				box that Space would tick before the explanation was heard. -->
 			<div id="archive-confirm-text">
-				<CourseArchiveExplanation :can-reactivate="true" :has-exam-date="!!archivingCourse.exam_date" />
+				<CourseArchiveExplanation :can-reactivate="true" :has-exam-date="!!archivingCourse.exam_date" :is-notice="isNoticeCourse(archivingCourse)" />
 			</div>
 			<template #actions>
 				<NcCheckboxRadioSwitch :model-value="archiveDontShowAgain"

@@ -11,7 +11,7 @@ namespace OCA\Learning\Service\Notice;
 class NoticeException extends \RuntimeException {
     /**
      * @param 400|404|409|413 $status
-     * @param array<string, int> $details
+     * @param array<string, int|list<string>> $details
      */
     public function __construct(
         private string $errorCode,
@@ -30,7 +30,7 @@ class NoticeException extends \RuntimeException {
         return $this->status;
     }
 
-    /** @return array<string, int> extra fields of the error response (numbers only) */
+    /** @return array<string, int|list<string>> extra fields of the error response (numbers, or ids such as the groups of assigned_via_group) */
     public function details(): array {
         return $this->details;
     }

@@ -117,14 +117,39 @@ export async function fetchNoticeAssignees(courseId) {
 }
 
 /**
- * Assigns people directly (account ids from the member search).
+ * Assigns people directly and links groups (ids from the member search). A linked group is
+ * followed from then on: who joins it is assigned, who leaves it leaves the notice.
  *
  * @param {number} courseId - the notice course
  * @param {string[]} userIds - account ids
+ * @param {string[]} [groupIds] - group ids
  * @return {Promise<{result: object, assignees: object}>} what happened and the people afterwards
  */
-export async function addNoticeAssignees(courseId, userIds) {
-	const response = await axios.post(generateUrl('/apps/learning/api/notices/{courseId}/assignees', { courseId }), { userIds })
+export async function addNoticeAssignees(courseId, userIds, groupIds = []) {
+	const response = await axios.post(generateUrl('/apps/learning/api/notices/{courseId}/assignees', { courseId }), { userIds, groupIds })
+	return response.data
+}
+
+/**
+ * Unlinks a group: its members leave unless assigned directly or through another group.
+ *
+ * @param {number} courseId - the notice course
+ * @param {string} groupId - the linked group
+ * @return {Promise<object>} the people afterwards
+ */
+export async function unlinkNoticeGroup(courseId, groupId) {
+	const response = await axios.delete(generateUrl('/apps/learning/api/notices/{courseId}/groups/{groupId}', { courseId, groupId }))
+	return response.data
+}
+
+/**
+ * Syncs the notice now: the linked groups' members and changes made to its documents in Files.
+ *
+ * @param {number} courseId - the notice course
+ * @return {Promise<{result: {opened: number, closed: number, versions: number}, assignees: object}>} what changed and the people afterwards
+ */
+export async function syncNotice(courseId) {
+	const response = await axios.post(generateUrl('/apps/learning/api/notices/{courseId}/sync', { courseId }))
 	return response.data
 }
 

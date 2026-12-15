@@ -53,4 +53,17 @@ class NoticeMigrationShapeTest extends TestCase {
         }
         $this->assertStringContainsString("hasColumn('course_type')", $code);
     }
+
+    public function testTheSecondNoticeStepOnlyAddsGuardedNullableColumns(): void {
+        $code = (string)file_get_contents(__DIR__ . '/../../../lib/Migration/Version012300Date20261215120000.php');
+        foreach (['unlink_requested_at', 'notice_seen_version'] as $column) {
+            $this->assertStringContainsString("hasColumn('" . $column . "')", $code, $column);
+        }
+        preg_match_all("/addColumn\\('([a-z_]+)',\\s*Types::[A-Z]+,\\s*\\[([^\\]]*)\\]/", $code, $m);
+        $this->assertSame(['unlink_requested_at', 'notice_seen_version'], $m[1]);
+        foreach ($m[2] as $options) {
+            $this->assertStringContainsString("'notnull' => false", $options);
+        }
+        $this->assertStringNotContainsString('postSchemaChange', $code, 'a fresh install runs changeSchema() only');
+    }
 }

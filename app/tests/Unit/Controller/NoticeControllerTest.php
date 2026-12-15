@@ -10,6 +10,7 @@ use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeService;
+use OCA\Learning\Service\Notice\NoticeSyncService;
 use OCA\Learning\Service\Notice\NoticeUpload;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IRequest;
@@ -31,6 +32,7 @@ class NoticeControllerTest extends TestCase {
     private NoticeDocumentService&MockObject $documents;
     private NoticeAssignmentService&MockObject $assignments;
     private NoticeReportService&MockObject $reports;
+    private NoticeSyncService&MockObject $sync;
 
     protected function setUp(): void {
         $this->request = $this->createMock(IRequest::class);
@@ -38,12 +40,13 @@ class NoticeControllerTest extends TestCase {
         $this->documents = $this->createMock(NoticeDocumentService::class);
         $this->assignments = $this->createMock(NoticeAssignmentService::class);
         $this->reports = $this->createMock(NoticeReportService::class);
+        $this->sync = $this->createMock(NoticeSyncService::class);
         $this->documents->method('maxUploadMb')->willReturn(50);
         $this->documents->method('uploadLimitMb')->willReturn(50);
     }
 
     private function controller(?string $uid = 'owner'): NoticeController {
-        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports);
+        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync);
     }
 
     public function testWithoutASessionNothingRuns(): void {
@@ -159,12 +162,16 @@ class NoticeControllerTest extends TestCase {
         $this->assignments->method('listAssignees')->willThrowException(new ForbiddenException('No permission'));
         $this->assignments->method('addAssignees')->willThrowException(new ForbiddenException('No permission'));
         $this->assignments->method('removeAssignee')->willThrowException(new ForbiddenException('No permission'));
+        $this->assignments->method('unlinkGroup')->willThrowException(new ForbiddenException('No permission'));
+        $this->sync->method('syncNow')->willThrowException(new ForbiddenException('No permission'));
         $this->request->method('getParams')->willReturn(['userIds' => ['tom']]);
         foreach ([
             'report' => fn () => $this->controller('lea')->report(42),
             'assignees' => fn () => $this->controller('lea')->assignees(42),
             'add' => fn () => $this->controller('lea')->addAssignees(42),
             'remove' => fn () => $this->controller('lea')->removeAssignee(42, 'abc'),
+            'unlink' => fn () => $this->controller('lea')->unlinkGroup(42, 'staff'),
+            'sync' => fn () => $this->controller('lea')->sync(42),
         ] as $name => $call) {
             $response = $call();
             $this->assertSame([403, ['error' => 'forbidden']], [$response->getStatus(), $response->getData()], $name);
@@ -180,17 +187,48 @@ class NoticeControllerTest extends TestCase {
 
     public function testAssigningReadsUserIdsAndAnswersWithThePeople(): void {
         $this->request->method('getParams')->willReturn(['courseId' => '42', 'userIds' => ['lea', 'tom']]);
-        $this->assignments->expects($this->once())->method('addAssignees')->with(42, ['lea', 'tom'], 'owner')->willReturn(['added' => []]);
+        $this->assignments->expects($this->once())->method('addAssignees')->with(42, ['lea', 'tom'], 'owner', [])->willReturn(['added' => []]);
         $this->assignments->method('listAssignees')->willReturn(['assignees' => []]);
         $response = $this->controller()->addAssignees(42);
         $this->assertSame([200, ['result' => ['added' => []], 'assignees' => ['assignees' => []]]], [$response->getStatus(), $response->getData()]);
     }
 
-    public function testGroupsAreRefusedNotSilentlyDropped(): void {
-        $this->request->method('getParams')->willReturn(['userIds' => ['lea'], 'groupIds' => ['staff']]);
+    public function testGroupsArePassedOn(): void {
+        $this->request->method('getParams')->willReturn(['userIds' => ['lea'], 'groupIds' => ['staff', 'board']]);
+        $this->assignments->expects($this->once())->method('addAssignees')->with(42, ['lea'], 'owner', ['staff', 'board'])->willReturn(['groups_linked' => []]);
+        $this->assertSame(200, $this->controller()->addAssignees(42)->getStatus());
+    }
+
+    public function testGroupIdsMustBeAList(): void {
+        $this->request->method('getParams')->willReturn(['groupIds' => 'staff']);
         $this->assignments->expects($this->never())->method('addAssignees');
         $response = $this->controller()->addAssignees(42);
-        $this->assertSame([400, ['error' => 'groups_not_supported']], [$response->getStatus(), $response->getData()]);
+        $this->assertSame([400, ['error' => 'invalid_group_ids']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testSomeoneAssignedThroughAGroupNamesTheGroups(): void {
+        $this->assignments->method('removeAssignee')->willThrowException(new NoticeException('assigned_via_group', 409, ['groups' => ['staff']]));
+        $response = $this->controller()->removeAssignee(42, 'ref');
+        $this->assertSame([409, ['error' => 'assigned_via_group', 'groups' => ['staff']]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testUnlinkingAGroupAnswersWithThePeopleAfterwards(): void {
+        $this->assignments->expects($this->once())->method('unlinkGroup')->with(42, 'staff/a', 'owner')->willReturn(['opened' => 0, 'closed' => 1, 'pending' => false]);
+        $this->assignments->method('listAssignees')->willReturn(['assignees' => []]);
+        $response = $this->controller()->unlinkGroup(42, 'staff/a');
+        $this->assertSame([200, ['assignees' => []]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testSyncNowAnswersWithWhatChanged(): void {
+        $this->sync->expects($this->once())->method('syncNow')->with(42, 'owner')->willReturn(['opened' => 2, 'closed' => 1, 'versions' => 0]);
+        $this->assignments->method('listAssignees')->willReturn(['assignees' => []]);
+        $response = $this->controller()->sync(42);
+        $this->assertSame([200, ['result' => ['opened' => 2, 'closed' => 1, 'versions' => 0], 'assignees' => ['assignees' => []]]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testABusyNoticeIs409(): void {
+        $this->sync->method('syncNow')->willThrowException(new NoticeException('busy', 409));
+        $this->assertSame([409, ['error' => 'busy']], [$this->controller()->sync(42)->getStatus(), $this->controller()->sync(42)->getData()]);
     }
 
     public function testUserIdsMustBeAList(): void {

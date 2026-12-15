@@ -71,6 +71,35 @@ export function noticeStatusLabel(status) {
 }
 
 /**
+ * Why a person left a notice (left_reason of the ledger).
+ *
+ * @param {string|null} reason - removed, group_left, group_unlinked, group_deleted, instructor
+ * @return {string} empty for an unknown or missing reason
+ */
+export function noticeLeftReasonLabel(reason) {
+	switch (reason) {
+	case 'removed': return t('learning', 'entfernt')
+	case 'group_left': return t('learning', 'hat die Gruppe verlassen')
+	case 'group_unlinked': return t('learning', 'Gruppe nicht mehr zugewiesen')
+	case 'group_deleted': return t('learning', 'Gruppe gelöscht')
+	case 'instructor': return t('learning', 'jetzt Lehrkraft des Aushangs')
+	default: return ''
+	}
+}
+
+/**
+ * The names of the linked groups a person is assigned through, in the order of the list.
+ *
+ * @param {string[]} groupIds - via.groups of a person
+ * @param {Array<{group_id: string, display_name: string}>} groups - the linked groups
+ * @return {string[]}
+ */
+export function noticeGroupNames(groupIds, groups) {
+	const names = new Map((groups || []).map((g) => [g.group_id, g.display_name || g.group_id]))
+	return (groupIds || []).map((id) => names.get(id) || id)
+}
+
+/**
  * The parts of a stacked bar for one document's counts, in a fixed order, without empty parts.
  * Percentages are of the people assigned now (who left are counted apart).
  *

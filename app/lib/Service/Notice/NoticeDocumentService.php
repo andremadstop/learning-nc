@@ -60,6 +60,8 @@ class NoticeDocumentService {
     public const REASON_NEW_FILE = 'new_file';
     public const REASON_DETECTED = 'detected';
     public const REASON_RECONFIRM = 'reconfirm';
+    /** Who the audit chain names for a version found in Files (it has no publisher). */
+    public const SYSTEM_ACTOR = 'system';
 
     public function __construct(
         private CourseMapper $courseMapper,
@@ -355,6 +357,117 @@ class NoticeDocumentService {
             throw $e;
         }
         return $this->projectDocument($doc, $version, $contentId);
+    }
+
+    /**
+     * Changes made to the documents in Files (the sync job and "sync now"; the caller holds the
+     * notice's lock, so this never takes it). A document whose file version matches no registered
+     * version and whose bytes differ from the latest version gets an implicit version (reason
+     * 'detected', no publisher): the bytes are kept as evidence, confirm_after moves to now, the
+     * people assigned get a new round, audit notice.version.detected.
+     *
+     * Equal bytes under a new file version (a touch, or a storage that starts keeping checksums)
+     * are no change: nobody has to confirm again, and the document remembers that file version
+     * (notice_seen_version) so the file is not hashed again on every run. A missing or unreadable file is left alone
+     * (the report marks it unavailable). Each document stands on its own: one that fails is
+     * logged and the others are still checked.
+     *
+     * @return int versions registered
+     */
+    public function detectExternalChangesLocked(Course $course): int {
+        $courseId = (int)$course->getId();
+        $registered = 0;
+        foreach ($this->dues->currentVersions($courseId) as $documentId => $latest) {
+            try {
+                if ($this->detectOne($course, (int)$documentId, $latest)) {
+                    $registered++;
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('Notice {course}: a change of document {document} in Files could not be registered: {msg}', [
+                    'app' => 'learning', 'course' => $courseId, 'document' => (int)$documentId, 'msg' => $e->getMessage(),
+                ]);
+            }
+        }
+        return $registered;
+    }
+
+    private function detectOne(Course $course, int $documentId, NoticeVersion $latest): bool {
+        $courseId = (int)$course->getId();
+        try {
+            [, $file] = $this->documentService->resolveMaterialFile($course, $documentId);
+        } catch (\Throwable $e) {
+            return false; // gone or not readable: shown as unavailable, a new version brings it back
+        }
+        $docVersion = DocumentService::fileVersion($file);
+        // the marker names the latest version too: a newer version makes an old marker worthless
+        $seenMarker = hash('sha256', (string)$latest->getContentSha256() . '|' . $docVersion);
+        $seen = $this->documentMapper->noticeSeenVersion($courseId, $documentId);
+        if ($seen !== null && hash_equals($seen, $seenMarker)) {
+            return false; // seen before with the bytes of the latest version
+        }
+        foreach ($this->versionMapper->findByDocument($courseId, $documentId) as $known) {
+            if ($known->getDocVersion() !== null && hash_equals((string)$known->getDocVersion(), $docVersion)) {
+                return false;
+            }
+        }
+        [$sha, $size] = $this->hashNode($file);
+        if (hash_equals((string)$latest->getContentSha256(), $sha)) {
+            // same bytes: no new version, nobody confirms again. The file version is remembered on
+            // the document (the versions are insert only), so the next run does not read it again.
+            $this->documentMapper->setNoticeSeenVersion($courseId, $documentId, $seenMarker);
+            return false;
+        }
+        if (!$this->evidence->has($courseId, $sha, $size)) {
+            $stream = $file->fopen('r');
+            if (!is_resource($stream)) {
+                throw new \RuntimeException('The notice document cannot be read');
+            }
+            try {
+                $this->evidence->put($courseId, $sha, $stream, $size);
+            } finally {
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+            }
+        }
+
+        $now = $this->timeFactory->getTime();
+        $doc = $this->documentOf($courseId, $documentId);
+        try {
+            $this->db->beginTransaction();
+            if ($this->documentMapper->setConfirmAfter($courseId, $documentId, $now) === 0) {
+                throw new NoticeException('not_found', 404);
+            }
+            $doc->setFileSize($size);
+            $doc->setUpdatedAt($now);
+            $doc->setConfirmAfter($now);
+            $this->documentMapper->update($doc);
+            $version = $this->insertVersion(
+                $courseId, $documentId, (int)$latest->getVersionNo() + 1, self::REASON_DETECTED, $docVersion, $sha, $size,
+                (string)$doc->getFileName(), null, $now, null,
+            );
+            $this->dues->createForVersion($courseId, $version, $now);
+            $context = [
+                'course_id' => $courseId,
+                'document_id' => $documentId,
+                'version_no' => (int)$version->getVersionNo(),
+                'reason' => self::REASON_DETECTED,
+                'content_sha256' => $sha,
+                'doc_version' => $docVersion,
+            ];
+            $contentId = $this->contentIdOf($courseId, $documentId);
+            if ($contentId !== null) {
+                $context['content_id'] = $contentId;
+            }
+            $this->auditService->logComplianceEvent(ComplianceEventTypes::NOTICE_VERSION_DETECTED, self::SYSTEM_ACTOR, $context);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+        return true;
     }
 
     /**

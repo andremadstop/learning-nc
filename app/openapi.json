@@ -23615,7 +23615,7 @@
             },
             "post": {
                 "operationId": "notice-add-assignees",
-                "summary": "Assigns people directly (`userIds`, at most 200 account ids). Accounts the caller could not share with are reported as not found; the instructors of the notice are not assigned. In a published notice they get access and their due dates at once. Groups (`groupIds`) are not offered yet: a request with groups is refused, never half done.",
+                "summary": "Assigns people directly (`userIds`, at most 200 account ids) and links groups (`groupIds`, at most 20). Accounts the caller could not share with are reported as not found, groups the caller may not use as unavailable; the instructors of the notice are not assigned. A linked group is followed from then on: who joins it is assigned, who leaves it leaves the notice. In a published notice the people get access and their due dates at once.",
                 "tags": [
                     "notice"
                 ],
@@ -23651,7 +23651,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "{result: {added, already, instructors, not_found}, assignees: the people afterwards}",
+                        "description": "{result: {added, already, instructors, not_found, groups_linked, groups_already, groups_unavailable, group_members_added, sync_error}, assignees: the people afterwards}",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -23664,7 +23664,7 @@
                         }
                     },
                     "400": {
-                        "description": "invalid_user_ids, too_many (with max), groups_not_supported",
+                        "description": "invalid_user_ids, invalid_group_ids, too_many (with max), too_many_groups (with max)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -23874,7 +23874,285 @@
                         }
                     },
                     "409": {
-                        "description": "assigned_via_group, busy",
+                        "description": "assigned_via_group (with groups: the linked groups the person is in), busy",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/learning/api/notices/{courseId}/groups/{groupId}": {
+            "delete": {
+                "operationId": "notice-unlink-group",
+                "summary": "Unlinks a group: its members leave the notice, unless they are assigned directly or through another linked group. Their opens and confirmations stay as evidence. While another linked group does not answer or is too large the link stays, marked (unlink_pending in the groups), and the next run that can close people removes it.",
+                "tags": [
+                    "notice"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "courseId",
+                        "in": "path",
+                        "description": "the notice course",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "groupId",
+                        "in": "path",
+                        "description": "the linked group",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^.+$"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the people afterwards",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "not_found (the group is not linked)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "busy",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/learning/api/notices/{courseId}/sync": {
+            "post": {
+                "operationId": "notice-sync",
+                "summary": "Syncs the notice now: the linked groups' members and changes made to its documents in Files. The sync job does the same every 15 minutes.",
+                "tags": [
+                    "notice"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "courseId",
+                        "in": "path",
+                        "description": "the notice course",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{result: {opened, closed, versions}, assignees: the people afterwards}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "busy, archived",
                         "content": {
                             "application/json": {
                                 "schema": {

@@ -1164,6 +1164,20 @@
   "NoticeController::show": {
    "NoAdminRequired": true
   },
+  "NoticeController::sync": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "NoticeController::unlinkGroup": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
   "NoticeController::update": {
    "NoAdminRequired": true,
    "userRateLimit": [

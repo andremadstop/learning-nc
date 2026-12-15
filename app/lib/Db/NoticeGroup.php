@@ -20,6 +20,11 @@ use OCP\AppFramework\Db\Entity;
  * @method void setMissingSince(?int $missingSince)
  * @method int getMissingRuns()
  * @method void setMissingRuns(int $missingRuns)
+ * @method int|null getUnlinkRequestedAt()
+ * @method void setUnlinkRequestedAt(?int $unlinkRequestedAt)
+ *
+ * unlink_requested_at: an unlink that waits for a run that can close people (another linked group
+ * did not answer or was too large); such a link explains nobody any more.
  */
 class NoticeGroup extends Entity implements \JsonSerializable {
     protected $courseId;
@@ -28,6 +33,7 @@ class NoticeGroup extends Entity implements \JsonSerializable {
     protected $linkedAt;
     protected $missingSince;
     protected $missingRuns;
+    protected $unlinkRequestedAt;
 
     public function __construct() {
         $this->addType('id', 'integer');
@@ -37,6 +43,7 @@ class NoticeGroup extends Entity implements \JsonSerializable {
         $this->addType('linkedAt', 'integer');
         $this->addType('missingSince', 'integer');
         $this->addType('missingRuns', 'integer');
+        $this->addType('unlinkRequestedAt', 'integer');
     }
 
     /** @return array<string, mixed> */
@@ -49,6 +56,7 @@ class NoticeGroup extends Entity implements \JsonSerializable {
             'linked_at' => $this->linkedAt,
             'missing_since' => $this->missingSince,
             'missing_runs' => $this->missingRuns,
+            'unlink_requested_at' => $this->unlinkRequestedAt,
         ];
     }
 }

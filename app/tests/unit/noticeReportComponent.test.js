@@ -106,6 +106,24 @@ describe('NoticeReport', () => {
 	})
 })
 
+describe('NoticeReport with linked groups', () => {
+	it('names the groups a person is assigned through, by their display name', async () => {
+		fetchNoticeReport.mockResolvedValue({
+			...REPORT,
+			groups: [{ group_id: 'staff', display_name: 'Team Nord' }],
+			rows: [
+				{ ...REPORT.rows[0], via: { direct: false, groups: ['staff'] } },
+				{ ...REPORT.rows[1], via: { direct: true, groups: ['staff'] } },
+				{ ...REPORT.rows[1], member_ref: 'r3', display_name: 'Ida', via: { direct: true, groups: [] } },
+			],
+		})
+		const q = await mount()
+		expect(q('notice-report-via-r1').textContent.trim()).toBe('über Gruppe Team Nord')
+		expect(q('notice-report-via-r2').textContent.trim()).toBe('direkt und über Gruppe Team Nord')
+		expect(q('notice-report-via-r3')).toBeNull()
+	})
+})
+
 describe('NoticeReport without a document', () => {
 	it('still lists the people assigned before the first upload', async () => {
 		fetchNoticeReport.mockResolvedValue({
@@ -125,5 +143,46 @@ describe('NoticeReport without a document', () => {
 			expect(row[0].textContent).toContain('Noch kein Dokument hochgeladen.')
 		}
 		expect(q('notice-report-row-r1').textContent).toContain('Lea')
+	})
+})
+
+describe('NoticeReport as evidence of the group sync', () => {
+	it('names why a person left, next to the date, in both kinds of rows', async () => {
+		fetchNoticeReport.mockResolvedValue({
+			...REPORT,
+			rows: [
+				{ ...REPORT.rows[0], left_at: 1_772_500_000, left_reason: 'group_deleted' },
+				{ member_ref: 'r4', display_name: 'Ida', assigned_at: 1_772_000_000, left_at: 1_772_500_000, left_reason: 'group_unlinked', documents: [] },
+				{ ...REPORT.rows[1], member_ref: 'r5', left_at: 1_772_500_000, left_reason: null },
+			],
+		})
+		const q = await mount()
+		expect(q('notice-report-left-r1').textContent).toContain('ausgeschieden am')
+		expect(q('notice-report-left-r1').textContent).toContain('(Gruppe gelöscht)')
+		expect(q('notice-report-left-r4').textContent).toContain('(Gruppe nicht mehr zugewiesen)')
+		expect(q('notice-report-left-r5').textContent).not.toContain('(')
+	})
+
+	it('says that the sync is stopped by a too large group, so the report may miss changes', async () => {
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, sync_error: 'group_too_large', groups: [{ group_id: 'huge', display_name: 'Alle' }] })
+		const q = await mount()
+		expect(q('notice-report-sync-error').textContent).toContain('Gruppenabgleich ist angehalten')
+	})
+
+	it('shows no sync note while the sync runs', async () => {
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, sync_error: null })
+		const q = await mount()
+		expect(q('notice-report-sync-error')).toBeNull()
+	})
+
+	it('says that times found by the sync are detection times, also without a linked group', async () => {
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, groups: [] })
+		let q = await mount()
+		expect(q('notice-report-detection-note').textContent).toContain('bis zu 15 Minuten')
+		app.unmount()
+		host.remove()
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, rows: [] })
+		q = await mount()
+		expect(q('notice-report-detection-note')).toBeNull()
 	})
 })

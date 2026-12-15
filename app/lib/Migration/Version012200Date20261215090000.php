@@ -15,8 +15,8 @@ use OCP\Migration\SimpleMigrationStep;
  * learning_courses.course_type: 'course' (every existing row, by the default) or 'notice'. Set
  * once when the course is created, never changed afterwards.
  *
- * Six new tables, the complete set for the feature, so no later version needs a second schema
- * step for it:
+ * Six new tables (two columns followed in Version012300: a waiting unlink, and the file version a
+ * document was last seen with):
  *   - learning_notices           1:1 settings of a notice course (text, deadline, timezone snapshot)
  *   - learning_notice_versions   insert-only history of each document's published versions
  *   - learning_notice_groups     groups assigned to a notice (continuous membership)

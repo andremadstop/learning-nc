@@ -246,10 +246,11 @@ class NoticeServiceEditTest extends TestCase {
         });
         // everyone assigned in the draft gets access and rounds, inside the same lock
         $this->assignmentService->expects($this->once())->method('reconcileLocked')
-            ->willReturnCallback(function (Course $course, Notice $notice): void {
+            ->willReturnCallback(function (Course $course, Notice $notice): array {
                 $this->assertTrue($this->locked, 'reconciled under the lock publish took');
                 $this->assertSame(self::NOW, $notice->getPublishedAt(), 'reconciled as published');
                 $this->assertSame([[ComplianceEventTypes::NOTICE_PUBLISHED, ['course_id' => 42, 'document_count' => 1]]], $this->events, 'after the publication was recorded');
+                return ['opened' => 1, 'closed' => 0];
             });
         $this->assignmentService->expects($this->never())->method('reconcile');
         $view = $this->service()->publish(42, 'owner');

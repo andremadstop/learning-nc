@@ -64,10 +64,25 @@ describe('notice API: request bodies', () => {
 		}
 	})
 
-	it('assigns people with the key the controller reads (userIds)', async () => {
+	it('assigns people and groups with the keys the controller reads (userIds, groupIds)', async () => {
 		await api.addNoticeAssignees(42, ['lea', 'tom'])
-		expect(axios.post).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/assignees', { userIds: ['lea', 'tom'] })
+		expect(axios.post).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/assignees', { userIds: ['lea', 'tom'], groupIds: [] })
+		await api.addNoticeAssignees(42, [], ['staff'])
+		expect(axios.post).toHaveBeenLastCalledWith('/index.php/apps/learning/api/notices/42/assignees', { userIds: [], groupIds: ['staff'] })
 		expect(CONTROLLER).toMatch(/\$params\['userIds'\]/)
+		expect(CONTROLLER).toMatch(/\$params\['groupIds'\]/)
+	})
+
+	it('unlinks a group by its id in the path (generateUrl encodes it)', async () => {
+		axios.delete.mockResolvedValue({ data: {} })
+		await api.unlinkNoticeGroup(42, 'staff')
+		expect(axios.delete).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/groups/staff')
+	})
+
+	it('syncs now without a body', async () => {
+		axios.post.mockResolvedValue({ data: {} })
+		await api.syncNotice(42)
+		expect(axios.post).toHaveBeenLastCalledWith('/index.php/apps/learning/api/notices/42/sync')
 	})
 
 	it('removes a person by member_ref in the path', async () => {

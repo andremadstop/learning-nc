@@ -17,6 +17,8 @@ use PHPUnit\Framework\TestCase;
  *   - CourseService::create                  writes 'active' for a new course
  *   - CourseService::update                  writes it (the "Archive"/"Activate" menu)
  *   - CourseArchiveService::markArchived     writes it (POST /archive, occ, course merge)
+ *   - NoticeMapper::findSyncableCourseIds    the notice sync job skips archived notices: their
+ *                                            linked groups and documents are no longer followed
  * Nothing else: training, Leitner, exams (counting and practice), certificate issuance, renewal,
  * recertification reminders, materials, enrolment, the calendar feed, activities and every
  * instructor tab ignore the status. app/tests/Integration/CourseArchiveEffects99Test.php checks
@@ -33,6 +35,7 @@ final class CourseArchiveReadersInventoryTest extends TestCase {
         'Service/CourseService.php::create',
         'Service/CourseService.php::update',
         'Service/CourseArchiveService.php::markArchived',
+        'Db/NoticeMapper.php::findSyncableCourseIds',
     ];
 
     public function testEveryReaderOfTheCourseStatusIsKnown(): void {

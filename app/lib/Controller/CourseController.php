@@ -406,6 +406,9 @@ class CourseController extends Controller {
         try {
             $this->courseService->removeMember($courseId, $memberId, $this->userId);
             return new DataResponse([], Http::STATUS_NO_CONTENT);
+        } catch (\OCA\Learning\Service\Notice\NoticeException $e) {
+            // a notice: someone assigned through a linked group (409 assigned_via_group), or busy
+            return new DataResponse(['error' => $e->errorCode()] + $e->details(), $e->status());
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to remove member'], Http::STATUS_BAD_REQUEST);
         }

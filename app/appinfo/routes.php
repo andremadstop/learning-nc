@@ -408,6 +408,8 @@ return [
         ['name' => 'notice#assignees',      'url' => '/api/notices/{courseId}/assignees',                              'verb' => 'GET'],
         ['name' => 'notice#addAssignees',   'url' => '/api/notices/{courseId}/assignees',                              'verb' => 'POST'],
         ['name' => 'notice#removeAssignee', 'url' => '/api/notices/{courseId}/assignees/{memberRef}',                  'verb' => 'DELETE'],
+        ['name' => 'notice#unlinkGroup',    'url' => '/api/notices/{courseId}/groups/{groupId}',                       'verb' => 'DELETE', 'requirements' => ['groupId' => '.+']],
+        ['name' => 'notice#sync',           'url' => '/api/notices/{courseId}/sync',                                   'verb' => 'POST'],
         ['name' => 'notice#report',         'url' => '/api/notices/{courseId}/report',                                 'verb' => 'GET'],
 
         // RAG Knowledge Import (Instructor)

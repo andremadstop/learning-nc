@@ -9,6 +9,7 @@ use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
+use OCA\Learning\Service\Notice\NoticeSyncService;
 use OCA\Learning\Service\Notice\NoticeUpload;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -41,6 +42,7 @@ class NoticeController extends Controller {
         private LoggerInterface $logger,
         private NoticeAssignmentService $assignments,
         private NoticeReportService $reports,
+        private NoticeSyncService $sync,
     ) {
         parent::__construct($appName, $request);
     }
@@ -202,16 +204,17 @@ class NoticeController extends Controller {
     }
 
     /**
-     * Assigns people directly (`userIds`, at most 200 account ids). Accounts the caller could not
-     * share with are reported as not found; the instructors of the notice are not assigned. In a
-     * published notice they get access and their due dates at once. Groups (`groupIds`) are not
-     * offered yet: a request with groups is refused, never half done.
+     * Assigns people directly (`userIds`, at most 200 account ids) and links groups (`groupIds`,
+     * at most 20). Accounts the caller could not share with are reported as not found, groups
+     * the caller may not use as unavailable; the instructors of the notice are not assigned. A
+     * linked group is followed from then on: who joins it is assigned, who leaves it leaves the
+     * notice. In a published notice the people get access and their due dates at once.
      *
      * @param int $courseId the notice course
      * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
      *
-     * 200: {result: {added, already, instructors, not_found}, assignees: the people afterwards}
-     * 400: invalid_user_ids, too_many (with max), groups_not_supported
+     * 200: {result: {added, already, instructors, not_found, groups_linked, groups_already, groups_unavailable, group_members_added, sync_error}, assignees: the people afterwards}
+     * 400: invalid_user_ids, invalid_group_ids, too_many (with max), too_many_groups (with max)
      * 409: busy
      */
     #[NoAdminRequired]
@@ -221,15 +224,57 @@ class NoticeController extends Controller {
         return $this->run(function (string $uid) use ($courseId, $params): array {
             $userIds = $params['userIds'] ?? [];
             $groupIds = $params['groupIds'] ?? [];
-            if (!is_array($userIds) || !is_array($groupIds)) {
+            if (!is_array($userIds)) {
                 throw new NoticeException('invalid_user_ids');
             }
-            if ($groupIds !== []) {
-                throw new NoticeException('groups_not_supported');
+            if (!is_array($groupIds)) {
+                throw new NoticeException('invalid_group_ids');
             }
-            $result = $this->assignments->addAssignees($courseId, array_values($userIds), $uid);
+            $result = $this->assignments->addAssignees($courseId, array_values($userIds), $uid, array_values($groupIds));
             return ['result' => $result, 'assignees' => $this->assignments->listAssignees($courseId, $uid)];
         }, 'addAssignees');
+    }
+
+    /**
+     * Unlinks a group: its members leave the notice, unless they are assigned directly or
+     * through another linked group. Their opens and confirmations stay as evidence. While another
+     * linked group does not answer or is too large the link stays, marked (unlink_pending in the
+     * groups), and the next run that can close people removes it.
+     *
+     * @param int $courseId the notice course
+     * @param string $groupId the linked group
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the people afterwards
+     * 404: not_found (the group is not linked)
+     * 409: busy
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 30, period: 60)]
+    public function unlinkGroup(int $courseId, string $groupId): DataResponse {
+        return $this->run(function (string $uid) use ($courseId, $groupId): array {
+            $this->assignments->unlinkGroup($courseId, $groupId, $uid);
+            return $this->assignments->listAssignees($courseId, $uid);
+        }, 'unlinkGroup');
+    }
+
+    /**
+     * Syncs the notice now: the linked groups' members and changes made to its documents in
+     * Files. The sync job does the same every 15 minutes.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: {result: {opened, closed, versions}, assignees: the people afterwards}
+     * 409: busy, archived
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 10, period: 60)]
+    public function sync(int $courseId): DataResponse {
+        return $this->run(function (string $uid) use ($courseId): array {
+            $result = $this->sync->syncNow($courseId, $uid);
+            return ['result' => $result, 'assignees' => $this->assignments->listAssignees($courseId, $uid)];
+        }, 'sync');
     }
 
     /**
@@ -242,7 +287,7 @@ class NoticeController extends Controller {
      *
      * 200: the people afterwards
      * 404: not_found
-     * 409: assigned_via_group, busy
+     * 409: assigned_via_group (with groups: the linked groups the person is in), busy
      */
     #[NoAdminRequired]
     #[UserRateLimit(limit: 60, period: 60)]

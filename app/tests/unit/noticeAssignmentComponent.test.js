@@ -11,7 +11,7 @@ vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url, p = {}) => url.replace(/\{(\w+)\}/g, (_, k) => String(p[k])) }))
 vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { name: 'NcButton', props: ['disabled'], emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' } }))
 vi.mock('@nextcloud/vue/components/NcSelect', () => ({ default: { name: 'NcSelect', props: ['modelValue'], emits: ['update:modelValue', 'search'], template: '<div data-test="select-stub" />' } }))
-vi.mock('../../src/services/noticeApi.js', () => ({ fetchNoticeAssignees: vi.fn(), addNoticeAssignees: vi.fn(), removeNoticeAssignee: vi.fn() }))
+vi.mock('../../src/services/noticeApi.js', () => ({ fetchNoticeAssignees: vi.fn(), addNoticeAssignees: vi.fn(), removeNoticeAssignee: vi.fn(), unlinkNoticeGroup: vi.fn(), syncNotice: vi.fn() }))
 
 const api = await import('../../src/services/noticeApi.js')
 const NoticeAssignment = (await import('../../src/components/NoticeAssignment.vue')).default
@@ -75,7 +75,7 @@ describe('NoticeAssignment', () => {
 		await nextTick()
 		q('notice-assign-add').click()
 		await flush()
-		expect(api.addNoticeAssignees).toHaveBeenCalledWith(42, ['lea'])
+		expect(api.addNoticeAssignees).toHaveBeenCalledWith(42, ['lea'], [])
 		expect(q('notice-assign-result').textContent).toContain('Zugewiesen: 1')
 		expect(q('notice-assign-result').textContent).toContain('Lehrkräfte des Aushangs werden nicht zugewiesen: 1')
 		expect(q('notice-assignee-r1')).not.toBeNull()
@@ -117,5 +117,86 @@ describe('NoticeAssignment dates', () => {
 		api.fetchNoticeAssignees.mockResolvedValue({ ...LIST, timezone: 'America/New_York', assignees: [{ ...LIST.assignees[0], assigned_at: at }] })
 		await mount()
 		expect(host.querySelector('.notice-assignment__since').textContent).toContain('seit 24.12.2026')
+	})
+})
+
+describe('NoticeAssignment groups', () => {
+	const GROUPS = {
+		...LIST,
+		groups: [
+			{ group_id: 'staff', display_name: 'Belegschaft', available: true, member_count: 12, missing_since: null },
+			{ group_id: 'old', display_name: 'old', available: false, member_count: null, missing_since: 1_772_000_000 },
+		],
+		assignees: [
+			{ member_ref: 'r1', display_name: 'Lea', assigned_at: 1_772_000_000, left_at: null, via: { direct: false, groups: ['staff'] } },
+			{ member_ref: 'r3', display_name: 'Ida', assigned_at: 1_772_000_000, left_at: null, via: { direct: true, groups: ['staff'] } },
+			{ member_ref: 'r2', display_name: 'Tom', assigned_at: 1_772_000_000, left_at: 1_772_500_000, left_reason: 'group_left', via: { direct: false, groups: [] } },
+		],
+	}
+
+	it('names the group instead of offering to remove someone assigned only through it', async () => {
+		api.fetchNoticeAssignees.mockResolvedValue(GROUPS)
+		const q = await mount()
+		expect(q('notice-assignee-via-r1').textContent).toContain('über Gruppe Belegschaft')
+		expect(q('notice-assignee-remove-r1')).toBeNull()
+		expect(q('notice-assignee-via-r3').textContent).toContain('direkt und über Gruppe Belegschaft')
+		expect(q('notice-assignee-remove-r3')).not.toBeNull()
+		expect(q('notice-assignees-left').textContent).toContain('hat die Gruppe verlassen')
+	})
+
+	it('shows the linked groups as chips, one that does not answer marked', async () => {
+		api.fetchNoticeAssignees.mockResolvedValue(GROUPS)
+		const q = await mount()
+		expect(q('notice-group-staff').textContent).toContain('12 Mitglieder')
+		expect(q('notice-group-old').textContent).toContain('nicht erreichbar seit')
+	})
+
+	it('links picked groups with their ids', async () => {
+		api.fetchNoticeAssignees.mockResolvedValue(GROUPS)
+		api.addNoticeAssignees.mockResolvedValue({ result: { added: [], groups_linked: [{ group_id: 'board', display_name: 'Vorstand' }], group_members_added: 3 }, assignees: GROUPS })
+		const q = await mount()
+		vm.selected = [{ value: 'board', type: 'group', label: 'Gruppe: Vorstand' }, { value: 'lea', type: 'user', label: 'Lea' }]
+		await nextTick()
+		q('notice-assign-add').click()
+		await flush()
+		expect(api.addNoticeAssignees).toHaveBeenCalledWith(42, ['lea'], ['board'])
+		expect(q('notice-assign-result').textContent).toContain('Gruppe zugewiesen: Vorstand')
+		expect(q('notice-assign-result').textContent).toContain('Über Gruppen zugewiesen: 3')
+	})
+
+	it('unlinks a group only after the confirmation', async () => {
+		api.fetchNoticeAssignees.mockResolvedValue(GROUPS)
+		api.unlinkNoticeGroup.mockResolvedValue({ ...GROUPS, groups: [] })
+		const q = await mount()
+		const original = window.confirm
+		window.confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+		q('notice-group-unlink-staff').click()
+		await flush()
+		expect(api.unlinkNoticeGroup).not.toHaveBeenCalled()
+		q('notice-group-unlink-staff').click()
+		await flush()
+		expect(api.unlinkNoticeGroup).toHaveBeenCalledWith(42, 'staff')
+		expect(q('notice-groups')).toBeNull()
+		expect(changed).toHaveLength(1)
+		window.confirm = original
+	})
+
+	it('shows an unlink that waits for the sync, without a second unlink button', async () => {
+		api.fetchNoticeAssignees.mockResolvedValue({ ...GROUPS, groups: GROUPS.groups.map((g) => (g.group_id === 'staff' ? { ...g, unlink_pending: true } : g)) })
+		const q = await mount()
+		expect(q('notice-group-pending-staff').textContent).toContain('wird gelöst, sobald der Abgleich wieder läuft')
+		expect(q('notice-group-unlink-staff')).toBeNull()
+	})
+
+	it('shows the stopped sync as a banner and syncs on request', async () => {
+		api.fetchNoticeAssignees.mockResolvedValue({ ...GROUPS, sync_error: 'group_too_large', max_group_members: 5000 })
+		api.syncNotice.mockResolvedValue({ result: { opened: 2, closed: 1, versions: 0 }, assignees: GROUPS })
+		const q = await mount()
+		expect(q('notice-sync-error').textContent).toContain('mehr als 5000 Mitglieder')
+		q('notice-sync-now').click()
+		await flush()
+		expect(api.syncNotice).toHaveBeenCalledWith(42)
+		expect(q('notice-sync-error')).toBeNull()
+		expect(q('notice-assign-result').textContent).toContain('2 neu zugewiesen, 1 ausgeschieden')
 	})
 })

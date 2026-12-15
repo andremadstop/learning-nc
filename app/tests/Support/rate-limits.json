@@ -1490,6 +1490,18 @@
    "limit": 60,
    "period": 60,
    "group": "write"
+  },
+  "NoticeController::unlinkGroup": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "destructive"
+  },
+  "NoticeController::sync": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "write"
   }
  }
 }

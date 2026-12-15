@@ -22,6 +22,7 @@ use OCA\Learning\Dashboard\LearningWidget;
 use OCA\Learning\Db\RagChunkMapper;
 use OCA\Learning\Service\DataMobilityService;
 use OCA\Learning\Listener\InstructorUserDeletedListener;
+use OCA\Learning\Listener\NoticeGroupMembershipListener;
 use OCA\Learning\Listener\TicketRecipientUserDeletedListener;
 use OCA\Learning\Listener\UserDeletedListener;
 use OCA\Learning\Notification\Notifier;
@@ -38,6 +39,9 @@ use OCP\BackgroundJob\IJobList;
 use OCP\IGroupManager;
 use OCP\IUserManager;
 use OCP\Settings\IManager as SettingsManager;
+use OCP\Group\Events\GroupDeletedEvent;
+use OCP\Group\Events\UserAddedEvent;
+use OCP\Group\Events\UserRemovedEvent;
 use OCP\User\Events\UserDeletedEvent;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
@@ -64,6 +68,10 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
         $context->registerEventListener(UserDeletedEvent::class, InstructorUserDeletedListener::class);
         $context->registerEventListener(UserDeletedEvent::class, TicketRecipientUserDeletedListener::class);
+        // Notices follow their linked groups (the sync job catches up whatever an event misses).
+        $context->registerEventListener(UserAddedEvent::class, NoticeGroupMembershipListener::class);
+        $context->registerEventListener(UserRemovedEvent::class, NoticeGroupMembershipListener::class);
+        $context->registerEventListener(GroupDeletedEvent::class, NoticeGroupMembershipListener::class);
         $context->registerSearchProvider(PoolSearchProvider::class);
         $context->registerSearchProvider(QuestionSearchProvider::class);
         $context->registerService(ImportVaultCommand::class, function (ContainerInterface $container): ImportVaultCommand {

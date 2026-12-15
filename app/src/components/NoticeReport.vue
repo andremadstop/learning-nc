@@ -32,6 +32,9 @@
 			{{ t('learning', 'Wird geladen …') }}
 		</p>
 		<template v-else>
+			<p v-if="report.sync_error === 'group_too_large'" class="notice-report__warning" role="status" data-test="notice-report-sync-error">
+				{{ t('learning', 'Der Gruppenabgleich ist angehalten, weil eine zugewiesene Gruppe zu groß ist. Wer seitdem in eine Gruppe gekommen ist oder sie verlassen hat, fehlt hier noch.') }}
+			</p>
 			<p v-if="!report.published" class="notice-report__muted" data-test="notice-report-draft">
 				{{ t('learning', 'Noch nicht veröffentlicht: Fristen und Status gibt es ab dem Veröffentlichen.') }}
 			</p>
@@ -80,9 +83,10 @@
 								:data-test="'notice-report-row-' + row.member_ref">
 								<td>
 									<bdi>{{ row.display_name }}</bdi>
-									<span v-if="row.left_at" class="notice-report__muted notice-report__left">
-										{{ t('learning', 'ausgeschieden am {date}', { date: formatDate(row.left_at) }) }}
+									<span v-if="row.left_at" class="notice-report__muted notice-report__left" :data-test="'notice-report-left-' + row.member_ref">
+										{{ leftText(row) }}
 									</span>
+									<span v-if="viaText(row)" class="notice-report__muted notice-report__left" :data-test="'notice-report-via-' + row.member_ref">{{ viaText(row) }}</span>
 								</td>
 								<td>{{ formatDate(row.assigned_at) }}</td>
 								<td colspan="5" class="notice-report__muted">
@@ -96,9 +100,10 @@
 								:data-test="'notice-report-row-' + row.member_ref">
 								<td v-if="index === 0" :rowspan="row.documents.length">
 									<bdi>{{ row.display_name }}</bdi>
-									<span v-if="row.left_at" class="notice-report__muted notice-report__left">
-										{{ t('learning', 'ausgeschieden am {date}', { date: formatDate(row.left_at) }) }}
+									<span v-if="row.left_at" class="notice-report__muted notice-report__left" :data-test="'notice-report-left-' + row.member_ref">
+										{{ leftText(row) }}
 									</span>
+									<span v-if="viaText(row)" class="notice-report__muted notice-report__left" :data-test="'notice-report-via-' + row.member_ref">{{ viaText(row) }}</span>
 								</td>
 								<td v-if="index === 0" :rowspan="row.documents.length">{{ formatDate(row.assigned_at) }}</td>
 								<td>{{ documentTitle(cell.document_id) }}</td>
@@ -119,6 +124,9 @@
 			<p class="notice-report__muted">
 				{{ t('learning', 'Zeiten in der Zeitzone des Aushangs: {tz}', { tz: report.timezone }) }}
 			</p>
+			<p v-if="report.rows.length > 0" class="notice-report__muted" data-test="notice-report-detection-note">
+				{{ t('learning', 'Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später).') }}
+			</p>
 		</template>
 	</section>
 </template>
@@ -126,7 +134,7 @@
 <script>
 import { translate as t } from '@nextcloud/l10n'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import { NOTICE_REPORT_FILTERS, formatNoticeDate, noticeBarParts, noticeStatusLabel } from '../utils/noticeView.js'
+import { NOTICE_REPORT_FILTERS, formatNoticeDate, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeStatusLabel } from '../utils/noticeView.js'
 import { fetchNoticeReport } from '../services/noticeApi.js'
 
 /**
@@ -185,6 +193,22 @@ export default {
 			return formatNoticeDate(seconds, this.report?.timezone)
 		},
 
+		// through which linked groups a person is assigned now ("über Gruppe X"); empty when directly only
+		viaText(row) {
+			const names = noticeGroupNames(row?.via?.groups, this.report?.groups)
+			if (names.length === 0) return ''
+			return row.via.direct
+				? t('learning', 'direkt und über Gruppe {groups}', { groups: names.join(', ') })
+				: t('learning', 'über Gruppe {groups}', { groups: names.join(', ') })
+		},
+
+		// "ausgeschieden am …" with the reason (left_reason), so a deletion, an unlink and a removal differ
+		leftText(row) {
+			const text = t('learning', 'ausgeschieden am {date}', { date: this.formatDate(row.left_at) })
+			const reason = noticeLeftReasonLabel(row.left_reason ?? null)
+			return reason ? text + ' (' + reason + ')' : text
+		},
+
 		documentTitle(documentId) {
 			return this.allDocuments.find((doc) => doc.document_id === documentId)?.title || ''
 		},
@@ -210,7 +234,9 @@ export default {
 					published: report?.published === true,
 					documents: Array.isArray(report?.documents) ? report.documents : [],
 					rows: Array.isArray(report?.rows) ? report.rows : [],
+					groups: Array.isArray(report?.groups) ? report.groups : [],
 					timezone: report?.timezone || '',
+					sync_error: typeof report?.sync_error === 'string' ? report.sync_error : null,
 				}
 				if (this.documentId === null) {
 					this.allDocuments = this.report.documents

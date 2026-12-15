@@ -57,6 +57,7 @@ class NoticeReportService {
         private IUserManager $userManager,
         private ITimeFactory $timeFactory,
         private LoggerInterface $logger,
+        private NoticeAssignmentService $assignments,
     ) {
     }
 
@@ -66,7 +67,7 @@ class NoticeReportService {
      *
      * @param string|null $status only people with a document in this state (FILTERS; 'left' = people who left)
      * @param int|null $documentId only this document
-     * @return array{documents: list<array<string, mixed>>, rows: list<array<string, mixed>>, sync_error: string|null, timezone: string, published: bool}
+     * @return array{documents: list<array<string, mixed>>, rows: list<array<string, mixed>>, groups?: list<array{group_id: mixed, display_name: mixed}>, sync_error: string|null, timezone: string, published: bool}
      * @throws NoticeException invalid_status (400), not_a_notice (404)
      */
     public function build(int $courseId, string $actor, ?string $status = null, ?int $documentId = null): array {
@@ -124,6 +125,15 @@ class NoticeReportService {
             ];
         }
 
+        // through which linked groups each person is assigned now (read live; best effort)
+        $groups = [];
+        $byUser = [];
+        try {
+            [$groups, $byUser] = $this->assignments->linkedGroups($courseId);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Notice report: the linked groups could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
+        }
+
         $rows = [];
         foreach ($assignments as $assignment) {
             $uid = (string)$assignment->getUserId();
@@ -142,7 +152,7 @@ class NoticeReportService {
             $rows[] = [
                 'member_ref' => ReportPerson::memberRef($uid),
                 'display_name' => ReportPerson::safeDisplayName($assignment->getDisplayName() ?? $this->userManager->get($uid)?->getDisplayName(), $uid),
-                'via' => ['direct' => $assignment->getDirect() === true, 'groups' => []],
+                'via' => ['direct' => $assignment->getDirect() === true, 'groups' => $left ? [] : ($byUser[$uid] ?? [])],
                 'first_assigned_at' => $assignment->getFirstAssignedAt(),
                 'assigned_at' => $assignment->getAssignedAt(),
                 'left_at' => $assignment->getLeftAt(),
@@ -152,7 +162,10 @@ class NoticeReportService {
                 'documents' => $cells,
             ];
         }
-        return ['documents' => $documents, 'rows' => $rows] + $empty;
+        return ['documents' => $documents, 'rows' => $rows, 'groups' => array_map(
+            static fn (array $g): array => ['group_id' => $g['group_id'], 'display_name' => $g['display_name']],
+            $groups,
+        )] + $empty;
     }
 
     /**

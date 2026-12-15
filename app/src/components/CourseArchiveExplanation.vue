@@ -28,6 +28,9 @@
 		<p v-else data-test="course-archive-no-loss">
 			{{ t('learning', 'Für Lernende ändert sich nichts, denn der Kurs hat keinen Prüfungstermin.') }}
 		</p>
+		<p v-if="isNotice" data-test="course-archive-notice-sync">
+			{{ t('learning', 'Zugewiesene Gruppen und geänderte Dokumente in Dateien werden nicht mehr abgeglichen: Wer einer Gruppe beitritt oder sie verlässt, ändert nichts mehr an der Zuweisung.') }}
+		</p>
 		<p>{{ t('learning', 'Du kannst den Kurs weiter bearbeiten und Teilnehmende einschreiben.') }}</p>
 		<p data-test="course-archive-reactivate">
 			{{ canReactivate
@@ -55,6 +58,11 @@ export default {
 		hasExamDate: {
 			type: Boolean,
 			default: true,
+		},
+		/** A notice stops following its linked groups and its files once archived (NoticeMapper::findSyncableCourseIds). */
+		isNotice: {
+			type: Boolean,
+			default: false,
 		},
 	},
 	data() {
