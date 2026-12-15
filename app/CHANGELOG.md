@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+> **Administrators:** two migrations (six new tables for notices, new columns on courses, course
+> documents and notice groups). Existing courses stay courses. A new background job syncs notices every 15 minutes.
+
+### Added
+- **Notices: documents to read and confirm.** A new course type for documents that people must
+  read and confirm by a deadline, without lessons or an exam. Instructors upload PDF or Markdown
+  files, write an optional explanation, set a deadline (1 to 365 days) and assign people
+  directly or through groups, which stay in sync. After publishing, every person has a due date
+  per document; a new version of a document asks everyone to open and confirm it again. The
+  report shows who confirmed on time, late, or not yet, and who is no longer assigned, and
+  exports as CSV or PDF. Learners see how many days are left, get a notification with the
+  beginning of the text, and reminders before the deadline; instructors can also remind by
+  hand and add co-instructors. The privacy notice in a notice lists what it stores and for how
+  long. See the manual, 4.1.
+- `occ learning:notices:verify <course id>` checks a notice against the audit trail and the
+  stored copies of its documents: every assignment and confirmation is logged, every due date
+  follows from its record, and every version still has the bytes it was published with.
+  Entries older than the retention period, whose audit events no longer name the person, are
+  matched by count and reported as a warning.
+
 ## [5.21.0] - 2026-11-27 — The certificate PDF carries its proof, and Chinese content
 
 > **Administrators:** one migration. On PostgreSQL instances upgraded through 3.2 it widens the

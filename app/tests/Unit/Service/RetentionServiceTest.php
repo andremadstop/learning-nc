@@ -125,6 +125,24 @@ class RetentionServiceTest extends TestCase {
     }
 
     /**
+     * occ learning:notices:verify reads the same cutoff the retention job uses: calendar-exact
+     * retention_years back from now, none when retention is disabled.
+     */
+    public function testTheCutoffIsTheRetentionJobsOwn(): void {
+        $now = 1750000000;
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn($now);
+        $service = function (string $years) use ($time): RetentionService {
+            $config = $this->createMock(IConfig::class);
+            $config->method('getAppValue')->willReturn($years);
+            return new RetentionService($this->createMock(CertificateMapper::class), new FakeDbConnection(), $config, $time, $this->createMock(LoggerInterface::class));
+        };
+        $expected = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('-3 years')->getTimestamp();
+        $this->assertSame($expected, $service('3')->cutoff());
+        $this->assertNull($service('0')->cutoff());
+    }
+
+    /**
      * GitHub #86: when a learner opened a required document follows the retention window: rows
      * older than the cutoff are deleted (no evidence, so not pseudonymised).
      */

@@ -51,6 +51,30 @@ class RetentionService {
     ) {}
 
     /**
+     * The retention cutoff as a timestamp: rows older than this are anonymised by
+     * anonymizeExpired() (audit events lose their user_id). Null when retention is disabled
+     * (retention_years <= 0). Calendar-exact (mirrors computeExpiry: modify(), never N*31536000).
+     * Also read by occ learning:notices:verify, which must know which audit events may have
+     * lost their user_id.
+     */
+    public function cutoff(): ?int {
+        $years = $this->retentionYears();
+        if ($years <= 0) {
+            return null;
+        }
+        return (new \DateTimeImmutable('@' . $this->timeFactory->getTime()))
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+            ->modify('-' . $years . ' years')
+            ->getTimestamp();
+    }
+
+    private function retentionYears(): int {
+        return (int)$this->config->getAppValue(
+            self::APP_ID, 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT
+        );
+    }
+
+    /**
      * Anonymize all certs that have exceeded the retention window. Returns count of certs erased.
      *
      * DSGVO-03 correctness invariant:
@@ -66,17 +90,11 @@ class RetentionService {
      */
     public function anonymizeExpired(): int {
         $now = $this->timeFactory->getTime();
-        $years = (int)$this->config->getAppValue(
-            self::APP_ID, 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT
-        );
-        if ($years <= 0) {
+        $years = $this->retentionYears();
+        $cutoff = $this->cutoff();
+        if ($cutoff === null) {
             return 0; // retention disabled by explicit config — never mass-erase on a bad value
         }
-        // Calendar-exact cutoff (mirrors computeExpiry: modify(), never N*31536000).
-        $cutoff = (new \DateTimeImmutable('@' . $now))
-            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
-            ->modify('-' . $years . ' years')
-            ->getTimestamp();
 
         // 1. Certs: null user_id + scrub credential_json + set the tombstone (per row, mapper
         //    update — keeps entity-level typing and lets tests capture the written state).

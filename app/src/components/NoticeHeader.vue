@@ -127,9 +127,9 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { renderMaterialMarkdown } from '../utils/materialMarkdown.js'
-import { formatNoticeDate } from '../utils/noticeView.js'
+import { formatNoticeDate, noticeDaysLeft } from '../utils/noticeView.js'
 import { publishNotice, updateNotice } from '../services/noticeApi.js'
 import { noticeErrorText } from '../utils/noticeErrors.js'
 
@@ -230,7 +230,16 @@ export default {
 			if (this.overdue) {
 				return t('learning', 'Überfällig seit {date}. Bestätigen ist weiterhin möglich.', { date: this.formatDate(due) })
 			}
-			return t('learning', 'Bitte bis {date} bestätigen.', { date: this.formatDate(due) })
+			// Goal-gradient: how close the due day is, in calendar days of the notice's timezone
+			const date = this.formatDate(due)
+			const days = noticeDaysLeft(due, this.nowSeconds, this.notice?.timezone)
+			if (days === 0) {
+				return t('learning', 'Bitte bis heute, {date}, bestätigen.', { date })
+			}
+			if (days !== null && days > 0) {
+				return n('learning', 'Bitte bis {date} bestätigen (noch %n Tag).', 'Bitte bis {date} bestätigen (noch %n Tage).', days, { date })
+			}
+			return t('learning', 'Bitte bis {date} bestätigen.', { date })
 		},
 	},
 

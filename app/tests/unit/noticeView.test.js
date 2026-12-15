@@ -6,7 +6,33 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@nextcloud/l10n', () => ({ translate: (_app, text) => text }))
 
-const { noticeBarParts, noticeDocumentsByContent, noticeStatusLabel } = await import('../../src/utils/noticeView.js')
+const { noticeBarParts, noticeDaysLeft, noticeDocumentsByContent, noticeStatusLabel } = await import('../../src/utils/noticeView.js')
+
+describe('noticeDaysLeft (Goal-gradient: how close the due day is)', () => {
+	// the deadline is 23:59:59 on the due day in the notice's timezone
+	const endOfDay = (iso, offsetHours) => Math.floor(Date.parse(iso + 'T23:59:59Z') / 1000) - offsetHours * 3600
+	const at = (isoDateTime) => Math.floor(Date.parse(isoDateTime) / 1000)
+	const DUE = endOfDay('2026-12-25', 1) // Berlin, winter time
+
+	it('counts calendar days in the notice timezone, 0 on the due day', () => {
+		expect(noticeDaysLeft(DUE, at('2026-12-15T08:00:00Z'), 'Europe/Berlin')).toBe(10)
+		expect(noticeDaysLeft(DUE, at('2026-12-24T22:59:59Z'), 'Europe/Berlin')).toBe(1)
+		// 00:00 Berlin on the 25th is still the 24th in UTC: the notice timezone decides
+		expect(noticeDaysLeft(DUE, at('2026-12-24T23:00:00Z'), 'Europe/Berlin')).toBe(0)
+		expect(noticeDaysLeft(DUE, DUE, 'Europe/Berlin')).toBe(0)
+		expect(noticeDaysLeft(DUE, DUE + 1, 'Europe/Berlin')).toBe(-1)
+	})
+
+	it('a change to summer time in between does not lose a day', () => {
+		const due = endOfDay('2027-04-02', 2) // Berlin, summer time since 28 March
+		expect(noticeDaysLeft(due, at('2027-03-26T12:00:00Z'), 'Europe/Berlin')).toBe(7)
+	})
+
+	it('no deadline is no count; an unknown timezone falls back to the reader\'s own', () => {
+		expect(noticeDaysLeft(null, at('2026-12-15T08:00:00Z'), 'Europe/Berlin')).toBeNull()
+		expect(typeof noticeDaysLeft(DUE, at('2026-12-15T08:00:00Z'), 'Mars/Olympus')).toBe('number')
+	})
+})
 
 describe('noticeView', () => {
 	it('merges the learner documents by content id, never by document id', () => {

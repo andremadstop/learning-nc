@@ -4168,7 +4168,7 @@
         "Digitalen Nachweis (JSON) für Lernende anzeigen": "向学习者显示数字凭证（JSON）",
         "Ausgeschaltet sehen Lernende beim Zertifikat den Bereich „Technische Details“ nicht. Der Nachweis bleibt gültig und ist für Lernende weiter über den persönlichen Datenexport erhältlich; Lehrende sehen ihn immer.": "关闭时，学习者在证书上看不到“技术详情”部分。凭证仍然有效，学习者仍可通过个人数据导出获取；教师始终可以看到。",
         "Als PDF herunterladen": "下载为 PDF",
-        "PDF wird erstellt …": "正在生成 PDF…",
+        "PDF wird erstellt …": "正在生成 PDF …",
         "PDF heruntergeladen": "PDF 已下载",
         "PDF konnte nicht erstellt werden. Bitte „Drucken“ verwenden.": "无法生成 PDF。请使用“打印”。",
         "Präsentationskopie, kein eigenständiger Nachweis. Echtheit prüfen: QR-Code scannen oder {url} öffnen (Zertifikat-ID {id}).": "展示副本，并非独立凭证。如需验证真伪：扫描 QR 码或打开 {url}（证书 ID {id}）。",
@@ -4242,7 +4242,7 @@
         "Eine geänderte Frist gilt für Runden, die ab jetzt beginnen. Laufende Fristen bleiben, wie sie sind.": "修改后的期限适用于从现在开始的轮次。正在进行的期限保持不变。",
         "Leer lassen = Standard (3 Tage vorher und am Tag der Frist). Erlaubt sind 0 bis 60 Tage, durch Komma getrennt.": "留空 = 默认（截止前 3 天和截止当天）。允许 0 到 60 天，用逗号分隔。",
         "Überfällig seit {date}. Bestätigen ist weiterhin möglich.": "自 {date} 起已逾期。仍可确认。",
-        "Bitte bis {date} bestätigen.": "请在 {date} 前确认。",
+        "Bitte bis {date} bestätigen.": "请最迟于 {date} 确认。",
         "Dokumente des Aushangs": "公告文档",
         "Datei (PDF oder Markdown)": "文件（PDF 或 Markdown）",
         "Dokument hochladen": "上传文档",
@@ -4352,9 +4352,9 @@
         "wird gelöst, sobald der Abgleich wieder läuft": "同步恢复后将解除关联",
         "Zeiten aus dem Abgleich (Gruppen, Änderungen in Dateien) sind Erkennungszeiten (bis zu 15 Minuten später).": "来自同步（群组、“文件”中的更改）的时间为检测时间（最多晚 15 分钟）。",
         "Aushänge zum Lesen und Bestätigen": "需阅读并确认的公告",
-        "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s：请在 %2$s 前阅读并确认",
-        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s：新版本，请在 %2$s 前阅读并确认",
-        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "提醒 – %1$s：请在 %2$s 前阅读并确认",
+        "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s：请最迟于 %2$s 阅读并确认",
+        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s：新版本，请最迟于 %2$s 阅读并确认",
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "提醒 – %1$s：请最迟于 %2$s 阅读并确认",
         "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
             "提醒全部 %n 位未确认者"
         ],
@@ -4395,9 +4395,25 @@
         "CSV (SHA-256): %1$s · Audit-Kette: %2$s": "CSV（SHA-256）：%1$s · 审计链：%2$s",
         "Seite %1$s von %2$s": "第 %1$s 页，共 %2$s 页",
         "Als PDF exportieren": "导出为 PDF",
-        "PDF wird erstellt …": "正在生成 PDF …",
         "Der Bericht hat mehr als {max} Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.": "报告超过 {max} 行，无法生成 PDF。请先按状态或文档筛选，或导出为 CSV。",
         "Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.": "此安装目前无法生成 PDF。请将报告导出为 CSV。",
-        "Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.": "刚才导出次数过多。请一分钟后再试。"
+        "Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.": "刚才导出次数过多。请一分钟后再试。",
+        "Co-Lehrkräfte": "协同教师",
+        "Co-Lehrkräfte ({n})": "协同教师（{n}）",
+        "Diesem Aushang schon zugewiesen, nicht als Co-Lehrkraft hinzugefügt ({n}): {names}": "已分配到此公告，未添加为协同教师（{n}）：{names}",
+        "Co-Lehrkräfte verwalten diesen Aushang mit dir: Dokumente, Zuweisung und Bericht.": "协同教师与你一起管理此公告：文档、分配和报告。",
+        "Noch keine Co-Lehrkräfte": "尚无协同教师",
+        "Suche oben nach Personen, um sie als Co-Lehrkraft hinzuzufügen.": "在上方搜索人员，将其添加为协同教师。",
+        "Datenschutzhinweis zu diesem Aushang": "此公告的隐私说明",
+        "Gespeichert werden, seit wann und bis wann dir dieser Aushang zugewiesen ist (direkt oder über eine Gruppe, und warum die Zuweisung endete), dein Name, wie er bei der Zuweisung angezeigt wurde, je Dokument und Fassung deine Frist, wann du es geöffnet und wann du es bestätigt hast, und wann eine Erinnerung an dich verschickt wurde und ob sie zugestellt wurde.": "会保存：此公告分配给你的起止时间（直接分配或通过群组分配，以及分配结束的原因）、分配时显示的你的姓名、每个文档和版本的截止日期、你何时打开以及何时确认，以及何时向你发送了提醒、提醒是否送达。",
+        "Wer es sieht": "谁能看到",
+        "Die Lehrkräfte dieses Aushangs und die Administration sehen im Bericht, ob und wann du bestätigt hast, und können den Bericht exportieren. Ein Öffnen zeigt nur, dass du das Dokument geöffnet hast, nicht dass du es gelesen hast.": "此公告的教师和管理员可在报告中看到你是否以及何时确认，并可导出报告。打开记录只表明你打开过文档，不表明你已阅读。",
+        "Wie lange": "保存多久",
+        "Zuweisung, Fristen und Erinnerungen werden gelöscht, wenn nach dem Ende deiner Zuweisung die Aufbewahrungsfrist abgelaufen ist, spätestens mit deinem Konto. Wann du ein Dokument geöffnet hast, wird nach Ablauf der Aufbewahrungsfrist gelöscht. Deine Bestätigungen bleiben als Nachweis, bis dein Konto gelöscht wird. Im Prüfprotokoll bleibt danach nur ein Pseudonym.": "分配记录、截止日期和提醒会在你的分配结束后保存期限届满时删除，最迟随你的账户一起删除。你打开文档的时间会在保存期限届满后删除。你的确认作为证明保留，直到你的账户被删除。之后审计日志中只保留一个假名。",
+        "Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen.": "用于证明你已知悉此公告的文档。只处理为此所需的数据。你可以在个人 Learning 设置中通过“导出我的数据”获取你的数据副本。",
+        "Bitte bis heute, {date}, bestätigen.": "请最迟于今天（{date}）确认。",
+        "_Bitte bis {date} bestätigen (noch %n Tag)._::_Bitte bis {date} bestätigen (noch %n Tage)._": [
+            "请最迟于 {date} 确认（还剩 %n 天）。"
+        ]
     }
 }

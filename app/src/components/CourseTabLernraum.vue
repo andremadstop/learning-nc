@@ -566,7 +566,7 @@
 						:hide-empty="true" />
 				</template>
 
-				<TrainingPrivacyNotice collapsible class="materials-privacy" :document-opens="course?.open_before_confirm === true" />
+				<TrainingPrivacyNotice collapsible class="materials-privacy" :document-opens="course?.open_before_confirm === true" :notice="isNotice" />
 			</template>
 			<CourseMaterials
 				v-else

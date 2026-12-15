@@ -160,6 +160,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
         <command>OCA\Learning\Command\InitIssuerCommand</command>
         <command>OCA\Learning\Command\ImportUsersCommand</command>
         <command>OCA\Learning\Command\AuditVerifyCommand</command>
+        <command>OCA\Learning\Command\NoticeVerifyCommand</command>
         <command>OCA\Learning\Command\UninstallCommand</command>
     </commands>
 

@@ -52,11 +52,11 @@ describe('CourseMemberPicker (GitHub #35)', () => {
 	let host
 	let membersChanged
 
-	function mountPicker() {
+	function mountPicker(extra = {}) {
 		membersChanged = vi.fn()
 		host = document.createElement('div')
 		document.body.appendChild(host)
-		app = createApp({ render: () => h(CourseMemberPicker, { courseId: 5, onMembersChanged: membersChanged }) })
+		app = createApp({ render: () => h(CourseMemberPicker, { courseId: 5, onMembersChanged: membersChanged, ...extra }) })
 		app.config.globalProperties.t = globalThis.t
 		app.config.warnHandler = () => {}
 		app.mount(host)
@@ -99,6 +99,47 @@ describe('CourseMemberPicker (GitHub #35)', () => {
 		expect(axios.get).toHaveBeenCalledTimes(1)
 		expect(axios.get).toHaveBeenCalledWith('/apps/learning/api/courses/5/member-search', { params: { search: 'al' } })
 		expect(selectStub.instance.options.map((o) => o.id)).toEqual(['user:alice', 'user:staff', 'group:staff'])
+	})
+
+	it('a notice adds co-instructors only: no role choice, no groups, no group hint, role instructor', async () => {
+		axios.post.mockResolvedValue({ data: { added: [{ user_id: 'alice', display_name: 'Alice Doe' }], already: [], notFound: [], groupsUnavailable: [], failed: [] } })
+		mountPicker({ instructorsOnly: true })
+		await flush()
+
+		expect(host.querySelector('[data-test="member-picker-role"]')).toBeNull()
+		expect(host.querySelector('select')).toBeNull()
+		expect(host.querySelector('[data-test="member-picker-group-help"]')).toBeNull()
+		expect(selectStub.instance.inputLabel).toBe('Co-Lehrkräfte')
+		expect(selectStub.instance.placeholder).toBe('Name suchen …')
+
+		await searchFor('staff')
+		expect(selectStub.instance.options.map((o) => o.id)).toEqual(['user:alice', 'user:staff'])
+
+		selectStub.instance.$emit('update:modelValue', [selectStub.instance.options[0]])
+		await flush()
+		addButton().click()
+		await flush()
+		expect(axios.post).toHaveBeenCalledWith('/apps/learning/api/courses/5/members/bulk', { userIds: ['alice'], groupIds: [], role: 'instructor' })
+	})
+
+	it('a normal course keeps the role choice, the groups and the group hint', async () => {
+		mountPicker()
+		await flush()
+		expect(host.querySelector('[data-test="member-picker-role"] select').value).toBe('student')
+		expect(host.querySelector('[data-test="member-picker-group-help"]')).not.toBeNull()
+		expect(selectStub.instance.inputLabel).toBe('Personen oder Gruppen')
+	})
+
+	it('a notice says that an assigned person was not made a co-instructor', async () => {
+		axios.post.mockResolvedValue({ data: { added: [], already: [], roleUnchanged: [{ user_id: 'bob', display_name: 'Bob', role: 'student' }], notFound: [], groupsUnavailable: [], failed: [] } })
+		mountPicker({ instructorsOnly: true })
+		await searchFor('al')
+		selectStub.instance.$emit('update:modelValue', [selectStub.instance.options[0]])
+		await flush()
+		addButton().click()
+		await flush()
+		expect(host.textContent).toContain('Diesem Aushang schon zugewiesen, nicht als Co-Lehrkraft hinzugefügt (1): Bob')
+		expect(host.textContent).not.toContain('Die Rolle änderst du in der Liste unten')
 	})
 
 	it('does not search for an empty term', async () => {

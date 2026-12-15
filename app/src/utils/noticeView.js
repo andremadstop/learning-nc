@@ -30,6 +30,31 @@ export function formatNoticeDate(seconds, timeZone, locale) {
 }
 
 /**
+ * Calendar days from today to the due day, both taken in the notice's timezone (the deadline is
+ * the end of the due day there): 0 on the due day, 1 the day before, negative after it. An
+ * unknown or missing timezone falls back to the reader's own.
+ *
+ * @param {number|null} dueSeconds - unix seconds of the deadline
+ * @param {number} nowSeconds - unix seconds of now
+ * @param {string} [timeZone] - the notice timezone (IANA name)
+ * @return {number|null} null without a deadline
+ */
+export function noticeDaysLeft(dueSeconds, nowSeconds, timeZone) {
+	if (!dueSeconds || nowSeconds === null || nowSeconds === undefined) return null
+	let format
+	try {
+		format = new Intl.DateTimeFormat('en-US', { timeZone: timeZone || undefined, year: 'numeric', month: 'numeric', day: 'numeric' })
+	} catch (e) {
+		format = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric' })
+	}
+	const dayNumber = (seconds) => {
+		const parts = Object.fromEntries(format.formatToParts(new Date(seconds * 1000)).map((part) => [part.type, part.value]))
+		return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / 86400000
+	}
+	return dayNumber(dueSeconds) - dayNumber(nowSeconds)
+}
+
+/**
  * A moment (date and time) in the notice's timezone, e.g. when the next manual reminder is
  * possible. An unknown or missing timezone falls back to the reader's own.
  *

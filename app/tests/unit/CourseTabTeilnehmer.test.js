@@ -50,7 +50,7 @@ const { pickerStub } = vi.hoisted(() => ({ pickerStub: { instance: null } }))
 vi.mock('../../src/components/CourseMemberPicker.vue', () => ({
 	default: {
 		name: 'CourseMemberPicker',
-		props: { courseId: { type: [Number, String], required: true } },
+		props: { courseId: { type: [Number, String], required: true }, instructorsOnly: { type: Boolean, default: false } },
 		emits: ['members-changed'],
 		created() {
 			pickerStub.instance = this
@@ -324,6 +324,70 @@ describe('CourseTabTeilnehmer member picker wiring (GitHub #35)', () => {
 			await nextTick()
 
 			expect(membersChanged).toHaveBeenCalledTimes(1)
+		} finally {
+			app.unmount()
+			host.remove()
+		}
+	})
+})
+
+// Course type "notice": the member block below the report manages co-instructors only. Assigned
+// people (members with role student) are in the report, not here; no role toggle, no enrolment
+// date, no raw role badge, no certification cycle.
+describe('CourseTabTeilnehmer notice co-instructors', () => {
+	async function mountMembers(course) {
+		axios.get.mockResolvedValue({ data: [] })
+		pickerStub.instance = null
+		const host = document.createElement('div')
+		document.body.appendChild(host)
+		const app = createApp({
+			render: () => h(CourseTabTeilnehmer, {
+				courseId: 5,
+				course,
+				userRole: 'instructor',
+				actsAsInstructor: true,
+				activeTab: 'members',
+				courseMembers: [
+					{ id: 31, user_id: 'anna', role: 'student', enrolled_at: 1 },
+					{ id: 32, user_id: 'carl', role: 'instructor', enrolled_at: 1 },
+				],
+			}),
+		})
+		app.config.globalProperties.t = globalThis.t
+		app.config.globalProperties.n = (app, s, p, c) => (c === 1 ? s : p)
+		app.config.warnHandler = () => {}
+		app.mount(host)
+		for (let i = 0; i < 4; i++) {
+			await nextTick()
+		}
+		return { host, app }
+	}
+
+	it('lists only co-instructors, without role toggle, role badge or enrolment date, and the picker adds instructors only', async () => {
+		const { host, app } = await mountMembers({ is_instructor: true, course_type: 'notice', mode_config: {} })
+		try {
+			const names = [...host.querySelectorAll('[data-test="member-name"]')].map((el) => el.textContent.trim())
+			expect(names).toEqual(['carl'])
+			expect(host.querySelector('[data-test="notice-co-instructors-heading"]').textContent).toContain('Co-Lehrkräfte (1)')
+			expect(host.textContent).not.toContain('Make Student')
+			expect(host.textContent).not.toContain('Make Instructor')
+			expect(host.textContent).not.toContain('Enrolled')
+			expect(host.querySelector('.member-role-badge')).toBeNull()
+			expect(pickerStub.instance.instructorsOnly).toBe(true)
+		} finally {
+			app.unmount()
+			host.remove()
+		}
+	})
+
+	it('a normal course lists every member with role toggle and enrolment date', async () => {
+		const { host, app } = await mountMembers({ is_instructor: true, mode_config: { course_summary: false } })
+		try {
+			const names = [...host.querySelectorAll('[data-test="member-name"]')].map((el) => el.textContent.trim())
+			expect(names).toEqual(['anna', 'carl'])
+			expect(host.textContent).toContain('Make Instructor')
+			expect(host.textContent).toContain('Enrolled')
+			expect(pickerStub.instance.instructorsOnly).toBe(false)
 		} finally {
 			app.unmount()
 			host.remove()

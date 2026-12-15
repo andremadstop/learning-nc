@@ -12,7 +12,7 @@ vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put
 vi.mock('@nextcloud/router', () => ({ generateUrl: vi.fn((url, p = {}) => url.replace(/\{(\w+)\}/g, (_, k) => String(p[k]))) }))
 vi.mock('@nextcloud/l10n', () => ({
 	translate: (app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), text),
-	translatePlural: (app, s) => s,
+	translatePlural: (app, s, p, count, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), count === 1 ? s : p).split('%n').join(String(count)),
 	getLanguage: () => 'de',
 	getCanonicalLocale: () => 'de-DE',
 }))
@@ -211,5 +211,21 @@ describe('NoticeHeader', () => {
 		host.remove()
 		const late = await mount({ courseId: 42, notice: { ...me, overall: 'overdue' }, now: 1_773_000_000 })
 		expect(late.host.querySelector('[data-test="notice-due"]').textContent).toContain('Überfällig seit')
+	})
+
+	it('says how many days are left, and "today" on the due day (Goal-gradient)', async () => {
+		// due at the end of 25 Dec 2026 in Berlin
+		const due = Math.floor(Date.parse('2026-12-25T22:59:59Z') / 1000)
+		const me = { course_id: 42, body_md: '', timezone: 'Europe/Berlin', published_at: 1, assigned_at: 1, overall: 'open', due_at: due, documents: [] }
+		const line = async (now) => {
+			const { host: h2 } = await mount({ courseId: 42, notice: me, now })
+			const text = h2.querySelector('[data-test="notice-due"]').textContent.trim()
+			app.unmount()
+			host.remove()
+			return text
+		}
+		expect(await line(Math.floor(Date.parse('2026-12-15T08:00:00Z') / 1000))).toMatch(/^Bitte bis .+ bestätigen \(noch 10 Tage\)\.$/)
+		expect(await line(Math.floor(Date.parse('2026-12-24T12:00:00Z') / 1000))).toMatch(/\(noch 1 Tag\)\.$/)
+		expect(await line(Math.floor(Date.parse('2026-12-25T08:00:00Z') / 1000))).toMatch(/^Bitte bis heute, .+, bestätigen\.$/)
 	})
 })

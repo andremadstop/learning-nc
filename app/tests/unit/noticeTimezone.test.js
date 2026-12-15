@@ -16,7 +16,7 @@ vi.hoisted(() => {
 vi.mock('@nextcloud/l10n', async (importOriginal) => ({
 	...(await importOriginal()),
 	translate: (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), String(text)),
-	translatePlural: (_app, s) => s,
+	translatePlural: (_app, s, p, count, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), count === 1 ? s : p).split('%n').join(String(count)),
 	getLanguage: () => 'de',
 	getCanonicalLocale: () => 'de-DE',
 }))
@@ -96,7 +96,7 @@ describe('notice dates in the notice timezone', () => {
 
 	it('the learner\'s notice header', async () => {
 		const q = await mount(NoticeHeader, { courseId: 5, notice: { body_md: 'Bitte lesen.', due_at: DUE, timezone: TZ }, now: DUE - 86400 })
-		expect(q('notice-due').textContent).toContain('Bitte bis 24.12.2026 bestätigen.')
+		expect(q('notice-due').textContent).toContain('Bitte bis 24.12.2026 bestätigen (noch 1 Tag).')
 	})
 
 	it('the report, whose footer names that timezone', async () => {
