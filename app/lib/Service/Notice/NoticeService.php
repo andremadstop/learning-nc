@@ -54,7 +54,7 @@ class NoticeService {
         private NoticeAssignmentService $assignments,
         private INotificationManager $notificationManager,
         private LoggerInterface $logger,
-        private ?NoticeReportService $report = null,
+        private NoticeReportService $report,
     ) {
     }
 
@@ -293,11 +293,9 @@ class NoticeService {
             return; // not a notice
         }
         try {
-            if ($this->report !== null) {
-                $assignment = $this->assignmentMapper->findByCourseAndUser($courseId, $userId);
-                if ($this->report->openDues($courseId, [$assignment]) !== []) {
-                    return; // something else is still open: the bell keeps reminding of it
-                }
+            $assignment = $this->assignmentMapper->findByCourseAndUser($courseId, $userId);
+            if ($this->report->openDues($courseId, [$assignment]) !== []) {
+                return; // something else is still open: the bell keeps reminding of it
             }
             $notification = $this->notificationManager->createNotification();
             $notification->setApp('learning')

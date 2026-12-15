@@ -78,7 +78,7 @@ final class NoticeStatus {
     }
 
     /**
-     * Which version a confirmation was for: the newest version published not after it. By time,
+     * Which version a confirmation was for: the newest version published before it. By time,
      * not by the stored file hash, which may be stale (a storage without checksums).
      *
      * @param list<NoticeVersion> $versions the versions of one document, any order
@@ -90,7 +90,9 @@ final class NoticeStatus {
         $found = null;
         foreach ($versions as $version) {
             $no = (int)$version->getVersionNo();
-            if ((int)$version->getPublishedAt() <= $confirmedAt && ($found === null || $no > $found)) {
+            // strictly before: a confirmation in the second of a publication may have come first
+            // (the same boundary as NoticeReportService::noticeValidFrom())
+            if ((int)$version->getPublishedAt() < $confirmedAt && ($found === null || $no > $found)) {
                 $found = $no;
             }
         }

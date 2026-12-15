@@ -68,6 +68,8 @@ class NoticeReportServiceTest extends TestCase {
     /** @var array<int, array{version: string, mtime: int}|null> */
     private array $files = [];
     private ?int $confirmAfter = null;
+    /** what the sync remembered for document 7 (notice_seen_version), null = nothing */
+    private ?string $seenMarker = null;
     private bool $ledgerTableMissing = false;
     /** the course list chip: reading a file or the opens fails the test */
     private bool $noFiles = false;
@@ -86,6 +88,7 @@ class NoticeReportServiceTest extends TestCase {
         $this->confirmRows = [];
         $this->files = [7 => ['version' => 'v2', 'mtime' => 0]];
         $this->confirmAfter = null;
+        $this->seenMarker = null;
         $this->ledgerTableMissing = false;
         $this->noFiles = false;
         $this->linked = [[], []];
@@ -144,6 +147,7 @@ class NoticeReportServiceTest extends TestCase {
         $docs = $this->createMock(CourseDocumentMapper::class);
         $docs->method('findByCourseId')->willReturn([CourseDocument::fromRow(['id' => 7, 'file_name' => 'hausordnung.pdf'])]);
         $docs->method('confirmAfterByIds')->willReturnCallback(fn (): array => $this->confirmAfter === null ? [] : [7 => $this->confirmAfter]);
+        $docs->method('noticeSeenVersion')->willReturnCallback(fn (): ?string => $this->seenMarker);
         $documentService = $this->createMock(DocumentService::class);
         $required = $this->createMock(RequiredDocumentService::class);
         if ($this->noFiles) {
@@ -263,6 +267,47 @@ class NoticeReportServiceTest extends TestCase {
         $cell = $report['rows'][0]['documents'][0];
         $this->assertSame(['overdue', null, null, 1], [$cell['status'], $cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'v1 was confirmed, v2 is still open');
         $this->assertSame('overdue', $report['rows'][0]['overall']);
+    }
+
+    /**
+     * Codex review (#1): "ask everyone to confirm again" moves confirm_after to the second it is
+     * pressed. A confirmation in that same second may have come before it and must not count;
+     * the label of a confirmation in the second a version was published is the version before.
+     */
+    public function testAConfirmationInTheSecondOfANewRoundDoesNotCount(): void {
+        $this->confirmAfter = 2100;
+        $this->assign('lea');
+        $this->confirmed('lea', 2100);
+        $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
+        $this->assertSame(['overdue', null], [$cell['status'], $cell['confirmed_at']]);
+        $this->assertSame('overdue', $this->service()->learnerSummaries('lea', [42])[42]['notice_state'], 'the chip says the same');
+
+        $this->setUp();
+        $this->assign('lea');
+        $this->confirmed('lea', 2000); // the second v2 was published
+        $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
+        $this->assertSame(1, $cell['last_confirmed_version_no']);
+    }
+
+    /**
+     * Codex review (#3): the same bytes saved again on a storage without checksums give the file a
+     * new version token. The sync verified the bytes and remembered it (notice_seen_version); the
+     * report then judges by the registered versions, as the chip and the bells do, and an on-time
+     * confirmation stays on time. A change the sync has not seen yet still counts against it.
+     */
+    public function testTheSameBytesUnderANewFileTokenKeepAConfirmation(): void {
+        $this->assign('lea');
+        $this->confirmed('lea', 2100, 'v2');
+        $this->files = [7 => ['version' => 'v2-saved-again', 'mtime' => 2200]];
+        $this->seenMarker = hash('sha256', str_repeat('b', 64) . '|v2-saved-again');
+        $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
+        $this->assertSame(['on_time', 2100], [$cell['status'], $cell['confirmed_at']], 'the report');
+        $this->assertSame('confirmed', $this->service()->learnerSummaries('lea', [42])[42]['notice_state'], 'the chip');
+        $this->assertSame([], $this->service()->openDues(42, $this->ledger), 'the bells');
+
+        $this->seenMarker = null; // changed in Files, not registered yet
+        $cell = $this->service()->build(42, 'owner')['rows'][0]['documents'][0];
+        $this->assertNotSame('on_time', $cell['status'], 'an unseen change still counts against it');
     }
 
     public function testAnUnreadableFileIsAMarkerNotAnError(): void {

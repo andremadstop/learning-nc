@@ -109,6 +109,7 @@ class NoticeServiceEditTest extends TestCase {
             $this->mapper, $app, $this->createMock(IConfig::class), $time, $this->documents, $this->versions,
             $assignments, $videos, $this->documentService, $this->audit, $this->createMock(IDBConnection::class),
             $this->lock(), $this->assignmentService, $this->createMock(INotificationManager::class), $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCA\Learning\Service\Notice\NoticeReportService::class),
         );
     }
 

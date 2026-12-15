@@ -38,7 +38,7 @@ use Psr\Log\LoggerInterface;
  * next to the frozen due date of the person's current round. A file that cannot be read now
  * is a marker, never a state; a missing table gives an empty report and a log entry, not an error.
  *
- * @phpstan-type Doc array{document_id: int, content_id: int|null, title: string, version: NoticeVersion, versions: list<NoticeVersion>, file: array{version: string, mtime: int}|null, valid_from: int, video: CourseVideo|null}
+ * @phpstan-type Doc array{document_id: int, content_id: int|null, title: string, version: NoticeVersion, versions: list<NoticeVersion>, file: array{version: string, mtime: int}|null, judge_file: array{version: string, mtime: int}|null, valid_from: int, video: CourseVideo|null}
  */
 class NoticeReportService {
     /** Allowed values of the status filter. */
@@ -429,18 +429,46 @@ class NoticeReportService {
         $docs = [];
         foreach ($current as $documentId => $version) {
             $video = $videos[$documentId] ?? null;
+            $file = $readFilesOf !== null ? $this->documentService->currentFileInfo($readFilesOf, (int)$documentId) : null;
             $docs[] = [
                 'document_id' => (int)$documentId,
                 'content_id' => $video !== null ? (int)$video->getId() : null,
                 'title' => $video !== null && $video->getTitle() !== null && $video->getTitle() !== '' ? (string)$video->getTitle() : ($names[$documentId] ?? ''),
                 'version' => $version,
                 'versions' => $allVersions[$documentId] ?? [$version],
-                'file' => $readFilesOf !== null ? $this->documentService->currentFileInfo($readFilesOf, (int)$documentId) : null,
-                'valid_from' => RequiredDocumentService::validFrom($confirmAfter[$documentId] ?? null, null),
+                'file' => $file,
+                'judge_file' => $file !== null && !$this->isLatestVersion($courseId, (int)$documentId, $version, $file) ? $file : null,
+                'valid_from' => self::noticeValidFrom($confirmAfter[$documentId] ?? null),
                 'video' => $video,
             ];
         }
         return $docs;
+    }
+
+    /**
+     * A notice judges a confirmation by its registered versions: every change of the bytes becomes
+     * a version (an upload, or the sync for a change in Files), and each moves confirm_after.
+     * A confirmation in the very second confirm_after was set may have come before it and does
+     * not count (Codex review): at worst the person confirms once more.
+     */
+    public static function noticeValidFrom(?int $confirmAfter): int {
+        return RequiredDocumentService::validFrom($confirmAfter === null ? null : $confirmAfter + 1, null);
+    }
+
+    /**
+     * Whether the file in Files now is the latest registered version: its file version is the
+     * version's own, or the sync verified the same bytes under it (notice_seen_version). Then the
+     * file token says nothing more and the confirmation is judged by time alone, as the chip and
+     * the bells judge it; otherwise (a change the sync has not registered yet) the token decides.
+     *
+     * @param array{version: string, mtime: int} $file
+     */
+    private function isLatestVersion(int $courseId, int $documentId, NoticeVersion $latest, array $file): bool {
+        if ($latest->getDocVersion() !== null && hash_equals((string)$latest->getDocVersion(), $file['version'])) {
+            return true;
+        }
+        $seen = $this->documentMapper->noticeSeenVersion($courseId, $documentId);
+        return $seen !== null && hash_equals($seen, NoticeDocumentService::seenMarker((string)$latest->getContentSha256(), $file['version']));
     }
 
     /**
@@ -486,7 +514,7 @@ class NoticeReportService {
                         'confirmed_at' => $confirmation['confirmed_at'] ?? null,
                     ];
                 } else {
-                    $state = RequiredDocumentService::evaluate($confirmation, $doc['valid_from'], $doc['file'], false);
+                    $state = RequiredDocumentService::evaluate($confirmation, $doc['valid_from'], $doc['judge_file'], false);
                 }
                 $cell = NoticeStatus::compute($round, $state, $assignment, $now, $doc['file'] === null);
                 if (!$published) {

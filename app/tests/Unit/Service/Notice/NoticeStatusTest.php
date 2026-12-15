@@ -127,7 +127,10 @@ class NoticeStatusTest extends TestCase {
         $this->assertNull(NoticeStatus::versionAt($versions, null));
         $this->assertNull(NoticeStatus::versionAt($versions, 99));
         $this->assertSame(1, NoticeStatus::versionAt($versions, 199));
-        $this->assertSame(2, NoticeStatus::versionAt($versions, 200));
+        // the second of the publication still names the version before (Codex review: the
+        // confirmation may have come first; NoticeReportService::noticeValidFrom() agrees)
+        $this->assertSame(1, NoticeStatus::versionAt($versions, 200));
+        $this->assertSame(2, NoticeStatus::versionAt($versions, 201));
         $this->assertSame(2, NoticeStatus::versionAt($versions, 299), 'the stale hash names every version alike; the time decides');
         $this->assertSame(3, NoticeStatus::versionAt(array_reverse($versions), 5000));
     }

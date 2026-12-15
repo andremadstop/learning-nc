@@ -14,6 +14,7 @@ use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeEvidenceStore;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeService;
+use OCA\Learning\Service\Notice\NoticeSyncService;
 use OCA\Learning\Service\Notice\NoticeUpload;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\RoleService;
@@ -141,6 +142,30 @@ final class NoticeDocumentTest extends TestCase {
         $view = Server::get(NoticeService::class)->managerView($this->courseId, self::OWNER);
         $this->assertSame([$docId], array_column($view['documents'], 'document_id'));
         $this->assertSame(2, $view['documents'][0]['version']['version_no']);
+    }
+
+    /**
+     * Codex review: only the latest version's file version means "unchanged" now, so it must be
+     * the token of the file as it is after the publish. A sync right after a new version finds
+     * nothing; the content of version 1 written back in Files becomes version 3.
+     */
+    public function testASyncAfterAVersionFindsNothingAndARestoreBecomesAVersion(): void {
+        $documents = Server::get(NoticeDocumentService::class);
+        $sync = Server::get(NoticeSyncService::class);
+        $a = "# Hausordnung\n\nRuhezeit ab 22 Uhr.\n";
+        $b = "# Hausordnung\n\nRuhezeit ab 21 Uhr.\n";
+        $docId = (int)$documents->upload($this->courseId, self::OWNER, $this->upload('hausordnung.md', $a), 'Hausordnung')['document_id'];
+        Server::get(NoticeService::class)->publish($this->courseId, self::OWNER);
+        sleep(1);
+        $documents->publishVersion($this->courseId, $docId, self::OWNER, $this->upload('hausordnung.md', $b), null);
+
+        $this->assertSame(0, $sync->syncNow($this->courseId, self::OWNER)['versions'], 'the published version is the file as it is');
+        sleep(1);
+        $this->ownerFile($docId)->putContent($a);
+        $this->assertSame(1, $sync->syncNow($this->courseId, self::OWNER)['versions'], 'the restored content is a new version');
+        $history = $documents->listVersions($this->courseId, $docId, self::OWNER);
+        $this->assertSame([3, hash('sha256', $a)], [$history[0]['version_no'], $history[0]['content_sha256']]);
+        $this->assertSame(0, $sync->syncNow($this->courseId, self::OWNER)['versions'], 'and is then the latest');
     }
 
     public function testTheSweepRemovesUnnamedCopiesAndTheFolderOfADeletedNotice(): void {

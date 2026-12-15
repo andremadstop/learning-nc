@@ -40,7 +40,7 @@ class NoticeAfterConfirmTest extends TestCase {
             $assignments ?? $this->createMock(NoticeAssignmentMapper::class), $this->createMock(CourseVideoMapper::class),
             $this->createMock(DocumentService::class), $this->createMock(AuditService::class), $this->createMock(IDBConnection::class),
             $this->createMock(NoticeLock::class), $this->createMock(NoticeAssignmentService::class), $notifications,
-            $this->createMock(LoggerInterface::class), $report,
+            $this->createMock(LoggerInterface::class), $report ?? $this->createMock(NoticeReportService::class),
         );
     }
 

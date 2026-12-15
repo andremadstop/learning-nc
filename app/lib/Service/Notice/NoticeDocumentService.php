@@ -404,6 +404,14 @@ class NoticeDocumentService {
         return $registered;
     }
 
+    /**
+     * What notice_seen_version holds: the latest version's bytes and a file version verified to
+     * carry them. The report reads it too (NoticeReportService::isLatestVersion()).
+     */
+    public static function seenMarker(string $latestSha, string $docVersion): string {
+        return hash('sha256', $latestSha . '|' . $docVersion);
+    }
+
     private function detectOne(Course $course, int $documentId, NoticeVersion $latest): bool {
         $courseId = (int)$course->getId();
         try {
@@ -413,7 +421,7 @@ class NoticeDocumentService {
         }
         $docVersion = DocumentService::fileVersion($file);
         // the marker names the latest version too: a newer version makes an old marker worthless
-        $seenMarker = hash('sha256', (string)$latest->getContentSha256() . '|' . $docVersion);
+        $seenMarker = self::seenMarker((string)$latest->getContentSha256(), $docVersion);
         $seen = $this->documentMapper->noticeSeenVersion($courseId, $documentId);
         if ($seen !== null && hash_equals($seen, $seenMarker)) {
             return false; // seen before with the bytes of the latest version

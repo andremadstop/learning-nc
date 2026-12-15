@@ -61,6 +61,7 @@ class NoticeServiceTest extends TestCase {
             $this->createMock(DocumentService::class), $this->createMock(AuditService::class), $this->createMock(IDBConnection::class),
             $this->createMock(NoticeLock::class), $this->createMock(NoticeAssignmentService::class),
             $this->createMock(INotificationManager::class), $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCA\Learning\Service\Notice\NoticeReportService::class),
         );
     }
 

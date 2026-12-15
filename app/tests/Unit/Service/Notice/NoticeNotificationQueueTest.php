@@ -594,6 +594,7 @@ final class NoticeNotificationQueueTest extends TestCase {
             $this->createMock(NoticeAssignmentMapper::class), $this->createMock(CourseVideoMapper::class), $documentService,
             $this->createMock(AuditService::class), $db, $lock, $assignmentService,
             $this->createMock(INotificationManager::class), $this->createMock(LoggerInterface::class),
+            $this->createMock(\OCA\Learning\Service\Notice\NoticeReportService::class),
         );
 
         $view = $service->publish(self::COURSE, 'owner');
