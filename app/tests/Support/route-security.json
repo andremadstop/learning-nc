@@ -1151,6 +1151,13 @@
     60
    ]
   },
+  "NoticeController::remind": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    5,
+    3600
+   ]
+  },
   "NoticeController::removeAssignee": {
    "NoAdminRequired": true,
    "userRateLimit": [

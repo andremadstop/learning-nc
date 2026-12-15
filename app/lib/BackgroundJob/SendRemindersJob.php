@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Learning\BackgroundJob;
 
+use OCA\Learning\Service\Notice\NoticeReminderService;
 use OCA\Learning\Service\RecertReminderService;
 use OCA\Learning\Service\ReminderService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -14,12 +15,14 @@ class SendRemindersJob extends TimedJob {
     private RecertReminderService $recertReminderService;
     private LoggerInterface $logger;
     private ITimeFactory $clock;
+    private ?NoticeReminderService $noticeReminderService;
 
     public function __construct(
         ITimeFactory $time,
         ReminderService $reminderService,
         RecertReminderService $recertReminderService,
-        LoggerInterface $logger
+        LoggerInterface $logger,
+        ?NoticeReminderService $noticeReminderService = null
     ) {
         parent::__construct($time);
         $this->setInterval(3600);
@@ -27,6 +30,7 @@ class SendRemindersJob extends TimedJob {
         $this->recertReminderService = $recertReminderService;
         $this->logger = $logger;
         $this->clock = $time;
+        $this->noticeReminderService = $noticeReminderService;
     }
 
     protected function run($argument): void {
@@ -40,6 +44,21 @@ class SendRemindersJob extends TimedJob {
         $streakSent = 0;
         $examSent = 0;
         $recertSent = 0;
+        $noticeSent = 0;
+
+        // Notices: every run, outside the hour windows. Their thresholds are absolute moments
+        // (09:00 in the notice's timezone, NoticeDeadline::reminderAt()), so the job's UTC hour
+        // does not matter; the claimed slots keep the hourly runs idempotent.
+        if ($this->noticeReminderService !== null) {
+            try {
+                $noticeSent = $this->noticeReminderService->sendDue();
+            } catch (\Throwable $e) {
+                $this->logger->warning('SendRemindersJob: notice reminders failed: {error}', [
+                    'error' => $e->getMessage(),
+                    'app' => 'learning',
+                ]);
+            }
+        }
 
         try {
             $examSent = $this->reminderService->sendExamReminders();
@@ -83,12 +102,13 @@ class SendRemindersJob extends TimedJob {
             }
         }
 
-        $this->logger->info('SendRemindersJob: hour={hour} due={due} streak={streak} exam={exam} recert={recert}', [
+        $this->logger->info('SendRemindersJob: hour={hour} due={due} streak={streak} exam={exam} recert={recert} notice={notice}', [
             'hour' => $hour,
             'due' => $dueSent,
             'streak' => $streakSent,
             'exam' => $examSent,
             'recert' => $recertSent,
+            'notice' => $noticeSent,
             'app' => 'learning',
         ]);
     }

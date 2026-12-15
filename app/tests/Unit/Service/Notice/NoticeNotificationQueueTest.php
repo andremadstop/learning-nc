@@ -388,6 +388,22 @@ final class NoticeNotificationQueueTest extends TestCase {
     }
 
     /**
+     * A reminder whose bell fails stays pending and is tried again every hour: no activity (and
+     * no activity email) per try. Delivered, it carries its activity like any bell.
+     */
+    public function testAReminderWithoutABellPublishesNoActivity(): void {
+        $this->notifyFails = true;
+        $this->assertFalse($this->queue()->remind(self::COURSE, 'anna', self::NOW + 900));
+        $this->assertSame([], $this->activities, 'the bell failed: no activity');
+        $this->assertCount(1, $this->warnings);
+
+        $this->notifyFails = false;
+        $this->assertTrue($this->queue()->remind(self::COURSE, 'anna', self::NOW + 900));
+        $this->assertCount(1, $this->activities);
+        $this->assertSame('notice_reminder', $this->activities[0]['subject'][0]);
+    }
+
+    /**
      * Back in a linked group with a valid confirmation: the period opens again, but nothing is
      * open, so no "please confirm" bell, no activity and no activity email.
      */

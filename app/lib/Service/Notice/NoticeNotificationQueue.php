@@ -79,6 +79,26 @@ class NoticeNotificationQueue {
         }
     }
 
+    /**
+     * A reminder ("Reminder – <notice>: please read and confirm by <date>"), sent now: one bell
+     * and one activity for one person, replacing their earlier bells of the notice (a new bell,
+     * so its email goes out). For NoticeReminderService, which calls it after its claims were
+     * written and never under the notice's lock. One reminder covers the whole notice, so it
+     * names no document; $dueAt is the person's earliest open due date.
+     *
+     * The activity goes out only with a delivered bell: an undelivered reminder stays pending and
+     * is sent again (the automatic one every hour until a day after the due date), and each try
+     * must not add an activity, and possibly its email, of its own.
+     *
+     * @return bool the bell was delivered (then the activity was published, best effort)
+     */
+    public function remind(int $courseId, string $uid, int $dueAt): bool {
+        if ($courseId <= 0 || $uid === '' || $dueAt <= 0) {
+            return false;
+        }
+        return $this->send($uid, $courseId, self::SUBJECT_REMINDER, ['due_at' => $dueAt], true);
+    }
+
     public function hasPending(): bool {
         return $this->assigned !== [] || $this->versions !== [];
     }
@@ -244,8 +264,10 @@ class NoticeNotificationQueue {
      * never stays next to a newer one with an old date.
      *
      * @param array<string, int> $params besides course_id: due_at, document_id?, version_no?
+     * @param bool $activityOnlyWithBell publish the activity only if the bell was delivered (a
+     *        reminder, which is retried); otherwise each goes out on its own
      */
-    private function send(string $uid, int $courseId, string $subject, array $params): bool {
+    private function send(string $uid, int $courseId, string $subject, array $params, bool $activityOnlyWithBell = false): bool {
         $delivered = false;
         try {
             $old = $this->notificationManager->createNotification();
@@ -264,8 +286,10 @@ class NoticeNotificationQueue {
                 'app' => 'learning', 'course' => $courseId, 'subject' => $subject, 'msg' => $e->getMessage(),
             ]);
         }
-        // per person, never in bulk: the activity app's bulk path ignores the email default
-        $this->activityPublisher->toUser($subject, $uid, $courseId, null, $params);
+        if ($delivered || !$activityOnlyWithBell) {
+            // per person, never in bulk: the activity app's bulk path ignores the email default
+            $this->activityPublisher->toUser($subject, $uid, $courseId, null, $params);
+        }
         return $delivered;
     }
 }

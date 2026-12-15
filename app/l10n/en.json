@@ -4367,6 +4367,27 @@
         "Aushänge zum Lesen und Bestätigen": "Notices to read and confirm",
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s: please read and confirm by %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s: new version, please read and confirm by %2$s",
-        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Reminder – %1$s: please read and confirm by %2$s"
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Reminder – %1$s: please read and confirm by %2$s",
+        "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
+            "Remind %n open person",
+            "Remind all %n open"
+        ],
+        "Aushänge: Erinnerungen (Tage vor der Frist)": "Notices: reminders (days before the deadline)",
+        "Der Aushang ist noch nicht veröffentlicht.": "The notice has not been published yet.",
+        "Erinnern ist wieder möglich ab {time}.": "Reminding is possible again from {time}.",
+        "Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.": "Reminded: {sent}. Not reminded: {confirmed} already confirmed, {disabled} disabled.",
+        "Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.": "Reminders were sent too often just now. Please try again later.",
+        "Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.": "Applies to notices without their own setting. At most 5 values from 0 to 60, separated by commas; 0 = on the day of the deadline. Empty = 3,0.",
+        "Letzte Erinnerung": "Last reminder",
+        "Nicht zustellbar: {failed}.": "Could not be delivered: {failed}.",
+        "Niemand hat etwas offen.": "Nobody has anything open.",
+        "Wieder möglich ab {time}": "Possible again from {time}",
+        "Wird erinnert …": "Reminding …",
+        "_%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_::_%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_": [
+            "%n person still has something open and will get a reminder with the text of the notice. Remind now?",
+            "%n people still have something open. They will get a reminder with the text of the notice. Remind them now?"
+        ],
+        "Archivierte Aushänge verschicken keine Erinnerungen.": "Archived notices send no reminders.",
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "No more deadline reminders are sent."
     }
 }

@@ -93,4 +93,23 @@ class NoticeMapper extends QBMapper {
         $result->closeCursor();
         return $ids;
     }
+
+    /**
+     * The cooldown of the manual reminder, atomically: sets last_manual_remind_at to $now only
+     * when it is unset or older than $cooldownSeconds, so two clicks at the same moment cannot
+     * both remind.
+     *
+     * @return int 1 = claimed, 0 = still cooling down (or no such notice)
+     */
+    public function claimManualRemind(int $courseId, int $now, int $cooldownSeconds): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+            ->set('last_manual_remind_at', $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT))
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->isNull('last_manual_remind_at'),
+                $qb->expr()->lt('last_manual_remind_at', $qb->createNamedParameter($now - max(0, $cooldownSeconds), IQueryBuilder::PARAM_INT)),
+            ));
+        return $qb->executeStatement();
+    }
 }

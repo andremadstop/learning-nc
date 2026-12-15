@@ -61,6 +61,8 @@ export function noticeErrorText(error) {
 	case 'invalid_group_ids':
 	case 'invalid_user_ids':
 		return t('learning', 'Die Auswahl ist ungültig. Bitte wähle Personen oder Gruppen aus der Suche.')
+	case 'not_published':
+		return t('learning', 'Der Aushang ist noch nicht veröffentlicht.')
 	case 'archived':
 		return t('learning', 'Der Aushang ist archiviert und wird nicht mehr abgeglichen.')
 	case 'not_found':

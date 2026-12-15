@@ -5,11 +5,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
 
-vi.mock('@nextcloud/l10n', () => ({ getCanonicalLocale: () => 'de-DE', getLanguage: () => 'de', translate: (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), String(text)) }))
-vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { name: 'NcButton', emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' } }))
-vi.mock('../../src/services/noticeApi.js', () => ({ fetchNoticeReport: vi.fn() }))
+vi.mock('@nextcloud/l10n', () => ({
+	getCanonicalLocale: () => 'de-DE',
+	getLanguage: () => 'de',
+	translate: (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), String(text)),
+	// the German rule (n != 1), as @nextcloud/l10n picks the form
+	translatePlural: (_app, one, many, count) => (count === 1 ? one : many).split('%n').join(String(count)),
+}))
+vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { name: 'NcButton', props: { disabled: Boolean }, emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' } }))
+vi.mock('../../src/services/noticeApi.js', () => ({ fetchNoticeReport: vi.fn(), remindNotice: vi.fn() }))
+vi.mock('@nextcloud/dialogs', () => ({ showSuccess: vi.fn() }))
 
-const { fetchNoticeReport } = await import('../../src/services/noticeApi.js')
+const { fetchNoticeReport, remindNotice } = await import('../../src/services/noticeApi.js')
+const { showSuccess } = await import('@nextcloud/dialogs')
 const NoticeReport = (await import('../../src/components/NoticeReport.vue')).default
 
 let app = null
@@ -184,5 +192,155 @@ describe('NoticeReport as evidence of the group sync', () => {
 		fetchNoticeReport.mockResolvedValue({ ...REPORT, rows: [] })
 		q = await mount()
 		expect(q('notice-report-detection-note')).toBeNull()
+	})
+})
+
+describe('NoticeReport: remind everyone open', () => {
+	const NOW = Math.floor(Date.now() / 1000)
+	const withRemind = (remind, extra = {}) => ({ ...REPORT, remind, ...extra })
+
+	const original = window.confirm
+	afterEach(() => {
+		window.confirm = original
+	})
+	const stubConfirm = (answer) => {
+		window.confirm = vi.fn().mockReturnValue(answer)
+		return window.confirm
+	}
+
+	it('names the open people of the server (not of the filtered rows) and asks first', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 5, next_possible_at: null }))
+		const confirm = stubConfirm(false)
+		const q = await mount()
+		const button = q('notice-report-remind-button')
+		expect(button.textContent).toContain('Alle 5 Offenen erinnern')
+		expect(button.disabled).toBe(false)
+		button.click()
+		await flush()
+		expect(confirm).toHaveBeenCalledTimes(1)
+		expect(confirm.mock.calls[0][0]).toContain('5 Personen')
+		expect(remindNotice).not.toHaveBeenCalled()
+	})
+
+	it('shows exactly the numbers the server sent', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: null }))
+		stubConfirm(true)
+		remindNotice.mockResolvedValue({ sent: 2, failed: 0, skipped_confirmed: 4, skipped_disabled: 1, next_possible_at: NOW + 3600 })
+		const q = await mount()
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(remindNotice).toHaveBeenCalledWith(42)
+		const text = 'Erinnert: 2. Nicht erinnert: 4 bereits bestätigt, 1 deaktiviert.'
+		expect(q('notice-report-remind-result').textContent.trim()).toBe(text)
+		expect(showSuccess).toHaveBeenCalledWith(text)
+		// the report is read again (last reminder column)
+		expect(fetchNoticeReport).toHaveBeenCalledTimes(2)
+	})
+
+	it('is disabled while nobody is open, while it runs and during the cooldown', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 0, next_possible_at: null }))
+		let q = await mount()
+		expect(q('notice-report-remind-button').disabled).toBe(true)
+		expect(q('notice-report-remind-none')).not.toBeNull()
+		app.unmount()
+		host.remove()
+
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: NOW + 1800 }))
+		q = await mount()
+		expect(q('notice-report-remind-button').disabled).toBe(true)
+		expect(q('notice-report-remind-next').textContent).toContain('Wieder möglich ab')
+		app.unmount()
+		host.remove()
+
+		// a cooldown that has passed no longer blocks
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: NOW - 10 }))
+		q = await mount()
+		expect(q('notice-report-remind-button').disabled).toBe(false)
+		expect(q('notice-report-remind-next')).toBeNull()
+		app.unmount()
+		host.remove()
+
+		let resolve
+		remindNotice.mockReturnValue(new Promise((r) => { resolve = r }))
+		stubConfirm(true)
+		q = await mount()
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(q('notice-report-remind-button').disabled).toBe(true)
+		expect(q('notice-report-remind-button').textContent).toContain('Wird erinnert')
+		resolve({ sent: 1, failed: 0, skipped_confirmed: 0, skipped_disabled: 0, next_possible_at: null })
+		await flush()
+	})
+
+	it('on 429 says from when it is possible again and blocks the button', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: null }))
+		stubConfirm(true)
+		const next = NOW + 1200
+		remindNotice.mockRejectedValue({ response: { status: 429, data: { error: 'cooldown', next_possible_at: next } } })
+		const q = await mount()
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(q('notice-report-remind-error').textContent).toContain('Erinnern ist wieder möglich ab')
+		expect(q('notice-report-remind-button').disabled).toBe(true)
+		expect(q('notice-report-remind-next')).not.toBeNull()
+		expect(showSuccess).not.toHaveBeenCalled()
+	})
+
+	it('a 429 of the rate limit without a time still says something', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: null }))
+		stubConfirm(true)
+		remindNotice.mockRejectedValue({ response: { status: 429, data: {} } })
+		const q = await mount()
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(q('notice-report-remind-error').textContent).toContain('zu oft erinnert')
+	})
+
+	it('speaks of one person in the singular', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 1, next_possible_at: null }))
+		const confirm = stubConfirm(false)
+		const q = await mount()
+		expect(q('notice-report-remind-button').textContent.trim()).toBe('1 offene Person erinnern')
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(confirm.mock.calls[0][0]).toBe('1 Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?')
+	})
+
+	it('offers no reminder for an archived notice and says why', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: null, archived: true }))
+		const confirm = stubConfirm(true)
+		const q = await mount()
+		expect(q('notice-report-remind-button').disabled).toBe(true)
+		expect(q('notice-report-remind-archived').textContent).toContain('Archivierte Aushänge verschicken keine Erinnerungen')
+		expect(q('notice-report-remind-none')).toBeNull()
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(confirm).not.toHaveBeenCalled()
+		expect(remindNotice).not.toHaveBeenCalled()
+	})
+
+	it('archived meanwhile: the refusal speaks of reminders, not of the group sync', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 3, next_possible_at: null }))
+		stubConfirm(true)
+		remindNotice.mockRejectedValue({ response: { status: 409, data: { error: 'archived' } } })
+		const q = await mount()
+		q('notice-report-remind-button').click()
+		await flush()
+		expect(q('notice-report-remind-error').textContent.trim()).toBe('Archivierte Aushänge verschicken keine Erinnerungen.')
+		expect(q('notice-report-remind-button').disabled).toBe(true)
+	})
+
+	it('shows the last reminder per person and no button for a draft', async () => {
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 1, next_possible_at: null }, {
+			rows: [{ ...REPORT.rows[1], last_reminded_at: 1_772_400_000 }, { ...REPORT.rows[0], last_reminded_at: null }],
+		}))
+		let q = await mount()
+		expect(q('notice-report-reminded-r2').textContent.trim()).not.toBe('')
+		expect(q('notice-report-reminded-r1').textContent.trim()).toBe('')
+		app.unmount()
+		host.remove()
+		fetchNoticeReport.mockResolvedValue(withRemind({ open: 1, next_possible_at: null }, { published: false }))
+		q = await mount()
+		expect(q('notice-report-remind')).toBeNull()
 	})
 })

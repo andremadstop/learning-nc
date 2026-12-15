@@ -4367,6 +4367,27 @@
         "Aushänge zum Lesen und Bestätigen": "Aushänge zum Lesen und Bestätigen",
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s: Bitte bis %2$s lesen und bestätigen",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen",
-        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen"
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen",
+        "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
+            "%n offene Person erinnern",
+            "Alle %n Offenen erinnern"
+        ],
+        "Aushänge: Erinnerungen (Tage vor der Frist)": "Aushänge: Erinnerungen (Tage vor der Frist)",
+        "Der Aushang ist noch nicht veröffentlicht.": "Der Aushang ist noch nicht veröffentlicht.",
+        "Erinnern ist wieder möglich ab {time}.": "Erinnern ist wieder möglich ab {time}.",
+        "Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.": "Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.",
+        "Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.": "Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.",
+        "Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.": "Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.",
+        "Letzte Erinnerung": "Letzte Erinnerung",
+        "Nicht zustellbar: {failed}.": "Nicht zustellbar: {failed}.",
+        "Niemand hat etwas offen.": "Niemand hat etwas offen.",
+        "Wieder möglich ab {time}": "Wieder möglich ab {time}",
+        "Wird erinnert …": "Wird erinnert …",
+        "_%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_::_%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_": [
+            "%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?",
+            "%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?"
+        ],
+        "Archivierte Aushänge verschicken keine Erinnerungen.": "Archivierte Aushänge verschicken keine Erinnerungen.",
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Es werden keine Erinnerungen an die Frist mehr verschickt."
     }
 }

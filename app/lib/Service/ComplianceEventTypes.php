@@ -61,6 +61,9 @@ final class ComplianceEventTypes {
     // NoticeAssignmentService, when a person's assignment period closes; the actor is the person;
     // context {course_id, reason, detected_by}
     public const NOTICE_UNASSIGNED = 'notice.unassigned';
+    // NoticeReminderService::remindManually, an instructor reminded everyone with something open;
+    // the actor is the instructor; context {course_id, count} (count = people reminded)
+    public const NOTICE_REMINDED = 'notice.reminded';
 
     private function __construct() {} // static-only class
 }

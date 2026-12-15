@@ -31,6 +31,9 @@
 		<p v-if="isNotice" data-test="course-archive-notice-sync">
 			{{ t('learning', 'Zugewiesene Gruppen und geänderte Dokumente in Dateien werden nicht mehr abgeglichen: Wer einer Gruppe beitritt oder sie verlässt, ändert nichts mehr an der Zuweisung.') }}
 		</p>
+		<p v-if="isNotice" data-test="course-archive-notice-reminders">
+			{{ t('learning', 'Es werden keine Erinnerungen an die Frist mehr verschickt.') }}
+		</p>
 		<p>{{ t('learning', 'Du kannst den Kurs weiter bearbeiten und Teilnehmende einschreiben.') }}</p>
 		<p data-test="course-archive-reactivate">
 			{{ canReactivate

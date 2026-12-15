@@ -18,5 +18,6 @@ class ComplianceEventTypesTest extends TestCase {
         $this->assertSame('notice.deadline.changed', ComplianceEventTypes::NOTICE_DEADLINE_CHANGED);
         $this->assertSame('notice.assigned', ComplianceEventTypes::NOTICE_ASSIGNED);
         $this->assertSame('notice.unassigned', ComplianceEventTypes::NOTICE_UNASSIGNED);
+        $this->assertSame('notice.reminded', ComplianceEventTypes::NOTICE_REMINDED);
     }
 }

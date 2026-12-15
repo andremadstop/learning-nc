@@ -85,6 +85,13 @@ describe('notice API: request bodies', () => {
 		expect(axios.post).toHaveBeenLastCalledWith('/index.php/apps/learning/api/notices/42/sync')
 	})
 
+	it('reminds everyone open without a body and returns the server numbers', async () => {
+		axios.post.mockResolvedValue({ data: { sent: 2, failed: 0, skipped_confirmed: 1, skipped_disabled: 0, next_possible_at: 99 } })
+		const result = await api.remindNotice(42)
+		expect(axios.post).toHaveBeenLastCalledWith('/index.php/apps/learning/api/notices/42/remind')
+		expect(result.sent).toBe(2)
+	})
+
 	it('removes a person by member_ref in the path', async () => {
 		axios.delete.mockResolvedValue({ data: {} })
 		await api.removeNoticeAssignee(42, 'abc123')

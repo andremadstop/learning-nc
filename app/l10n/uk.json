@@ -4380,6 +4380,29 @@
         "Aushänge zum Lesen und Bestätigen": "Оголошення для прочитання й підтвердження",
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s: прочитайте й підтвердьте до %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s: нова версія, прочитайте й підтвердьте до %2$s",
-        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Нагадування – %1$s: прочитайте й підтвердьте до %2$s"
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Нагадування – %1$s: прочитайте й підтвердьте до %2$s",
+        "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
+            "Нагадати %n непідтвердженому",
+            "Нагадати всім %n непідтвердженим",
+            "Нагадати всім %n непідтвердженим"
+        ],
+        "Aushänge: Erinnerungen (Tage vor der Frist)": "Оголошення: нагадування (днів до терміну)",
+        "Der Aushang ist noch nicht veröffentlicht.": "Оголошення ще не опубліковано.",
+        "Erinnern ist wieder möglich ab {time}.": "Нагадати знову можна з {time}.",
+        "Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.": "Нагадано: {sent}. Без нагадування: {confirmed} вже підтвердили, {disabled} вимкнені.",
+        "Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.": "Щойно було забагато нагадувань. Спробуйте пізніше.",
+        "Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.": "Для оголошень без власного налаштування. Не більше 5 значень від 0 до 60 через кому; 0 = у день терміну. Порожньо = 3,0.",
+        "Letzte Erinnerung": "Останнє нагадування",
+        "Nicht zustellbar: {failed}.": "Не доставлено: {failed}.",
+        "Niemand hat etwas offen.": "Ні в кого немає відкритих документів.",
+        "Wieder möglich ab {time}": "Знову можливо з {time}",
+        "Wird erinnert …": "Надсилання нагадувань …",
+        "_%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_::_%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_": [
+            "У %n особи ще є непідтверджені документи. Вона отримає нагадування з текстом оголошення. Нагадати зараз?",
+            "У %n осіб ще є непідтверджені документи. Вони отримають нагадування з текстом оголошення. Нагадати зараз?",
+            "У %n осіб ще є непідтверджені документи. Вони отримають нагадування з текстом оголошення. Нагадати зараз?"
+        ],
+        "Archivierte Aushänge verschicken keine Erinnerungen.": "Архівні оголошення не надсилають нагадувань.",
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Нагадування про термін більше не надсилаються."
     }
 }

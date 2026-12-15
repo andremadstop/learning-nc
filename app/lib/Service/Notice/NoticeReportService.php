@@ -14,6 +14,7 @@ use OCA\Learning\Db\NoticeAssignmentMapper;
 use OCA\Learning\Db\NoticeDue;
 use OCA\Learning\Db\NoticeDueMapper;
 use OCA\Learning\Db\NoticeMapper;
+use OCA\Learning\Db\NoticeReminderMapper;
 use OCA\Learning\Db\NoticeVersion;
 use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
@@ -23,6 +24,7 @@ use OCA\Learning\Service\ReportPerson;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IAppConfig;
 use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 
@@ -58,6 +60,8 @@ class NoticeReportService {
         private ITimeFactory $timeFactory,
         private LoggerInterface $logger,
         private NoticeAssignmentService $assignments,
+        private ?NoticeReminderMapper $reminderMapper = null,
+        private ?IAppConfig $appConfig = null,
     ) {
     }
 
@@ -67,7 +71,12 @@ class NoticeReportService {
      *
      * @param string|null $status only people with a document in this state (FILTERS; 'left' = people who left)
      * @param int|null $documentId only this document
-     * @return array{documents: list<array<string, mixed>>, rows: list<array<string, mixed>>, groups?: list<array{group_id: mixed, display_name: mixed}>, sync_error: string|null, timezone: string, published: bool}
+     * remind: for the instructors' reminder button, independent of the filters: how many people
+     * a manual reminder would reach now (remindTargets(): assigned now, something open or
+     * overdue, account enabled; 0 for an archived notice, which reminds nobody), when the next
+     * manual reminder is possible (null = now) and whether the notice is archived.
+     *
+     * @return array{documents: list<array<string, mixed>>, rows: list<array<string, mixed>>, groups?: list<array{group_id: mixed, display_name: mixed}>, sync_error: string|null, timezone: string, published: bool, remind: array{open: int, next_possible_at: int|null, archived: bool}}
      * @throws NoticeException invalid_status (400), not_a_notice (404)
      */
     public function build(int $courseId, string $actor, ?string $status = null, ?int $documentId = null): array {
@@ -78,7 +87,7 @@ class NoticeReportService {
         if ($status !== null && !in_array($status, self::FILTERS, true)) {
             throw new NoticeException('invalid_status');
         }
-        $empty = ['documents' => [], 'rows' => [], 'sync_error' => null, 'timezone' => NoticeDeadline::FALLBACK_TIMEZONE, 'published' => false];
+        $empty = ['documents' => [], 'rows' => [], 'sync_error' => null, 'timezone' => NoticeDeadline::FALLBACK_TIMEZONE, 'published' => false, 'remind' => ['open' => 0, 'next_possible_at' => null, 'archived' => false]];
         try {
             $notice = $this->noticeOf($courseId);
             $empty = [
@@ -87,6 +96,7 @@ class NoticeReportService {
                 'sync_error' => $notice->getSyncError(),
                 'timezone' => (string)$notice->getTimezone(),
                 'published' => $notice->getPublishedAt() !== null,
+                'remind' => ['open' => 0, 'next_possible_at' => $this->nextManualRemind($notice), 'archived' => false],
             ];
             $docs = $this->documents($courseId, $course);
             $assignments = $this->assignmentMapper->findByCourse($courseId);
@@ -95,8 +105,26 @@ class NoticeReportService {
             $this->logger->error('Notice report could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
             return $empty;
         }
+        // the reminder button counts everyone a reminder would reach now, whatever the filters
+        // show: the recipients' own rule (remindTargets()), nobody for an archived notice
+        if ($course->getStatus() === 'archived') {
+            $empty['remind']['archived'] = true;
+        } else {
+            try {
+                $active = array_values(array_filter($assignments, static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null));
+                $empty['remind']['open'] = count($this->remindTargets($courseId, $active)['recipients']);
+            } catch (\Throwable $e) {
+                $this->logger->warning('Notice report: who a reminder would reach could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
+            }
+        }
         if ($documentId !== null) {
             $docs = array_values(array_filter($docs, static fn (array $d): bool => $d['document_id'] === $documentId));
+        }
+        $lastReminded = [];
+        try {
+            $lastReminded = $this->reminderMapper?->lastDeliveredByUser($courseId) ?? [];
+        } catch (\Throwable $e) {
+            $this->logger->warning('Notice report: the reminders could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
         }
 
         $documents = [];
@@ -158,7 +186,7 @@ class NoticeReportService {
                 'left_at' => $assignment->getLeftAt(),
                 'left_reason' => $assignment->getLeftReason(),
                 'overall' => $overall,
-                'last_reminded_at' => null,
+                'last_reminded_at' => $lastReminded[$uid] ?? null,
                 'documents' => $cells,
             ];
         }
@@ -331,6 +359,34 @@ class NoticeReportService {
     }
 
     /**
+     * Whom a manual reminder reaches now, and why the others are left out: the one rule for the
+     * remind button's count (build()) and for the reminder itself
+     * (NoticeReminderService::remindManually()), so the number the instructor confirms is the
+     * number reminded. Recipients have something open or overdue (openDues(), no file read) and
+     * an enabled account.
+     *
+     * @param list<NoticeAssignment> $active open periods of the notice
+     * @return array{recipients: array<string, array{due_at: int, document_ids: list<int>}>, skipped_confirmed: int, skipped_disabled: int}
+     */
+    public function remindTargets(int $courseId, array $active): array {
+        $open = $this->openDues($courseId, $active);
+        $recipients = [];
+        $skippedConfirmed = 0;
+        $skippedDisabled = 0;
+        foreach ($active as $assignment) {
+            $uid = (string)$assignment->getUserId();
+            if (!isset($open[$uid])) {
+                $skippedConfirmed++;
+            } elseif ($this->userManager->get($uid)?->isEnabled() !== true) {
+                $skippedDisabled++;
+            } else {
+                $recipients[$uid] = $open[$uid];
+            }
+        }
+        return ['recipients' => $recipients, 'skipped_confirmed' => $skippedConfirmed, 'skipped_disabled' => $skippedDisabled];
+    }
+
+    /**
      * The earliest due date of what is still open or overdue.
      *
      * @param list<array<string, mixed>> $cells
@@ -449,6 +505,14 @@ class NoticeReportService {
             }
         }
         return $states;
+    }
+
+    /** When the next manual reminder is possible (null = now, or the cooldown cannot be read). */
+    private function nextManualRemind(Notice $notice): ?int {
+        if ($this->appConfig === null) {
+            return null;
+        }
+        return NoticeReminderService::nextPossibleAt($notice->getLastManualRemindAt(), NoticeReminderService::cooldownSeconds($this->appConfig), $this->timeFactory->getTime());
     }
 
     private function noticeOf(int $courseId): Notice {

@@ -9,6 +9,7 @@ use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeReminderService;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeSyncService;
 use OCA\Learning\Service\Notice\NoticeUpload;
@@ -33,6 +34,7 @@ class NoticeControllerTest extends TestCase {
     private NoticeAssignmentService&MockObject $assignments;
     private NoticeReportService&MockObject $reports;
     private NoticeSyncService&MockObject $sync;
+    private NoticeReminderService&MockObject $reminders;
 
     protected function setUp(): void {
         $this->request = $this->createMock(IRequest::class);
@@ -41,12 +43,13 @@ class NoticeControllerTest extends TestCase {
         $this->assignments = $this->createMock(NoticeAssignmentService::class);
         $this->reports = $this->createMock(NoticeReportService::class);
         $this->sync = $this->createMock(NoticeSyncService::class);
+        $this->reminders = $this->createMock(NoticeReminderService::class);
         $this->documents->method('maxUploadMb')->willReturn(50);
         $this->documents->method('uploadLimitMb')->willReturn(50);
     }
 
     private function controller(?string $uid = 'owner'): NoticeController {
-        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync);
+        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync, $this->reminders);
     }
 
     public function testWithoutASessionNothingRuns(): void {
@@ -241,5 +244,23 @@ class NoticeControllerTest extends TestCase {
         $this->assignments->expects($this->once())->method('removeAssignee')->with(42, 'ref123', 'owner');
         $this->assignments->method('listAssignees')->willReturn(['assignees' => []]);
         $this->assertSame(200, $this->controller()->removeAssignee(42, 'ref123')->getStatus());
+    }
+
+    public function testRemindAnswersWithTheServersNumbers(): void {
+        $numbers = ['sent' => 3, 'failed' => 0, 'skipped_confirmed' => 2, 'skipped_disabled' => 1, 'next_possible_at' => 1_765_003_601];
+        $this->reminders->expects($this->once())->method('remindManually')->with(42, 'owner')->willReturn($numbers);
+        $response = $this->controller()->remind(42);
+        $this->assertSame([200, $numbers], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testRemindDuringTheCooldownIs429WithTheNextPossibleTime(): void {
+        $this->reminders->method('remindManually')->willThrowException(new NoticeException('cooldown', 429, ['next_possible_at' => 1_765_003_601]));
+        $response = $this->controller()->remind(42);
+        $this->assertSame([429, ['error' => 'cooldown', 'next_possible_at' => 1_765_003_601]], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testALearnerCannotRemind(): void {
+        $this->reminders->method('remindManually')->willThrowException(new ForbiddenException('x'));
+        $this->assertSame(403, $this->controller('lea')->remind(42)->getStatus());
     }
 }

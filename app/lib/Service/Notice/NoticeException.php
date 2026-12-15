@@ -10,7 +10,7 @@ namespace OCA\Learning\Service\Notice;
  */
 class NoticeException extends \RuntimeException {
     /**
-     * @param 400|404|409|413 $status
+     * @param 400|404|409|413|429 $status
      * @param array<string, int|list<string>> $details
      */
     public function __construct(
@@ -25,7 +25,7 @@ class NoticeException extends \RuntimeException {
         return $this->errorCode;
     }
 
-    /** @return 400|404|409|413 */
+    /** @return 400|404|409|413|429 */
     public function status(): int {
         return $this->status;
     }

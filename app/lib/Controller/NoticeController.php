@@ -7,6 +7,7 @@ use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeReminderService;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeSyncService;
@@ -43,6 +44,7 @@ class NoticeController extends Controller {
         private NoticeAssignmentService $assignments,
         private NoticeReportService $reports,
         private NoticeSyncService $sync,
+        private NoticeReminderService $reminders,
     ) {
         parent::__construct($appName, $request);
     }
@@ -316,6 +318,25 @@ class NoticeController extends Controller {
             fn (string $uid): array => $this->reports->build($courseId, $uid, $status !== '' ? $status : null, $document_id > 0 ? $document_id : null),
             'report',
         );
+    }
+
+    /**
+     * Reminds everyone assigned now who has a document open or overdue and an enabled account:
+     * a new bell and activity per person, with the notice's text as the explanation (the sender
+     * adds none). Once per cooldown (default 60 minutes) per notice; nobody to remind uses no
+     * cooldown.
+     *
+     * @param int $courseId the notice course
+     * @return DataResponse<Http::STATUS_OK, array{sent: int, failed: int, skipped_confirmed: int, skipped_disabled: int, next_possible_at: int|null}, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_TOO_MANY_REQUESTS|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: {sent, failed, skipped_confirmed, skipped_disabled, next_possible_at}
+     * 409: not_published, archived
+     * 429: cooldown (with next_possible_at, epoch seconds)
+     */
+    #[NoAdminRequired]
+    #[UserRateLimit(limit: 5, period: 3600)]
+    public function remind(int $courseId): DataResponse {
+        return $this->run(fn (string $uid): array => $this->reminders->remindManually($courseId, $uid), 'remind');
     }
 
     /**

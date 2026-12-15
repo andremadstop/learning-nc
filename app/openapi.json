@@ -5915,6 +5915,11 @@
                                     "ai_allow_internal_network": {
                                         "type": "string",
                                         "default": "no"
+                                    },
+                                    "notice_reminder_offsets": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null
                                     }
                                 }
                             }
@@ -24306,6 +24311,180 @@
                     },
                     "404": {
                         "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/learning/api/notices/{courseId}/remind": {
+            "post": {
+                "operationId": "notice-remind",
+                "summary": "Reminds everyone assigned now who has a document open or overdue and an enabled account: a new bell and activity per person, with the notice's text as the explanation (the sender adds none). Once per cooldown (default 60 minutes) per notice; nobody to remind uses no cooldown.",
+                "tags": [
+                    "notice"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "courseId",
+                        "in": "path",
+                        "description": "the notice course",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "{sent, failed, skipped_confirmed, skipped_disabled, next_possible_at}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "sent",
+                                        "failed",
+                                        "skipped_confirmed",
+                                        "skipped_disabled",
+                                        "next_possible_at"
+                                    ],
+                                    "properties": {
+                                        "sent": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        },
+                                        "failed": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        },
+                                        "skipped_confirmed": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        },
+                                        "skipped_disabled": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        },
+                                        "next_possible_at": {
+                                            "type": "integer",
+                                            "format": "int64",
+                                            "nullable": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "not_published, archived",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "cooldown (with next_possible_at, epoch seconds)",
                         "content": {
                             "application/json": {
                                 "schema": {

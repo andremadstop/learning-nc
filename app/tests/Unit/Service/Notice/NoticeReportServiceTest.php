@@ -15,6 +15,7 @@ use OCA\Learning\Db\NoticeAssignmentMapper;
 use OCA\Learning\Db\NoticeDue;
 use OCA\Learning\Db\NoticeDueMapper;
 use OCA\Learning\Db\NoticeMapper;
+use OCA\Learning\Db\NoticeReminderMapper;
 use OCA\Learning\Db\NoticeVersion;
 use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
@@ -31,6 +32,7 @@ use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IAppConfig;
 use OCP\IUser;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -69,6 +71,11 @@ class NoticeReportServiceTest extends TestCase {
     private bool $noFiles = false;
     /** @var array{0: list<array<string, mixed>>, 1: array<string, list<string>>}|null what linkedGroups() returns; null = it throws */
     private ?array $linked = [[], []];
+    /** @var array<string, int>|null what the reminder outbox says was delivered last; null = no mapper */
+    private ?array $lastReminded = null;
+    /** @var list<string> people whose account is disabled */
+    private array $disabled = [];
+    private string $courseStatus = 'active';
 
     protected function setUp(): void {
         $this->notice = Notice::fromRow(['id' => 1, 'course_id' => 42, 'deadline_days' => 10, 'timezone' => 'Europe/Berlin', 'published_at' => 1000]);
@@ -80,10 +87,13 @@ class NoticeReportServiceTest extends TestCase {
         $this->ledgerTableMissing = false;
         $this->noFiles = false;
         $this->linked = [[], []];
+        $this->lastReminded = null;
+        $this->disabled = [];
+        $this->courseStatus = 'active';
     }
 
     private function service(?string $enrolledAs = 'lea'): NoticeReportService {
-        $course = Course::fromRow(['id' => 42, 'instructor_id' => 'owner', 'course_type' => 'notice', 'open_before_confirm' => true]);
+        $course = Course::fromRow(['id' => 42, 'instructor_id' => 'owner', 'course_type' => 'notice', 'open_before_confirm' => true, 'status' => $this->courseStatus]);
         $courses = $this->createMock(CourseService::class);
         $courses->method('assertInstructorOfCourse')->willReturnCallback(static function (int $id, string $uid) use ($course): Course {
             if ($uid !== 'owner') {
@@ -143,13 +153,19 @@ class NoticeReportServiceTest extends TestCase {
         }
         $users = $this->createMock(IUserManager::class);
         $users->method('get')->willReturnCallback(function (string $uid): IUser {
-            $user = $this->createMock(IUser::class);
+            $user = $this->createMock(NoticeReportTestUser::class);
             $user->method('getDisplayName')->willReturn(ucfirst($uid) . ' Muster');
+            $user->method('isEnabled')->willReturn(!in_array($uid, $this->disabled, true));
             return $user;
         });
         $time = $this->createMock(ITimeFactory::class);
         $time->method('getTime')->willReturn(self::NOW);
-        $confirms = new DocConfirmMapper(new FakeDbConnection([new FakeQueryBuilder(new FakeResult($this->confirmRows))]));
+        // one query per read of the confirmations (the report reads them for its rows and again
+        // for the remind count)
+        $confirms = new DocConfirmMapper(new FakeDbConnection(array_map(
+            fn (): FakeQueryBuilder => new FakeQueryBuilder(new FakeResult($this->confirmRows)),
+            range(1, 4),
+        )));
 
         $assignments = $this->createMock(NoticeAssignmentService::class);
         $assignments->method('linkedGroups')->willReturnCallback(function (int $courseId): array {
@@ -160,9 +176,19 @@ class NoticeReportServiceTest extends TestCase {
             return $this->linked;
         });
 
+        $reminderMapper = null;
+        $appConfig = null;
+        if ($this->lastReminded !== null) {
+            $reminderMapper = $this->createMock(NoticeReminderMapper::class);
+            $reminderMapper->method('lastDeliveredByUser')->willReturnCallback(fn (int $courseId): array => $courseId === 42 ? $this->lastReminded : []);
+            $appConfig = $this->createMock(IAppConfig::class);
+            $appConfig->method('getValueString')->willReturnCallback(static fn (string $app, string $key, string $default): string => $default);
+        }
+
         return new NoticeReportService(
             $courses, $notices, $ledger, $dueMapper, $versions, $dueService, $videos, $docs, $confirms,
             $documentService, $required, $users, $time, $this->createMock(LoggerInterface::class), $assignments,
+            $reminderMapper, $appConfig,
         );
     }
 
@@ -433,4 +459,68 @@ class NoticeReportServiceTest extends TestCase {
         $this->assertSame([], $this->service()->learnerSummaries('lea', [42]), 'a draft: no chip');
         $this->assertSame([], $this->service()->learnerSummaries('lea', [43]), 'a course not asked for: no chip');
     }
+
+    public function testTheReminderButtonCountsEveryoneOpenWhateverTheFilter(): void {
+        $this->assign('lea');                 // overdue
+        $this->assign('max');
+        $this->confirmed('max', 2100);        // on time
+        $this->assign('ida', self::NOW - 10); // left, not counted
+        $this->assign('ben');                 // overdue
+        $this->lastReminded = ['lea' => self::NOW - 7200];
+        $this->notice->setLastManualRemindAt(self::NOW - 600);
+
+        $report = $this->service()->build(42, 'owner', 'on_time');
+
+        $this->assertSame(['open' => 2, 'next_possible_at' => self::NOW - 600 + 3601, 'archived' => false], $report['remind'], 'filtered to on_time, the button still counts lea and ben');
+        $this->assertCount(1, $report['rows']);
+        $all = $this->service()->build(42, 'owner');
+        $last = array_column($all['rows'], 'last_reminded_at', 'member_ref');
+        $this->assertSame(self::NOW - 7200, $last[\OCA\Learning\Service\ReportPerson::memberRef('lea')]);
+        $this->assertNull($last[\OCA\Learning\Service\ReportPerson::memberRef('max')]);
+    }
+
+    public function testWithoutAReminderBeforeTheButtonIsFree(): void {
+        $this->assign('lea');
+        $this->lastReminded = [];
+        $this->assertSame(['open' => 1, 'next_possible_at' => null, 'archived' => false], $this->service()->build(42, 'owner')['remind']);
+    }
+
+    /**
+     * The button counts with the recipients' rule (remindTargets()): a disabled account gets no
+     * reminder, so it is not counted; whether a confirmation counts is judged without the file,
+     * as the reminder judges it, so the number the instructor confirms is the number reminded.
+     */
+    public function testTheReminderButtonCountsOnlyWhomAReminderReaches(): void {
+        $this->assign('lea');                 // overdue
+        $this->assign('off');                 // overdue, account disabled
+        $this->disabled = ['off'];
+        $this->assign('max');
+        $this->confirmed('max', 2100, 'v1');  // the file was edited outside the app since (now v2)
+        $this->lastReminded = [];
+
+        $report = $this->service()->build(42, 'owner');
+
+        $this->assertSame('overdue', self::statuses($report)[ReportPerson::memberRef('max')], 'the report itself reads the file');
+        $this->assertSame(1, $report['remind']['open'], 'only lea: off is disabled, max counts as confirmed for the reminder');
+        $targets = $this->service()->remindTargets(42, array_values(array_filter($this->ledger, static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null)));
+        $this->assertSame(['lea'], array_keys($targets['recipients']));
+        $this->assertSame([1, 1], [$targets['skipped_confirmed'], $targets['skipped_disabled']]);
+    }
+
+    /** An archived notice reminds nobody: the button gets 0 and the reason, not "nobody open". */
+    public function testAnArchivedNoticeOffersNoReminder(): void {
+        $this->assign('lea');                 // overdue
+        $this->lastReminded = [];
+        $this->courseStatus = 'archived';
+
+        $this->assertSame(['open' => 0, 'next_possible_at' => null, 'archived' => true], $this->service()->build(42, 'owner')['remind']);
+    }
+}
+
+/**
+ * The minimal IUser stub of the unit tests (tests/Support/PhpUnitStubs.php) has no isEnabled();
+ * on a real Nextcloud IUser has it.
+ */
+interface NoticeReportTestUser extends IUser {
+    public function isEnabled();
 }

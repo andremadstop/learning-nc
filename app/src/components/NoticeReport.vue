@@ -39,6 +39,32 @@
 				{{ t('learning', 'Noch nicht veröffentlicht: Fristen und Status gibt es ab dem Veröffentlichen.') }}
 			</p>
 
+			<!-- remind everyone with something open: the count ignores the filters (the server's) -->
+			<div v-if="report.published" class="notice-report__remind" data-test="notice-report-remind">
+				<NcButton
+					variant="secondary"
+					:disabled="!canRemind"
+					data-test="notice-report-remind-button"
+					@click="remind">
+					{{ reminding ? t('learning', 'Wird erinnert …') : n('learning', '%n offene Person erinnern', 'Alle %n Offenen erinnern', openToRemind) }}
+				</NcButton>
+				<span v-if="remindArchived" class="notice-report__muted" data-test="notice-report-remind-archived">
+					{{ t('learning', 'Archivierte Aushänge verschicken keine Erinnerungen.') }}
+				</span>
+				<span v-else-if="remindBlockedUntil" class="notice-report__muted" data-test="notice-report-remind-next">
+					{{ t('learning', 'Wieder möglich ab {time}', { time: formatDateTime(remindBlockedUntil) }) }}
+				</span>
+				<span v-else-if="openToRemind === 0" class="notice-report__muted" data-test="notice-report-remind-none">
+					{{ t('learning', 'Niemand hat etwas offen.') }}
+				</span>
+				<p v-if="remindResult" class="notice-report__muted notice-report__remind-result" role="status" data-test="notice-report-remind-result">
+					{{ remindResult }}
+				</p>
+				<p v-if="remindError" class="notice-report__error notice-report__remind-result" role="alert" data-test="notice-report-remind-error">
+					{{ remindError }}
+				</p>
+			</div>
+
 			<div v-for="doc in report.documents" :key="doc.document_id" class="notice-report__document" :data-test="'notice-report-document-' + doc.document_id">
 				<p class="notice-report__doc-title">
 					<strong>{{ doc.title }}</strong>
@@ -72,6 +98,7 @@
 							<th scope="col">{{ t('learning', 'Status') }}</th>
 							<th scope="col">{{ t('learning', 'Bestätigt am') }}</th>
 							<th scope="col">{{ t('learning', 'Version') }}</th>
+							<th scope="col">{{ t('learning', 'Letzte Erinnerung') }}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -89,7 +116,7 @@
 									<span v-if="viaText(row)" class="notice-report__muted notice-report__left" :data-test="'notice-report-via-' + row.member_ref">{{ viaText(row) }}</span>
 								</td>
 								<td>{{ formatDate(row.assigned_at) }}</td>
-								<td colspan="5" class="notice-report__muted">
+								<td colspan="6" class="notice-report__muted">
 									{{ t('learning', 'Noch kein Dokument hochgeladen.') }}
 								</td>
 							</tr>
@@ -116,6 +143,9 @@
 								</td>
 								<td>{{ formatDate(cell.confirmed_at) }}</td>
 								<td>{{ cell.confirmed_version_no ? cell.confirmed_version_no : (cell.last_confirmed_version_no ? t('learning', 'zuletzt {n}', { n: cell.last_confirmed_version_no }) : '') }}</td>
+								<td v-if="index === 0" :rowspan="row.documents.length" :data-test="'notice-report-reminded-' + row.member_ref">
+									{{ formatDateTime(row.last_reminded_at) }}
+								</td>
 							</tr>
 						</template>
 					</tbody>
@@ -132,10 +162,12 @@
 </template>
 
 <script>
-import { translate as t } from '@nextcloud/l10n'
+import { translate as t, translatePlural as n } from '@nextcloud/l10n'
+import { showSuccess } from '@nextcloud/dialogs'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import { NOTICE_REPORT_FILTERS, formatNoticeDate, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeStatusLabel } from '../utils/noticeView.js'
-import { fetchNoticeReport } from '../services/noticeApi.js'
+import { NOTICE_REPORT_FILTERS, formatNoticeDate, formatNoticeDateTime, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeStatusLabel } from '../utils/noticeView.js'
+import { noticeErrorText } from '../utils/noticeErrors.js'
+import { fetchNoticeReport, remindNotice } from '../services/noticeApi.js'
 
 /**
  * Course type "notice": who has confirmed what, and by when. Per document the current version,
@@ -170,7 +202,32 @@ export default {
 			allDocuments: [],
 			filters: NOTICE_REPORT_FILTERS,
 			seq: 0,
+			reminding: false,
+			remindResult: '',
+			remindError: '',
+			// moves on by itself, so "wieder möglich ab" ends when its time has come
+			nowMs: Date.now(),
+			clock: null,
 		}
+	},
+
+	computed: {
+		// people assigned now with something open or overdue, whatever the filters show
+		openToRemind() {
+			return this.report?.remind?.open ?? 0
+		},
+		// the next manual reminder is possible from then (unix seconds), or null = now
+		remindBlockedUntil() {
+			const next = this.report?.remind?.next_possible_at
+			return next && next * 1000 > this.nowMs ? next : null
+		},
+		// an archived notice reminds nobody (the server refuses), so the button is not offered
+		remindArchived() {
+			return this.report?.remind?.archived === true
+		},
+		canRemind() {
+			return !this.reminding && !this.remindArchived && this.openToRemind > 0 && !this.remindBlockedUntil
+		},
 	},
 
 	watch: {
@@ -181,10 +238,16 @@ export default {
 
 	mounted() {
 		this.load()
+		this.clock = setInterval(() => { this.nowMs = Date.now() }, 30000)
+	},
+
+	beforeUnmount() {
+		clearInterval(this.clock)
 	},
 
 	methods: {
 		t,
+		n,
 		statusLabel: noticeStatusLabel,
 		barParts: noticeBarParts,
 
@@ -207,6 +270,65 @@ export default {
 			const text = t('learning', 'ausgeschieden am {date}', { date: this.formatDate(row.left_at) })
 			const reason = noticeLeftReasonLabel(row.left_reason ?? null)
 			return reason ? text + ' (' + reason + ')' : text
+		},
+
+		formatDateTime(seconds) {
+			return formatNoticeDateTime(seconds, this.report?.timezone)
+		},
+
+		/**
+		 * "Remind everyone who has not confirmed": asks first, then shows the server's numbers
+		 * (never its own count); during the cooldown the server says from when it is possible.
+		 */
+		async remind() {
+			if (!this.canRemind) return
+			const count = this.openToRemind
+			if (!window.confirm(n('learning', '%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?', '%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?', count))) {
+				return
+			}
+			this.reminding = true
+			this.remindResult = ''
+			this.remindError = ''
+			try {
+				const result = await remindNotice(this.courseId)
+				let text = t('learning', 'Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.', {
+					sent: result?.sent ?? 0,
+					confirmed: result?.skipped_confirmed ?? 0,
+					disabled: result?.skipped_disabled ?? 0,
+				})
+				if (result?.failed) {
+					text += ' ' + t('learning', 'Nicht zustellbar: {failed}.', { failed: result.failed })
+				}
+				this.remindResult = text
+				showSuccess(text)
+				if (this.report) {
+					this.report.remind = { ...(this.report.remind || {}), next_possible_at: result?.next_possible_at ?? null }
+				}
+				this.nowMs = Date.now()
+				await this.load()
+			} catch (e) {
+				const status = e?.response?.status
+				const next = e?.response?.data?.next_possible_at
+				if (status === 429 && next) {
+					if (this.report) {
+						this.report.remind = { ...(this.report.remind || {}), next_possible_at: next }
+					}
+					this.nowMs = Date.now()
+					this.remindError = t('learning', 'Erinnern ist wieder möglich ab {time}.', { time: this.formatDateTime(next) })
+				} else if (status === 429) {
+					this.remindError = t('learning', 'Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.')
+				} else if (e?.response?.data?.error === 'archived') {
+					// archived meanwhile: the shared text is about the group sync, this is about reminders
+					this.remindError = t('learning', 'Archivierte Aushänge verschicken keine Erinnerungen.')
+					if (this.report) {
+						this.report.remind = { ...(this.report.remind || {}), archived: true, open: 0 }
+					}
+				} else {
+					this.remindError = noticeErrorText(e)
+				}
+			} finally {
+				this.reminding = false
+			}
 		},
 
 		documentTitle(documentId) {
@@ -237,6 +359,11 @@ export default {
 					groups: Array.isArray(report?.groups) ? report.groups : [],
 					timezone: report?.timezone || '',
 					sync_error: typeof report?.sync_error === 'string' ? report.sync_error : null,
+					remind: {
+						open: Number(report?.remind?.open) || 0,
+						next_possible_at: Number(report?.remind?.next_possible_at) || null,
+						archived: report?.remind?.archived === true,
+					},
 				}
 				if (this.documentId === null) {
 					this.allDocuments = this.report.documents
@@ -252,6 +379,17 @@ export default {
 </script>
 
 <style scoped>
+.notice-report__remind {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+}
+
+.notice-report__remind-result {
+	flex-basis: 100%;
+}
+
 .notice-report {
 	display: flex;
 	flex-direction: column;

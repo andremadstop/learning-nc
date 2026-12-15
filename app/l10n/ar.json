@@ -4419,6 +4419,35 @@
         "Aushänge zum Lesen und Bestätigen": "إعلانات للقراءة والتأكيد",
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s: يرجى القراءة والتأكيد قبل %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s: نسخة جديدة، يرجى القراءة والتأكيد قبل %2$s",
-        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "تذكير – %1$s: يرجى القراءة والتأكيد قبل %2$s"
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "تذكير – %1$s: يرجى القراءة والتأكيد قبل %2$s",
+        "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
+            "تذكير المعلّقين (%n)",
+            "تذكير المعلّقين (%n)",
+            "تذكير المعلّقين (%n)",
+            "تذكير المعلّقين (%n)",
+            "تذكير المعلّقين (%n)",
+            "تذكير المعلّقين (%n)"
+        ],
+        "Aushänge: Erinnerungen (Tage vor der Frist)": "الإعلانات: التذكيرات (أيام قبل الموعد النهائي)",
+        "Der Aushang ist noch nicht veröffentlicht.": "لم يُنشر الإعلان بعد.",
+        "Erinnern ist wieder möglich ab {time}.": "يمكن التذكير مجددًا اعتبارًا من {time}.",
+        "Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.": "تم التذكير: {sent}. لم يتم التذكير: {confirmed} أكّدوا بالفعل، {disabled} معطّلون.",
+        "Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.": "أُرسلت تذكيرات كثيرة جدًا للتو. يُرجى المحاولة لاحقًا.",
+        "Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.": "ينطبق على الإعلانات التي ليس لها إعداد خاص. خمس قيم كحد أقصى من 0 إلى 60، مفصولة بفواصل؛ 0 = في يوم الموعد النهائي. فارغ = 3,0.",
+        "Letzte Erinnerung": "آخر تذكير",
+        "Nicht zustellbar: {failed}.": "تعذّر التسليم: {failed}.",
+        "Niemand hat etwas offen.": "لا يوجد لدى أحد شيء معلّق.",
+        "Wieder möglich ab {time}": "ممكن مجددًا اعتبارًا من {time}",
+        "Wird erinnert …": "جارٍ التذكير …",
+        "_%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_::_%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_": [
+            "لدى %n شخص شيء معلّق وسيتلقّى تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟",
+            "لدى %n شخص شيء معلّق وسيتلقّى تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟",
+            "لدى %n شخصين شيء معلّق. سيتلقّيان تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟",
+            "لدى %n أشخاص شيء معلّق. سيتلقّون تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟",
+            "لدى %n شخصًا شيء معلّق. سيتلقّون تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟",
+            "لدى %n شخص شيء معلّق. سيتلقّون تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟"
+        ],
+        "Archivierte Aushänge verschicken keine Erinnerungen.": "الإعلانات المؤرشفة لا ترسل تذكيرات.",
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "لن تُرسل بعد الآن أي تذكيرات بالموعد النهائي."
     }
 }

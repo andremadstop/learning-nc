@@ -179,3 +179,15 @@ export async function fetchNoticeReport(courseId, { status = '', documentId = nu
 	const response = await axios.get(generateUrl('/apps/learning/api/notices/{courseId}/report', { courseId }), { params })
 	return response.data
 }
+
+/**
+ * Reminds everyone assigned now who has a document open or overdue (once per cooldown; 429 with
+ * next_possible_at during it).
+ *
+ * @param {number} courseId - the notice course
+ * @return {Promise<{sent: number, failed: number, skipped_confirmed: number, skipped_disabled: number, next_possible_at: number|null}>} what the server did
+ */
+export async function remindNotice(courseId) {
+	const response = await axios.post(generateUrl('/apps/learning/api/notices/{courseId}/remind', { courseId }))
+	return response.data
+}

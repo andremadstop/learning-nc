@@ -29,6 +29,30 @@ export function formatNoticeDate(seconds, timeZone, locale) {
 	return date.toLocaleDateString(tag)
 }
 
+/**
+ * A moment (date and time) in the notice's timezone, e.g. when the next manual reminder is
+ * possible. An unknown or missing timezone falls back to the reader's own.
+ *
+ * @param {number|null} seconds - unix seconds
+ * @param {string} [timeZone] - the notice timezone (IANA name)
+ * @param {string} [locale] - defaults to the Nextcloud locale
+ * @return {string} '' without a time
+ */
+export function formatNoticeDateTime(seconds, timeZone, locale) {
+	if (!seconds) return ''
+	const date = new Date(seconds * 1000)
+	const tag = intlLocale(locale || getCanonicalLocale())
+	const options = { dateStyle: 'short', timeStyle: 'short' }
+	if (timeZone) {
+		try {
+			return date.toLocaleString(tag, { ...options, timeZone })
+		} catch (e) {
+			// an unknown timezone: the reader's own
+		}
+	}
+	return date.toLocaleString(tag, options)
+}
+
 /** The states the server names (NoticeStatus), worst first, and 'left' for the report filter. */
 export const NOTICE_STATUSES = Object.freeze(['overdue', 'open', 'late', 'on_time'])
 export const NOTICE_REPORT_FILTERS = Object.freeze(['overdue', 'open', 'late', 'on_time', 'left'])

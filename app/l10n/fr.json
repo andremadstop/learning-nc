@@ -4367,6 +4367,27 @@
         "Aushänge zum Lesen und Bestätigen": "Avis à lire et à confirmer",
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s : veuillez lire et confirmer d’ici le %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s : nouvelle version, veuillez lire et confirmer d’ici le %2$s",
-        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Rappel – %1$s : veuillez lire et confirmer d’ici le %2$s"
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Rappel – %1$s : veuillez lire et confirmer d’ici le %2$s",
+        "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
+            "Relancer %n personne en attente",
+            "Relancer les %n personnes en attente"
+        ],
+        "Aushänge: Erinnerungen (Tage vor der Frist)": "Avis : rappels (jours avant l’échéance)",
+        "Der Aushang ist noch nicht veröffentlicht.": "L’avis n’est pas encore publié.",
+        "Erinnern ist wieder möglich ab {time}.": "Une nouvelle relance est possible à partir de {time}.",
+        "Erinnert: {sent}. Nicht erinnert: {confirmed} bereits bestätigt, {disabled} deaktiviert.": "Relancés : {sent}. Non relancés : {confirmed} déjà confirmés, {disabled} désactivés.",
+        "Gerade wurde zu oft erinnert. Bitte versuche es später noch einmal.": "Trop de relances viennent d’être envoyées. Veuillez réessayer plus tard.",
+        "Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.": "S’applique aux avis sans réglage propre. Au plus 5 valeurs de 0 à 60, séparées par des virgules ; 0 = le jour de l’échéance. Vide = 3,0.",
+        "Letzte Erinnerung": "Dernière relance",
+        "Nicht zustellbar: {failed}.": "Non distribuables : {failed}.",
+        "Niemand hat etwas offen.": "Personne n’a rien en attente.",
+        "Wieder möglich ab {time}": "De nouveau possible à partir de {time}",
+        "Wird erinnert …": "Relance en cours …",
+        "_%n Person hat noch etwas offen und bekommt eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_::_%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?_": [
+            "%n personne a encore quelque chose en attente et recevra un rappel avec le texte de l’avis. Relancer maintenant ?",
+            "%n personnes ont encore quelque chose en attente. Elles recevront un rappel avec le texte de l’avis. Relancer maintenant ?"
+        ],
+        "Archivierte Aushänge verschicken keine Erinnerungen.": "Les avis archivés n’envoient plus de rappels.",
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Plus aucun rappel d’échéance n’est envoyé."
     }
 }

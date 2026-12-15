@@ -10,6 +10,8 @@ use OCA\Learning\Service\Llm\ApiKeyStore;
 use OCA\Learning\Service\Llm\ConnectionStore;
 use OCA\Learning\Service\RoleService;
 use OCA\Learning\Service\TranslationService;
+use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataResponse;
@@ -84,6 +86,9 @@ class SettingsController extends Controller {
             'allow_course_instructor_fallback' => $this->config->getAppValue('learning', 'allow_course_instructor_fallback', 'no'),
             'exam_attempt_limit_per_day' => (int)$this->config->getAppValue('learning', 'exam_attempt_limit_per_day', '5'),
             'exam_attempt_cooldown_minutes' => (int)$this->config->getAppValue('learning', 'exam_attempt_cooldown_minutes', '10'),
+            // Notices: the reminder days before the due day for notices without their own
+            // (NoticeService::effectiveReminderOffsets()); an unreadable value counts as the default.
+            'notice_reminder_offsets' => $this->noticeReminderOffsets(),
             // The key the Gemini connection actually uses: after the upgrade it is in the encrypted
             // slot, and the plaintext `gemini_api_key` is gone.
             // An OpenAI-compatible key is bound to its endpoint (see saveAdmin()), so only that slot
@@ -119,6 +124,16 @@ class SettingsController extends Controller {
             'audit_anchor_status'           => (string)$liveness['last_anchor_status'],
             'audit_is_overdue'              => (bool)$liveness['is_overdue'],
         ]);
+    }
+
+    /** The default reminder days of notices as stored, normalised; the default when unreadable. */
+    private function noticeReminderOffsets(): string {
+        try {
+            return NoticeService::normalizeReminderOffsets($this->config->getAppValue('learning', 'notice_reminder_offsets', NoticeService::DEFAULT_REMINDER_OFFSETS))
+                ?? NoticeService::DEFAULT_REMINDER_OFFSETS;
+        } catch (NoticeException $e) {
+            return NoticeService::DEFAULT_REMINDER_OFFSETS;
+        }
     }
 
     /**
@@ -204,8 +219,20 @@ class SettingsController extends Controller {
         string $ai_ollama_url = 'http://localhost:11434',
         string $ai_ollama_model = 'llama3',
         string $ai_enabled = 'no',
-        string $ai_allow_internal_network = 'no'
+        string $ai_allow_internal_network = 'no',
+        ?string $notice_reminder_offsets = null
     ): DataResponse {
+        // Notices: the default reminder days (null = unchanged, '' = back to 3 and 0). Checked
+        // before anything is written, so an invalid value saves nothing.
+        $noticeOffsets = null;
+        if ($notice_reminder_offsets !== null) {
+            try {
+                $noticeOffsets = NoticeService::normalizeReminderOffsets($notice_reminder_offsets) ?? NoticeService::DEFAULT_REMINDER_OFFSETS;
+            } catch (NoticeException $e) {
+                return new DataResponse(['error' => 'invalid_reminder_offsets'], Http::STATUS_BAD_REQUEST);
+            }
+        }
+
         // Validate the AI connection before anything is written: an invalid one must not leave a
         // half-saved form behind.
         // 5.7.0 offers only the backends 5.5 had. Anything else is an error, not Gemini: a silent
@@ -274,6 +301,10 @@ class SettingsController extends Controller {
         $this->config->setAppValue('learning', 'allow_course_instructor_fallback', $allow_course_instructor_fallback === 'yes' ? 'yes' : 'no');
         $this->config->setAppValue('learning', 'exam_attempt_limit_per_day', (string)max(1, min(50, $exam_attempt_limit_per_day)));
         $this->config->setAppValue('learning', 'exam_attempt_cooldown_minutes', (string)max(0, min(1440, $exam_attempt_cooldown_minutes)));
+
+        if ($noticeOffsets !== null) {
+            $this->config->setAppValue('learning', 'notice_reminder_offsets', $noticeOffsets);
+        }
 
         $this->config->setAppValue('learning', 'ai_provider', $provider);
         $this->config->setAppValue('learning', 'ai_ollama_url', $ollamaUrl);

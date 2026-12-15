@@ -215,7 +215,8 @@ describe('API contract: request bodies (frontend ↔ openapi.json)', () => {
 	})
 })
 
-const CHECKED_FLOOR = 131
+const CHECKED_FLOOR = 132
+// 15.12.2026: floor 131 → 132 (POST notices/{courseId}/remind).
 // 15.12.2026: floor 130 → 131 (POST notices/{courseId}/sync; the assignees call now also sends groupIds).
 // 14.12.2026: floor 129 → 130 (POST notices/{courseId}/assignees with {userIds}).
 // 14.12.2026: floor 127 → 129 (the notice settings and publish calls); bodyVariable 32 → 34 (the two
