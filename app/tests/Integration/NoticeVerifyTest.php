@@ -22,6 +22,7 @@ use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\RoleService;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\File;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
@@ -122,12 +123,11 @@ final class NoticeVerifyTest extends TestCase {
         $this->assertSame(Command::SUCCESS, $this->verify()['exit']);
 
         // 2. the evidence copy of version 1 with other bytes
-        $evidence = Server::get(NoticeEvidenceStore::class);
-        $this->putEvidence($evidence, hash('sha256', self::V1), self::V1 . 'x');
+        $this->corruptEvidence(hash('sha256', self::V1), self::V1 . 'x');
         $red = $this->verify();
         $this->assertSame(Command::FAILURE, $red['exit']);
         $this->assertSame(['Document ' . $docId . ' version 1: the evidence copy does not have the recorded sha256'], $red['json']['failures']);
-        $this->putEvidence($evidence, hash('sha256', self::V1), self::V1);
+        $this->corruptEvidence(hash('sha256', self::V1), self::V1);
         $this->assertSame(Command::SUCCESS, $this->verify()['exit']);
 
         // 3. a confirmation nobody logged
@@ -192,16 +192,13 @@ final class NoticeVerifyTest extends TestCase {
             ->executeStatement();
     }
 
-    /** Replaces the stored copy (put() replaces a copy of another size). */
-    private function putEvidence(NoticeEvidenceStore $evidence, string $sha, string $bytes): void {
-        $stream = fopen('php://memory', 'r+');
-        $this->assertNotFalse($stream);
-        fwrite($stream, $bytes);
-        rewind($stream);
-        $evidence->put((int)$this->courseId, $sha, $stream, strlen($bytes));
-        if (is_resource($stream)) {
-            fclose($stream); // the storage may already have closed it
-        }
+    /**
+     * Writes $bytes over the stored copy, past the store: put() refuses bytes that are not the
+     * named ones, so damage on disk is simulated in the app data folder itself.
+     */
+    private function corruptEvidence(string $sha, string $bytes): void {
+        Server::get(IAppDataFactory::class)->get('learning')->getFolder(NoticeEvidenceStore::FOLDER_PREFIX . (int)$this->courseId)
+            ->getFile($sha)->putContent($bytes);
     }
 
     private function ownerFile(int $docId): File {
