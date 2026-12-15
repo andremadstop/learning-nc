@@ -115,10 +115,12 @@ class DocConfirmMapper {
                 }
                 $noticeVersionNo = isset($row['notice_version_no']) ? (int)$row['notice_version_no'] : null;
                 $known = $latest[$uid][$cid] ?? null;
-                // newest by time; within one second (a document required again has a new content
-                // id, so two rows can share it) the higher notice version wins
-                if ($known === null || $at > $known['confirmed_at']
-                    || ($at === $known['confirmed_at'] && ($noticeVersionNo ?? 0) > ($known['notice_version_no'] ?? 0))) {
+                // the highest notice version, then the newest of it (Codex review: a delayed
+                // confirmation of an older version, committed after one of the latest, must not
+                // displace it; the version, not the time, says what was confirmed)
+                $knownNo = $known === null ? null : ($known['notice_version_no'] ?? 0);
+                if ($known === null || ($noticeVersionNo ?? 0) > $knownNo
+                    || (($noticeVersionNo ?? 0) === $knownNo && $at > $known['confirmed_at'])) {
                     $latest[$uid][$cid] = [
                         'confirmed_at' => $at,
                         'doc_version' => $row['doc_version'] !== null ? (string)$row['doc_version'] : null,

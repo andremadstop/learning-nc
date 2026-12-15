@@ -438,7 +438,10 @@ class RequiredDocumentService {
             if ($e->getReason() !== \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
                 throw $e;
             }
-            // A second click within the same second: the first one recorded it.
+            // A second click within the same second: the first one recorded it. Known limit
+            // (Codex review): the unique index is (user, content, second), so a confirmation of a
+            // new version in the very second of one of the previous version is not stored either;
+            // the person is asked again and confirms once more.
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;

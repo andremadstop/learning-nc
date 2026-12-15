@@ -72,6 +72,24 @@ class DocConfirmMapperTest extends TestCase {
         ], $opens->lastOpens(9, 'anna', [12, 13], true));
     }
 
+    /**
+     * Codex review: a confirmation of version 1 whose request was delayed is committed after one
+     * of version 2. The version says what was confirmed: the later row of the older version does
+     * not displace it; among rows of one version the newest is taken.
+     */
+    public function testADelayedConfirmationOfAnOlderVersionDoesNotDisplaceTheLatest(): void {
+        $rows = [
+            ['user_id' => 'anna', 'content_id' => 31, 'document_id' => 12, 'confirmed_at' => 4990, 'doc_version' => 'v2', 'notice_version_no' => 2],
+            ['user_id' => 'anna', 'content_id' => 31, 'document_id' => 12, 'confirmed_at' => 5007, 'doc_version' => 'v2', 'notice_version_no' => 2],
+            ['user_id' => 'anna', 'content_id' => 31, 'document_id' => 12, 'confirmed_at' => 5009, 'doc_version' => 'v1', 'notice_version_no' => 1], // the delayed one
+        ];
+        $mapper = new DocConfirmMapper(new FakeDbConnection([new FakeQueryBuilder(new FakeResult($rows))]));
+        $this->assertSame(
+            ['anna' => [31 => ['confirmed_at' => 5007, 'doc_version' => 'v2', 'notice_version_no' => 2]]],
+            $mapper->latestByUsers(9, ['anna'], [31 => 12], true),
+        );
+    }
+
     /** Rule 5: a regular course never reads the column, and its rows keep their shape. */
     public function testARegularCourseDoesNotReadTheNoticeVersionNumber(): void {
         $confirms = new FakeQueryBuilder(new FakeResult([
