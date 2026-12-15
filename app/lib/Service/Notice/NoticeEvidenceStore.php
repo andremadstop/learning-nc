@@ -73,38 +73,36 @@ class NoticeEvidenceStore {
     }
 
     /**
-     * A copy of $source (spilling to a temporary file past 2 MiB), rewound, once its bytes are
-     * known to be $sha256 with $size bytes.
+     * A copy of $source (spilling to a temporary file past 2 MiB), rewound, once the bytes of the
+     * copy itself are known to be $sha256 with $size bytes. The copy is hashed, not the source
+     * (Codex review): a write that fails or stops short (temporary storage full) then shows as a
+     * mismatch instead of a short copy under the right name.
      *
      * @param resource $source
      * @return resource
-     * @throws \RuntimeException a read failed, or the bytes are other ones
+     * @throws \RuntimeException the copy failed, or its bytes are other ones
      */
     private static function verifiedSnapshot($source, string $sha256, int $size) {
         $snapshot = fopen('php://temp/maxmemory:2097152', 'w+b');
         if ($snapshot === false) {
             throw new \RuntimeException('Cannot open a snapshot for the evidence copy');
         }
-        $hash = hash_init('sha256');
-        $read = 0;
-        while (!feof($source)) {
-            $chunk = fread($source, 1 << 20);
-            if ($chunk === false) {
-                fclose($snapshot);
-                throw new \RuntimeException('The notice document could not be read for its evidence copy');
+        try {
+            if (stream_copy_to_stream($source, $snapshot) === false || !rewind($snapshot)) {
+                throw new \RuntimeException('The notice document could not be copied for its evidence copy');
             }
-            if ($chunk === '') {
-                continue;
+            $hash = hash_init('sha256');
+            $read = hash_update_stream($hash, $snapshot);
+            if ($read !== $size || !hash_equals($sha256, hash_final($hash))) {
+                throw new \RuntimeException('The bytes read for the evidence copy are not the ones hashed (the file changed meanwhile)');
             }
-            hash_update($hash, $chunk);
-            $read += strlen($chunk);
-            fwrite($snapshot, $chunk);
-        }
-        if ($read !== $size || !hash_equals($sha256, hash_final($hash))) {
+            if (!rewind($snapshot)) {
+                throw new \RuntimeException('The evidence snapshot cannot be rewound');
+            }
+        } catch (\Throwable $e) {
             fclose($snapshot);
-            throw new \RuntimeException('The bytes read for the evidence copy are not the ones hashed (the file changed meanwhile)');
+            throw $e;
         }
-        rewind($snapshot);
         return $snapshot;
     }
 

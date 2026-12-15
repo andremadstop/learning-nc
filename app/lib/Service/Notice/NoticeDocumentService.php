@@ -297,7 +297,13 @@ class NoticeDocumentService {
                 if (!is_resource($stream)) {
                     throw new \RuntimeException('The notice document cannot be read');
                 }
-                $this->evidence->put($courseId, $sha, $stream, $size);
+                try {
+                    $this->evidence->put($courseId, $sha, $stream, $size);
+                } finally {
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                    }
+                }
             }
         } else {
             if ($upload === null) {
