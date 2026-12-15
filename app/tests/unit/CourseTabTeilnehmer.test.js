@@ -363,6 +363,23 @@ describe('CourseTabTeilnehmer notice co-instructors', () => {
 		return { host, app }
 	}
 
+	it('shows no sub-tab bar with a single pill in a notice, but keeps it in a normal course', async () => {
+		const notice = await mountMembers({ is_instructor: true, course_type: 'notice', mode_config: {} })
+		try {
+			expect(notice.host.querySelector('.teilnehmer-subnav')).toBeNull()
+		} finally {
+			notice.app.unmount()
+			notice.host.remove()
+		}
+		const course = await mountMembers({ is_instructor: true, mode_config: {} })
+		try {
+			expect(course.host.querySelector('.teilnehmer-subnav')).not.toBeNull()
+		} finally {
+			course.app.unmount()
+			course.host.remove()
+		}
+	})
+
 	it('lists only co-instructors, without role toggle, role badge or enrolment date, and the picker adds instructors only', async () => {
 		const { host, app } = await mountMembers({ is_instructor: true, course_type: 'notice', mode_config: {} })
 		try {
