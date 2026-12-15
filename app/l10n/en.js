@@ -4390,5 +4390,9 @@ OC.L10N.register(
     "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "Applies to exams that count. The withheld answers never leave the server. Where the course offers training, practice exams or the AI assistant on the same questions, the solutions remain visible there.",
     "This course shows only the score after an exam, no questions or answers." : "This course shows only the score after an exam, no questions or answers.",
     "This course shows which questions were wrong, but not the correct answers." : "This course shows which questions were wrong, but not the correct answers.",
+    "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut." : "Open the document, read it and confirm that you have read it. You can confirm only after opening it. When a new version comes, you confirm it again.",
+    "Dokument öffnen, lesen und bestätigen." : "Open, read and confirm the document.",
+    "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "This is the document that everyone assigned reads and confirms. With a new version, everyone confirms again. Who has confirmed is under Assignment & report.",
+    "Dokument und neue Versionen verwalten." : "Manage the document and its new versions.",
 },
 "nplurals=2; plural=(n != 1);");

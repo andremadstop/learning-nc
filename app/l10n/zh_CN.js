@@ -4390,5 +4390,9 @@ OC.L10N.register(
     "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "适用于计分考试。被隐藏的答案不会离开服务器。如果课程在相同题目上提供训练、模拟考试或 AI 助手，那里仍可看到答案。",
     "This course shows only the score after an exam, no questions or answers." : "本课程考试后仅显示分数，不显示题目和答案。",
     "This course shows which questions were wrong, but not the correct answers." : "本课程会显示哪些题答错了，但不显示正确答案。",
+    "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut." : "打开文档，阅读后确认你已读过。只有打开后才能确认。有新版本时，需要再次确认。",
+    "Dokument öffnen, lesen und bestätigen." : "打开、阅读并确认文档。",
+    "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "这里是所有被分配者需要阅读并确认的文档。发布新版本后，所有人需重新确认。谁已确认，可在“分配与报告”中查看。",
+    "Dokument und neue Versionen verwalten." : "管理文档及其新版本。",
 },
 "nplurals=1; plural=0;");

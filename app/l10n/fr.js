@@ -4390,5 +4390,9 @@ OC.L10N.register(
     "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "S’applique aux examens qui comptent. Les réponses retenues ne quittent jamais le serveur. Là où le cours propose l’entraînement, des examens blancs ou l’assistant IA sur les mêmes questions, les solutions y restent visibles.",
     "This course shows only the score after an exam, no questions or answers." : "Ce cours n’affiche que le score après un examen, sans questions ni réponses.",
     "This course shows which questions were wrong, but not the correct answers." : "Ce cours indique quelles questions étaient fausses, mais pas les bonnes réponses.",
+    "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut." : "Ouvrez le document, lisez-le et confirmez que vous l’avez lu. Vous ne pouvez confirmer qu’après l’avoir ouvert. Si une nouvelle version arrive, vous la confirmez à nouveau.",
+    "Dokument öffnen, lesen und bestätigen." : "Ouvrir, lire et confirmer le document.",
+    "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "Voici le document que toutes les personnes affectées lisent et confirment. Avec une nouvelle version, tout le monde confirme à nouveau. Qui a confirmé figure sous Affectation et rapport.",
+    "Dokument und neue Versionen verwalten." : "Gérer le document et ses nouvelles versions.",
 },
 "nplurals=2; plural=(n > 1);");

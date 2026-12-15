@@ -4501,6 +4501,10 @@
         "Nur die Punktzahl": "النتيجة فقط",
         "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "ينطبق على الامتحانات المحتسبة. لا تغادر الإجابات المحجوبة الخادم. وحيث يتيح المقرر التدريب أو الامتحانات التجريبية أو المساعد الذكي على الأسئلة نفسها، تبقى الحلول ظاهرة هناك.",
         "This course shows only the score after an exam, no questions or answers.": "يعرض هذا المقرر النتيجة فقط بعد الامتحان، دون الأسئلة أو الإجابات.",
-        "This course shows which questions were wrong, but not the correct answers.": "يعرض هذا المقرر الأسئلة الخاطئة، لكن ليس الإجابات الصحيحة."
+        "This course shows which questions were wrong, but not the correct answers.": "يعرض هذا المقرر الأسئلة الخاطئة، لكن ليس الإجابات الصحيحة.",
+        "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut.": "افتح المستند واقرأه وأكّد أنك قرأته. لا يمكنك التأكيد إلا بعد فتحه. عند صدور نسخة جديدة تؤكّدها من جديد.",
+        "Dokument öffnen, lesen und bestätigen.": "افتح المستند واقرأه وأكّده.",
+        "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.": "هذا هو المستند الذي يقرؤه ويؤكّده جميع المعيَّنين. مع كل نسخة جديدة يؤكّد الجميع من جديد. من أكّد يظهر في «التعيين والتقرير».",
+        "Dokument und neue Versionen verwalten.": "إدارة المستند ونسخه الجديدة."
     }
 }

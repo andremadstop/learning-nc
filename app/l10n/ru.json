@@ -4453,6 +4453,10 @@
         "Nur die Punktzahl": "Только результат",
         "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.": "Действует для зачётных экзаменов. Скрытые ответы не покидают сервер. Если курс предлагает тренировку, пробные экзамены или ИИ-ассистента по тем же вопросам, решения там остаются видны.",
         "This course shows only the score after an exam, no questions or answers.": "В этом курсе после экзамена показывается только результат, без вопросов и ответов.",
-        "This course shows which questions were wrong, but not the correct answers.": "В этом курсе показывается, какие вопросы были неверны, но не правильные ответы."
+        "This course shows which questions were wrong, but not the correct answers.": "В этом курсе показывается, какие вопросы были неверны, но не правильные ответы.",
+        "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut.": "Откройте документ, прочитайте его и подтвердите, что прочитали. Подтвердить можно только после открытия. Если выйдет новая версия, подтвердите её снова.",
+        "Dokument öffnen, lesen und bestätigen.": "Открыть, прочитать и подтвердить документ.",
+        "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.": "Здесь находится документ, который читают и подтверждают все назначенные. С новой версией все подтверждают заново. Кто подтвердил, видно в разделе «Назначение и отчёт».",
+        "Dokument und neue Versionen verwalten.": "Управлять документом и его новыми версиями."
     }
 }

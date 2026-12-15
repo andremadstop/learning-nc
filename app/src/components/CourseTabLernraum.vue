@@ -1,6 +1,6 @@
 <template>
 	<div class="course-tab-lernraum">
-		<div class="lernraum-subnav" role="tablist" @keydown="moveTablistFocus" :aria-label="t('learning', 'Lernraum Bereiche')">
+		<div v-if="!isNotice || visibleSubTabs.length > 1" class="lernraum-subnav" role="tablist" @keydown="moveTablistFocus" :aria-label="t('learning', 'Lernraum Bereiche')">
 			<button
 				v-for="tab in visibleSubTabs"
 				:key="tab.id"

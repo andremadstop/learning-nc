@@ -4390,5 +4390,9 @@ OC.L10N.register(
     "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "Діє для залікових іспитів. Приховані відповіді не залишають сервер. Якщо курс пропонує тренування, пробні іспити чи ШІ-асистента з тими самими питаннями, розв’язки там і далі видно.",
     "This course shows only the score after an exam, no questions or answers." : "У цьому курсі після іспиту показується лише результат, без питань і відповідей.",
     "This course shows which questions were wrong, but not the correct answers." : "У цьому курсі показується, які питання були хибними, але не правильні відповіді.",
+    "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut." : "Відкрийте документ, прочитайте його й підтвердьте, що прочитали. Підтвердити можна лише після відкриття. Якщо вийде нова версія, підтвердьте її знову.",
+    "Dokument öffnen, lesen und bestätigen." : "Відкрити, прочитати й підтвердити документ.",
+    "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "Тут лежить документ, який читають і підтверджують усі призначені. З новою версією всі підтверджують знову. Хто підтвердив, видно в розділі «Призначення і звіт».",
+    "Dokument und neue Versionen verwalten." : "Керувати документом і його новими версіями.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

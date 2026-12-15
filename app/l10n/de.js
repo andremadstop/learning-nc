@@ -4390,5 +4390,9 @@ OC.L10N.register(
     "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen." : "Gilt für Prüfungen, die zählen. Die zurückgehaltenen Antworten verlassen den Server nicht. Wo der Kurs Training, Übungsprüfungen oder den KI-Assistenten auf denselben Fragen anbietet, sind die Lösungen dort weiter zu sehen.",
     "This course shows only the score after an exam, no questions or answers." : "In diesem Kurs zeigt die Prüfung danach nur die Punktzahl, keine Fragen und keine Antworten.",
     "This course shows which questions were wrong, but not the correct answers." : "In diesem Kurs zeigt die Prüfung danach, welche Fragen falsch waren, aber nicht die richtigen Antworten.",
+    "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut." : "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut.",
+    "Dokument öffnen, lesen und bestätigen." : "Dokument öffnen, lesen und bestätigen.",
+    "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.",
+    "Dokument und neue Versionen verwalten." : "Dokument und neue Versionen verwalten.",
 },
 "nplurals=2; plural=(n != 1);");
