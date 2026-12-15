@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace OCA\Learning\Tests\Unit\Controller;
 
 use OCA\Learning\Controller\NoticeController;
+use OCA\Learning\Service\AuditService;
+use OCA\Learning\Service\CsvExportL10n;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
@@ -14,6 +16,8 @@ use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeSyncService;
 use OCA\Learning\Service\Notice\NoticeUpload;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Http\DataDownloadResponse;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IRequest;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\MockObject\MockObject;
@@ -35,6 +39,8 @@ class NoticeControllerTest extends TestCase {
     private NoticeReportService&MockObject $reports;
     private NoticeSyncService&MockObject $sync;
     private NoticeReminderService&MockObject $reminders;
+    private AuditService&MockObject $audit;
+    private ITimeFactory&MockObject $time;
 
     protected function setUp(): void {
         $this->request = $this->createMock(IRequest::class);
@@ -44,12 +50,16 @@ class NoticeControllerTest extends TestCase {
         $this->reports = $this->createMock(NoticeReportService::class);
         $this->sync = $this->createMock(NoticeSyncService::class);
         $this->reminders = $this->createMock(NoticeReminderService::class);
+        $this->audit = $this->createMock(AuditService::class);
+        $this->time = $this->createMock(ITimeFactory::class);
+        // 2026-12-31 23:30 UTC: already 1 January in Berlin
+        $this->time->method('getTime')->willReturn(1_798_759_800);
         $this->documents->method('maxUploadMb')->willReturn(50);
         $this->documents->method('uploadLimitMb')->willReturn(50);
     }
 
     private function controller(?string $uid = 'owner'): NoticeController {
-        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync, $this->reminders);
+        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync, $this->reminders, $this->audit, $this->time);
     }
 
     public function testWithoutASessionNothingRuns(): void {
@@ -262,5 +272,68 @@ class NoticeControllerTest extends TestCase {
     public function testALearnerCannotRemind(): void {
         $this->reminders->method('remindManually')->willThrowException(new ForbiddenException('x'));
         $this->assertSame(403, $this->controller('lea')->remind(42)->getStatus());
+    }
+
+    /** A report as NoticeReportService::build() returns it: one person, one document. */
+    private static function report(): array {
+        return [
+            'documents' => [['document_id' => 7, 'title' => 'Hausordnung', 'version_no' => 2, 'content_sha256_short' => 'bbbbbbbbbbbb', 'counts' => []]],
+            'rows' => [[
+                'member_ref' => 'r1', 'display_name' => 'Lea Muster', 'via' => ['direct' => true, 'groups' => []],
+                'assigned_at' => 1_772_000_000, 'left_at' => null, 'left_reason' => null, 'last_reminded_at' => null,
+                'documents' => [['document_id' => 7, 'status' => 'on_time', 'due_at' => 1_772_900_000, 'confirmed_at' => 1_772_100_000, 'confirmed_version_no' => 2, 'days_late' => null]],
+            ]],
+            'groups' => [],
+            'timezone' => 'Europe/Berlin',
+        ];
+    }
+
+    public function testTheCsvIsTheReportWithItsFiltersAsADownload(): void {
+        $this->reports->expects($this->once())->method('build')->with(42, 'owner', 'late', 7)->willReturn(self::report());
+        $this->audit->expects($this->once())->method('logEvent')
+            ->with('notice.report.exported', 'owner', ['course_id' => 42, 'format' => 'csv', 'rows' => 1]);
+        $response = $this->controller()->exportReportCsv(42, 'late', 7);
+
+        $this->assertInstanceOf(DataDownloadResponse::class, $response);
+        $this->assertSame(200, $response->getStatus());
+        $body = $response->render();
+        $this->assertStringStartsWith(CsvExportL10n::BOM, $body);
+        $lines = explode("\n", substr($body, strlen(CsvExportL10n::BOM)));
+        $this->assertCount(2, $lines, 'the header and one line');
+        $this->assertStringStartsWith('"Lea Muster",', $lines[1]);
+        $headers = $response->getHeaders();
+        $this->assertSame(CsvExportL10n::CONTENT_TYPE, $headers['Content-Type']);
+        $this->assertStringContainsString('learning-notice-42-20270101.csv', $headers['Content-Disposition'], 'the day in the notice\'s timezone');
+    }
+
+    public function testTheCsvWithoutFiltersAsksForEverything(): void {
+        $this->reports->expects($this->once())->method('build')->with(42, 'owner', null, null)->willReturn(self::report());
+        $this->assertSame(200, $this->controller()->exportReportCsv(42)->getStatus());
+    }
+
+    public function testNoCsvWithoutASessionAndNoExportIsLogged(): void {
+        $this->reports->expects($this->never())->method('build');
+        $this->audit->expects($this->never())->method('logEvent');
+        $response = $this->controller(null)->exportReportCsv(42);
+        $this->assertSame([401, ['error' => 'not_authenticated']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testALearnerGetsNoCsvAndNoExportIsLogged(): void {
+        $this->reports->method('build')->willThrowException(new ForbiddenException('No permission'));
+        $this->audit->expects($this->never())->method('logEvent');
+        $response = $this->controller('lea')->exportReportCsv(42);
+        $this->assertSame([403, ['error' => 'forbidden']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testAWrongFilterOrAnUnknownCourseIsNoCsv(): void {
+        $failures = [new NoticeException('invalid_status'), new DoesNotExistException('x'), new \RuntimeException('secret detail')];
+        $this->reports->method('build')->willReturnCallback(static function () use (&$failures): array {
+            throw array_shift($failures);
+        });
+        $this->audit->expects($this->never())->method('logEvent');
+        foreach ([[400, 'invalid_status'], [404, 'not_found'], [500, 'internal_error']] as [$status, $code]) {
+            $response = $this->controller()->exportReportCsv(42, 'everything');
+            $this->assertSame([$status, ['error' => $code]], [$response->getStatus(), $response->getData()]);
+        }
     }
 }

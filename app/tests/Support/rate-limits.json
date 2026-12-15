@@ -1508,6 +1508,12 @@
    "limit": 10,
    "period": 60,
    "group": "write"
+  },
+  "NoticeController::exportReportCsv": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "costly"
   }
  }
 }

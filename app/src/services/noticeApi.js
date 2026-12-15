@@ -181,6 +181,23 @@ export async function fetchNoticeReport(courseId, { status = '', documentId = nu
 }
 
 /**
+ * The address of the report as CSV, with the same filters (and query keys) as fetchNoticeReport.
+ * The browser downloads it by navigation; the route needs no request token.
+ *
+ * @param {number} courseId - the notice course
+ * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, left; one document
+ * @return {string} the download URL
+ */
+export function noticeReportCsvUrl(courseId, { status = '', documentId = null } = {}) {
+	const query = new URLSearchParams()
+	if (status) query.set('status', status)
+	if (documentId) query.set('document_id', String(documentId))
+	const url = generateUrl('/apps/learning/api/notices/{courseId}/report/export/csv', { courseId })
+	const qs = query.toString()
+	return qs ? url + '?' + qs : url
+}
+
+/**
  * Reminds everyone assigned now who has a document open or overdue (once per cooldown; 429 with
  * next_possible_at during it).
  *

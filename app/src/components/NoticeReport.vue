@@ -65,6 +65,12 @@
 				</p>
 			</div>
 
+			<div class="notice-report__export">
+				<NcButton variant="tertiary" data-test="notice-report-csv" @click="exportCsv">
+					{{ t('learning', 'Als CSV exportieren') }}
+				</NcButton>
+			</div>
+
 			<div v-for="doc in report.documents" :key="doc.document_id" class="notice-report__document" :data-test="'notice-report-document-' + doc.document_id">
 				<p class="notice-report__doc-title">
 					<strong>{{ doc.title }}</strong>
@@ -167,7 +173,7 @@ import { showSuccess } from '@nextcloud/dialogs'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import { NOTICE_REPORT_FILTERS, formatNoticeDate, formatNoticeDateTime, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeStatusLabel } from '../utils/noticeView.js'
 import { noticeErrorText } from '../utils/noticeErrors.js'
-import { fetchNoticeReport, remindNotice } from '../services/noticeApi.js'
+import { fetchNoticeReport, noticeReportCsvUrl, remindNotice } from '../services/noticeApi.js'
 
 /**
  * Course type "notice": who has confirmed what, and by when. Per document the current version,
@@ -200,6 +206,8 @@ export default {
 			documentId: null,
 			// every document of the notice, also while a document filter is set
 			allDocuments: [],
+			// the filters the report on screen was loaded with: the CSV is that list
+			loadedFilters: { status: '', documentId: null },
 			filters: NOTICE_REPORT_FILTERS,
 			seq: 0,
 			reminding: false,
@@ -331,6 +339,11 @@ export default {
 			}
 		},
 
+		// the list on screen as CSV: the filters it was loaded with, not edits that have not loaded yet
+		exportCsv() {
+			window.location.href = noticeReportCsvUrl(this.courseId, this.loadedFilters)
+		},
+
 		documentTitle(documentId) {
 			return this.allDocuments.find((doc) => doc.document_id === documentId)?.title || ''
 		},
@@ -349,9 +362,11 @@ export default {
 		async load() {
 			const seq = ++this.seq
 			this.loadFailed = false
+			const filters = { status: this.status, documentId: this.documentId }
 			try {
-				const report = await fetchNoticeReport(this.courseId, { status: this.status, documentId: this.documentId })
+				const report = await fetchNoticeReport(this.courseId, filters)
 				if (seq !== this.seq) return
+				this.loadedFilters = filters
 				this.report = {
 					published: report?.published === true,
 					documents: Array.isArray(report?.documents) ? report.documents : [],
@@ -388,6 +403,11 @@ export default {
 
 .notice-report__remind-result {
 	flex-basis: 100%;
+}
+
+.notice-report__export {
+	display: flex;
+	justify-content: flex-end;
 }
 
 .notice-report {

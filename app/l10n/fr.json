@@ -4388,6 +4388,15 @@
             "%n personnes ont encore quelque chose en attente. Elles recevront un rappel avec le texte de l’avis. Relancer maintenant ?"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "Les avis archivés n’envoient plus de rappels.",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Plus aucun rappel d’échéance n’est envoyé."
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Plus aucun rappel d’échéance n’est envoyé.",
+        "Zugewiesen über": "Attribué via",
+        "Ausgeschieden am": "Sorti le",
+        "Grund des Ausscheidens": "Motif de sortie",
+        "Aktuelle Version": "Version actuelle",
+        "SHA256 (gekürzt)": "SHA256 (abrégé)",
+        "Bestätigte Version": "Version confirmée",
+        "Tage verspätet": "Jours de retard",
+        "direkt zugewiesen": "attribué directement",
+        "Als CSV exportieren": "Exporter en CSV"
     }
 }

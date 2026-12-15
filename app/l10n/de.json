@@ -4388,6 +4388,15 @@
             "%n Personen haben noch etwas offen. Sie bekommen eine Erinnerung mit dem Text des Aushangs. Jetzt erinnern?"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "Archivierte Aushänge verschicken keine Erinnerungen.",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Es werden keine Erinnerungen an die Frist mehr verschickt."
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Es werden keine Erinnerungen an die Frist mehr verschickt.",
+        "Zugewiesen über": "Zugewiesen über",
+        "Ausgeschieden am": "Ausgeschieden am",
+        "Grund des Ausscheidens": "Grund des Ausscheidens",
+        "Aktuelle Version": "Aktuelle Version",
+        "SHA256 (gekürzt)": "SHA256 (gekürzt)",
+        "Bestätigte Version": "Bestätigte Version",
+        "Tage verspätet": "Tage verspätet",
+        "direkt zugewiesen": "direkt zugewiesen",
+        "Als CSV exportieren": "Als CSV exportieren"
     }
 }

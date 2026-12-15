@@ -106,4 +106,11 @@ describe('notice API: request bodies', () => {
 		expect(axios.get.mock.calls[1][1]).toEqual({ params: {} })
 		expect(CONTROLLER).toMatch(/function report\(int \$courseId, string \$status = '', int \$document_id = 0\)/)
 	})
+
+	it('downloads the CSV with the same filters and query keys as the report', () => {
+		expect(api.noticeReportCsvUrl(42, { status: 'late', documentId: 7 })).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
+		expect(api.noticeReportCsvUrl(42, { status: '', documentId: null })).toBe('/index.php/apps/learning/api/notices/42/report/export/csv')
+		expect(api.noticeReportCsvUrl(42)).toBe('/index.php/apps/learning/api/notices/42/report/export/csv')
+		expect(CONTROLLER).toMatch(/function exportReportCsv\(int \$courseId, string \$status = '', int \$document_id = 0\)/)
+	})
 })

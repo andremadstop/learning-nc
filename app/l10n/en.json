@@ -4388,6 +4388,15 @@
             "%n people still have something open. They will get a reminder with the text of the notice. Remind them now?"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "Archived notices send no reminders.",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "No more deadline reminders are sent."
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "No more deadline reminders are sent.",
+        "Zugewiesen über": "Assigned via",
+        "Ausgeschieden am": "Left on",
+        "Grund des Ausscheidens": "Reason for leaving",
+        "Aktuelle Version": "Current version",
+        "SHA256 (gekürzt)": "SHA256 (short)",
+        "Bestätigte Version": "Confirmed version",
+        "Tage verspätet": "Days late",
+        "direkt zugewiesen": "assigned directly",
+        "Als CSV exportieren": "Export as CSV"
     }
 }

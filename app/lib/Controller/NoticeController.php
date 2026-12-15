@@ -3,11 +3,14 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Controller;
 
+use OCA\Learning\Service\AuditService;
+use OCA\Learning\Service\CsvExportL10n;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeReminderService;
+use OCA\Learning\Service\Notice\NoticeReportCsv;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeSyncService;
@@ -16,9 +19,13 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\IL10N;
 use OCP\IRequest;
 use Psr\Log\LoggerInterface;
 
@@ -45,6 +52,9 @@ class NoticeController extends Controller {
         private NoticeReportService $reports,
         private NoticeSyncService $sync,
         private NoticeReminderService $reminders,
+        private AuditService $audit,
+        private ITimeFactory $timeFactory,
+        private ?IL10N $l10n = null,
     ) {
         parent::__construct($appName, $request);
     }
@@ -321,6 +331,40 @@ class NoticeController extends Controller {
     }
 
     /**
+     * The report as CSV (UTF-8 with BOM, in the caller's language): one line per person and
+     * document, with the same filters and numbers as report(). People who left are in it with the
+     * day and the reason. A download by navigation, so without a request token (CSRF-exempt);
+     * read-only, the instructor gate and the rate limit stay. Each export is written to the audit
+     * log (notice.report.exported, format csv).
+     *
+     * @param int $courseId the notice course
+     * @param string $status only people with a document in this state: on_time, late, open, overdue, left; empty = all
+     * @param int $document_id only this document; 0 = all
+     * @return DataDownloadResponse<Http::STATUS_OK, 'text/csv; charset=utf-8', array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
+     *
+     * 200: the CSV file learning-notice-<courseId>-<yyyymmdd>.csv
+     * 400: invalid_status
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    #[UserRateLimit(limit: 10, period: 60)]
+    public function exportReportCsv(int $courseId, string $status = '', int $document_id = 0): DataDownloadResponse|DataResponse {
+        if ($this->userId === null) {
+            return new DataResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+        }
+        try {
+            $report = $this->reports->build($courseId, $this->userId, $status !== '' ? $status : null, $document_id > 0 ? $document_id : null);
+            $csv = new NoticeReportCsv(new CsvExportL10n($this->l10n));
+            $lines = $csv->lines($report);
+            $fileName = NoticeReportCsv::fileName($courseId, $this->timeFactory->getTime(), (string)($report['timezone'] ?? ''));
+        } catch (\Throwable $e) {
+            return $this->failure($e, 'exportReportCsv');
+        }
+        $this->audit->logEvent(NoticeReportCsv::AUDIT_EVENT, $this->userId, ['course_id' => $courseId, 'format' => 'csv', 'rows' => count($lines) - 1]);
+        return new DataDownloadResponse(CsvExportL10n::BOM . implode("\n", $lines), $fileName, CsvExportL10n::CONTENT_TYPE);
+    }
+
+    /**
      * Reminds everyone assigned now who has a document open or overdue and an enabled account:
      * a new bell and activity per person, with the notice's text as the explanation (the sender
      * adds none). Once per cooldown (default 60 minutes) per notice; nobody to remind uses no
@@ -383,15 +427,23 @@ class NoticeController extends Controller {
         }
         try {
             return new DataResponse($action($this->userId), $okStatus);
-        } catch (NoticeException $e) {
-            return new DataResponse(['error' => $e->errorCode()] + $e->details(), $e->status());
-        } catch (DoesNotExistException $e) {
-            return new DataResponse(['error' => 'not_found'], Http::STATUS_NOT_FOUND);
-        } catch (ForbiddenException $e) {
-            return new DataResponse(['error' => 'forbidden'], Http::STATUS_FORBIDDEN);
         } catch (\Throwable $e) {
-            $this->logger->error('NoticeController::' . $what . ' failed: ' . $e->getMessage(), ['app' => 'learning']);
-            return new DataResponse(['error' => 'internal_error'], Http::STATUS_INTERNAL_SERVER_ERROR);
+            return $this->failure($e, $what);
         }
+    }
+
+    /** The response of a failed action: the service's code and status, 404, 403, or 500 without details. */
+    private function failure(\Throwable $e, string $what): DataResponse {
+        if ($e instanceof NoticeException) {
+            return new DataResponse(['error' => $e->errorCode()] + $e->details(), $e->status());
+        }
+        if ($e instanceof DoesNotExistException) {
+            return new DataResponse(['error' => 'not_found'], Http::STATUS_NOT_FOUND);
+        }
+        if ($e instanceof ForbiddenException) {
+            return new DataResponse(['error' => 'forbidden'], Http::STATUS_FORBIDDEN);
+        }
+        $this->logger->error('NoticeController::' . $what . ' failed: ' . $e->getMessage(), ['app' => 'learning']);
+        return new DataResponse(['error' => 'internal_error'], Http::STATUS_INTERNAL_SERVER_ERROR);
     }
 }

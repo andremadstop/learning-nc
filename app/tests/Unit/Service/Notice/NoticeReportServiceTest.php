@@ -19,11 +19,13 @@ use OCA\Learning\Db\NoticeReminderMapper;
 use OCA\Learning\Db\NoticeVersion;
 use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
+use OCA\Learning\Service\CsvExportL10n;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDueService;
 use OCA\Learning\Service\Notice\NoticeException;
+use OCA\Learning\Service\Notice\NoticeReportCsv;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\ReportPerson;
 use OCA\Learning\Service\RequiredDocumentService;
@@ -306,6 +308,65 @@ class NoticeReportServiceTest extends TestCase {
         } catch (NoticeException $e) {
             $this->assertSame(['invalid_status', 400], [$e->errorCode(), $e->status()]);
         }
+    }
+
+    /**
+     * The CSV is built from the same build() call: counted back from its lines (someone with a
+     * "left on" day is left, everyone else counts under their state), it gives build()'s numbers,
+     * and it has one line per person and document of the report, also with a filter.
+     */
+    public function testTheCsvHoldsTheNumbersOfTheReport(): void {
+        $this->assign('lea');
+        $this->assign('tom');
+        $this->assign('kai');
+        $this->assign('ina', 2500);
+        $this->confirmed('lea', 2100);
+        $this->confirmed('kai', self::DUE + 90_000);
+        $this->confirmed('ina', 2200);
+        $this->lastReminded = ['tom' => 1_772_950_000];
+        $report = $this->service()->build(42, 'owner');
+        $csv = (new NoticeReportCsv(new CsvExportL10n()))->body($report);
+        $lines = array_map(static fn (string $line): array => str_getcsv($line, ',', '"', ''), explode("\n", $csv));
+        array_shift($lines);
+
+        $codes = ['Rechtzeitig bestätigt' => 'on_time', 'Verspätet bestätigt' => 'late', 'Offen' => 'open', 'Überfällig' => 'overdue'];
+        $counted = [];
+        foreach ($report['documents'] as $doc) {
+            $counts = ['assigned' => 0, 'on_time' => 0, 'late' => 0, 'open' => 0, 'overdue' => 0, 'left' => 0];
+            foreach ($lines as $line) {
+                if ($line[5] !== $doc['title']) {
+                    continue;
+                }
+                if ($line[3] !== '') {
+                    $counts['left']++;
+                    continue;
+                }
+                $counts['assigned']++;
+                $counts[$codes[$line[9]]]++;
+            }
+            $counted[] = $counts;
+        }
+        $this->assertSame(array_column($report['documents'], 'counts'), $counted);
+        $this->assertSame(['assigned' => 3, 'on_time' => 1, 'late' => 1, 'open' => 0, 'overdue' => 1, 'left' => 1], $counted[0], 'every state is in it');
+        $this->assertCount(count($report['rows']) * count($report['documents']), $lines);
+
+        $byName = array_column($lines, null, 0);
+        $this->assertSame(['entfernt', 'Rechtzeitig bestätigt'], [$byName['Ina Muster'][4], $byName['Ina Muster'][9]], 'who left is in it with the reason');
+        $this->assertSame(['2', '2'], [$byName['Kai Muster'][12], $byName['Kai Muster'][11]], 'days late and the version confirmed');
+        $this->assertSame((string)1_772_950_000, $byName['Tom Muster'][18], 'the last reminder of build()');
+    }
+
+    public function testAFilteredCsvHasTheLinesOfTheFilteredReport(): void {
+        $this->assign('lea');
+        $this->assign('tom');
+        $this->assign('ina', 2500);
+        $this->confirmed('lea', 2100);
+        $report = $this->service()->build(42, 'owner', 'overdue');
+        $lines = explode("\n", (new NoticeReportCsv(new CsvExportL10n()))->body($report));
+
+        $this->assertCount(1 + count($report['rows']) * count($report['documents']), $lines);
+        $this->assertSame(1, count($report['rows']), 'only Tom is overdue');
+        $this->assertStringStartsWith('"Tom Muster",', $lines[1]);
     }
 
     public function testADraftHasNoStates(): void {

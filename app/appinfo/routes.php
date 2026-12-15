@@ -411,6 +411,7 @@ return [
         ['name' => 'notice#unlinkGroup',    'url' => '/api/notices/{courseId}/groups/{groupId}',                       'verb' => 'DELETE', 'requirements' => ['groupId' => '.+']],
         ['name' => 'notice#sync',           'url' => '/api/notices/{courseId}/sync',                                   'verb' => 'POST'],
         ['name' => 'notice#report',         'url' => '/api/notices/{courseId}/report',                                 'verb' => 'GET'],
+        ['name' => 'notice#exportReportCsv', 'url' => '/api/notices/{courseId}/report/export/csv',                     'verb' => 'GET'],
         ['name' => 'notice#remind',         'url' => '/api/notices/{courseId}/remind',                                 'verb' => 'POST'],
 
         // RAG Knowledge Import (Instructor)

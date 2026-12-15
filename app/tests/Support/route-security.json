@@ -1134,6 +1134,14 @@
   "NoticeController::assignees": {
    "NoAdminRequired": true
   },
+  "NoticeController::exportReportCsv": {
+   "NoAdminRequired": true,
+   "NoCSRFRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
   "NoticeController::me": {
    "NoAdminRequired": true
   },

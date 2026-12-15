@@ -13,7 +13,9 @@ vi.mock('@nextcloud/l10n', () => ({
 	translatePlural: (_app, one, many, count) => (count === 1 ? one : many).split('%n').join(String(count)),
 }))
 vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { name: 'NcButton', props: { disabled: Boolean }, emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' } }))
-vi.mock('../../src/services/noticeApi.js', () => ({ fetchNoticeReport: vi.fn(), remindNotice: vi.fn() }))
+vi.mock('@nextcloud/router', () => ({ generateUrl: (url, p = {}) => '/index.php' + url.replace(/\{(\w+)\}/g, (_, k) => String(p[k])) }))
+// the real URL builder of the CSV, the requests mocked
+vi.mock('../../src/services/noticeApi.js', async (importOriginal) => ({ ...(await importOriginal()), fetchNoticeReport: vi.fn(), remindNotice: vi.fn() }))
 vi.mock('@nextcloud/dialogs', () => ({ showSuccess: vi.fn() }))
 
 const { fetchNoticeReport, remindNotice } = await import('../../src/services/noticeApi.js')
@@ -91,6 +93,39 @@ describe('NoticeReport', () => {
 		expect(fetchNoticeReport).toHaveBeenLastCalledWith(42, { status: 'overdue', documentId: 7 })
 		// the document filter keeps offering every document
 		expect(q('notice-report-document').options).toHaveLength(3)
+	})
+
+	it('downloads the CSV with the filters the shown report was loaded with', async () => {
+		const originalLocation = window.location
+		delete window.location
+		window.location = { href: '' }
+		try {
+			fetchNoticeReport.mockResolvedValue(REPORT)
+			const q = await mount()
+			q('notice-report-csv').click()
+			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv')
+
+			const status = q('notice-report-status')
+			status.value = 'late'
+			status.dispatchEvent(new Event('change'))
+			await flush()
+			const doc = q('notice-report-document')
+			doc.value = doc.options[1].value
+			doc.dispatchEvent(new Event('change'))
+			await flush()
+			q('notice-report-csv').click()
+			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
+
+			// a filter whose list did not load is not the list on screen: the CSV keeps the last one
+			fetchNoticeReport.mockImplementationOnce(() => new Promise(() => {}))
+			status.value = 'overdue'
+			status.dispatchEvent(new Event('change'))
+			await flush()
+			q('notice-report-csv').click()
+			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
+		} finally {
+			window.location = originalLocation
+		}
 	})
 
 	it('says when the report could not be loaded, never an empty table', async () => {

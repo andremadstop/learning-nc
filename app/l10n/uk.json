@@ -4403,6 +4403,15 @@
             "У %n осіб ще є непідтверджені документи. Вони отримають нагадування з текстом оголошення. Нагадати зараз?"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "Архівні оголошення не надсилають нагадувань.",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Нагадування про термін більше не надсилаються."
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Нагадування про термін більше не надсилаються.",
+        "Zugewiesen über": "Спосіб призначення",
+        "Ausgeschieden am": "Дата вибуття",
+        "Grund des Ausscheidens": "Причина вибуття",
+        "Aktuelle Version": "Поточна версія",
+        "SHA256 (gekürzt)": "SHA256 (скорочено)",
+        "Bestätigte Version": "Підтверджена версія",
+        "Tage verspätet": "Днів запізнення",
+        "direkt zugewiesen": "призначено напряму",
+        "Als CSV exportieren": "Експортувати в CSV"
     }
 }

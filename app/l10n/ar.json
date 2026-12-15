@@ -4448,6 +4448,15 @@
             "لدى %n شخص شيء معلّق. سيتلقّون تذكيرًا بنص الإعلان. هل تريد التذكير الآن؟"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "الإعلانات المؤرشفة لا ترسل تذكيرات.",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "لن تُرسل بعد الآن أي تذكيرات بالموعد النهائي."
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "لن تُرسل بعد الآن أي تذكيرات بالموعد النهائي.",
+        "Zugewiesen über": "طريقة التعيين",
+        "Ausgeschieden am": "تاريخ المغادرة",
+        "Grund des Ausscheidens": "سبب المغادرة",
+        "Aktuelle Version": "الإصدار الحالي",
+        "SHA256 (gekürzt)": "SHA256 (مختصر)",
+        "Bestätigte Version": "الإصدار المؤكَّد",
+        "Tage verspätet": "أيام التأخير",
+        "direkt zugewiesen": "معيَّن مباشرةً",
+        "Als CSV exportieren": "تصدير بصيغة CSV"
     }
 }

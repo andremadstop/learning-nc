@@ -4403,6 +4403,15 @@
             "У %n человек ещё есть неподтверждённые документы. Они получат напоминание с текстом объявления. Напомнить сейчас?"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "Архивные объявления не отправляют напоминаний.",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Напоминания о сроке больше не отправляются."
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "Напоминания о сроке больше не отправляются.",
+        "Zugewiesen über": "Способ назначения",
+        "Ausgeschieden am": "Дата выбытия",
+        "Grund des Ausscheidens": "Причина выбытия",
+        "Aktuelle Version": "Текущая версия",
+        "SHA256 (gekürzt)": "SHA256 (сокращённо)",
+        "Bestätigte Version": "Подтверждённая версия",
+        "Tage verspätet": "Дней опоздания",
+        "direkt zugewiesen": "назначен(а) напрямую",
+        "Als CSV exportieren": "Экспортировать в CSV"
     }
 }

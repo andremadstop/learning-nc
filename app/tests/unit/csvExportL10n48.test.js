@@ -12,15 +12,17 @@ const keys = [...new Set([...source.matchAll(/->t\('((?:[^'\\]|\\.)*)'/g)].map((
 const catalog = (lang) => JSON.parse(readFileSync(resolve(__dirname, `../../l10n/${lang}.json`), 'utf8')).translations
 const en = catalog('en')
 // the same word in English and the target language
-const SAME = { fr: ['XP', 'Sessions', 'Abzeichen'], ru: ['XP'], ar: ['XP'], uk: ['XP'] }
+// (fr "Document": the notice report's document column)
+const SAME = { fr: ['XP', 'Sessions', 'Abzeichen', 'Dokument'], ru: ['XP'], ar: ['XP'], uk: ['XP'], zh_CN: ['XP'] }
 
 describe('CSV export labels (GitHub #48)', () => {
 	it('reads the keys of the export', () => {
 		expect(keys).toContain('Bestanden am')
 		expect(keys).toContain('Schwarm-Beiträge')
+		expect(keys).toContain('Grund des Ausscheidens')
 	})
 
-	for (const lang of ['fr', 'ru', 'ar', 'uk']) {
+	for (const lang of ['fr', 'ru', 'ar', 'uk', 'zh_CN']) {
 		it(`are translated in ${lang}`, () => {
 			const c = catalog(lang)
 			expect(keys.filter((k) => !(k in c))).toEqual([])

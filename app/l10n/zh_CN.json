@@ -4373,6 +4373,15 @@
             "还有 %n 人有待确认的内容。他们将收到附有公告正文的提醒。现在提醒吗？"
         ],
         "Archivierte Aushänge verschicken keine Erinnerungen.": "已归档的公告不再发送提醒。",
-        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "不再发送截止提醒。"
+        "Es werden keine Erinnerungen an die Frist mehr verschickt.": "不再发送截止提醒。",
+        "Zugewiesen über": "分配方式",
+        "Ausgeschieden am": "退出日期",
+        "Grund des Ausscheidens": "退出原因",
+        "Aktuelle Version": "当前版本",
+        "SHA256 (gekürzt)": "SHA256（缩写）",
+        "Bestätigte Version": "已确认版本",
+        "Tage verspätet": "逾期天数",
+        "direkt zugewiesen": "直接分配",
+        "Als CSV exportieren": "导出为 CSV"
     }
 }
