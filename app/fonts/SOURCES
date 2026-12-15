@@ -1,0 +1,8 @@
+# The report font of the notice PDF: built by scripts/build-pdf-fonts.sh, do not edit.
+family LearningReportSans
+converter tecnickcom/tc-lib-pdf-font 4.13.0
+packages fonts-droid-fallback=1:8.1.0r7-1~1.gbp36536b fonts-noto-core=20201225-2 python3-fonttools=4.57.0-1+deb13u1 
+source 89c3c497f618fdaa0b2d1e98fef93582f28c71debd2c4a8cdf41f190ced2909d  /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf
+source 504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e  /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf
+source acb6440a713d880a13a21b468ba7cd43f5a2b2934972e51be791c880730777b8  /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
+merged 0d4470916ed52ea0bed1381f3266eff36bd8f19424e81e2df8601a60010e2b05

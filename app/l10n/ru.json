@@ -4412,6 +4412,22 @@
         "Bestätigte Version": "Подтверждённая версия",
         "Tage verspätet": "Дней опоздания",
         "direkt zugewiesen": "назначен(а) напрямую",
-        "Als CSV exportieren": "Экспортировать в CSV"
+        "Als CSV exportieren": "Экспортировать в CSV",
+        "Organisation": "Организация",
+        "Zeitzone des Aushangs": "Часовой пояс объявления",
+        "Erstellt am": "Создано",
+        "Erstellt von": "Автор",
+        "Filter": "Фильтр",
+        "Status: %1$s · Dokument: %2$s": "Статус: %1$s · Документ: %2$s",
+        "Version %1$s vom %2$s · SHA256 %3$s": "Версия %1$s от %2$s · SHA256 %3$s",
+        "Niemand in dieser Auswahl.": "В этой выборке никого нет.",
+        "Aushang: %s": "Объявление: %s",
+        "CSV (SHA-256): %1$s · Audit-Kette: %2$s": "CSV (SHA-256): %1$s · Цепочка аудита: %2$s",
+        "Seite %1$s von %2$s": "Страница %1$s из %2$s",
+        "Als PDF exportieren": "Экспортировать в PDF",
+        "PDF wird erstellt …": "PDF создаётся …",
+        "Der Bericht hat mehr als {max} Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.": "В отчёте больше {max} строк для PDF. Сначала отфильтруйте его по статусу или документу или экспортируйте в CSV.",
+        "Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.": "Эта установка сейчас не может создать PDF. Пожалуйста, экспортируйте отчёт в CSV.",
+        "Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.": "Слишком много экспортов за короткое время. Попробуйте ещё раз через минуту."
     }
 }

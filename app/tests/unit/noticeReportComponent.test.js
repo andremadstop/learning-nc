@@ -15,10 +15,10 @@ vi.mock('@nextcloud/l10n', () => ({
 vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { name: 'NcButton', props: { disabled: Boolean }, emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url, p = {}) => '/index.php' + url.replace(/\{(\w+)\}/g, (_, k) => String(p[k])) }))
 // the real URL builder of the CSV, the requests mocked
-vi.mock('../../src/services/noticeApi.js', async (importOriginal) => ({ ...(await importOriginal()), fetchNoticeReport: vi.fn(), remindNotice: vi.fn() }))
+vi.mock('../../src/services/noticeApi.js', async (importOriginal) => ({ ...(await importOriginal()), fetchNoticeReport: vi.fn(), remindNotice: vi.fn(), downloadNoticeReportPdf: vi.fn() }))
 vi.mock('@nextcloud/dialogs', () => ({ showSuccess: vi.fn() }))
 
-const { fetchNoticeReport, remindNotice } = await import('../../src/services/noticeApi.js')
+const { fetchNoticeReport, remindNotice, downloadNoticeReportPdf } = await import('../../src/services/noticeApi.js')
 const { showSuccess } = await import('@nextcloud/dialogs')
 const NoticeReport = (await import('../../src/components/NoticeReport.vue')).default
 
@@ -125,6 +125,134 @@ describe('NoticeReport', () => {
 			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
 		} finally {
 			window.location = originalLocation
+		}
+	})
+
+	it('offers the PDF only when the server has the library, and fetches it with the filters of the shown report', async () => {
+		const originalLocation = window.location
+		delete window.location
+		window.location = { href: '' }
+		const createObjectURL = vi.fn(() => 'blob:pdf')
+		const revokeObjectURL = vi.fn()
+		const originalUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+		URL.createObjectURL = createObjectURL
+		URL.revokeObjectURL = revokeObjectURL
+		const clicked = []
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { clicked.push({ href: this.getAttribute('href'), download: this.download }) })
+		try {
+			fetchNoticeReport.mockResolvedValue(REPORT)
+			let q = await mount()
+			expect(q('notice-report-pdf')).toBeNull()
+			app.unmount()
+			host.remove()
+
+			fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: false })
+			q = await mount()
+			expect(q('notice-report-pdf')).toBeNull()
+			app.unmount()
+			host.remove()
+
+			const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+			downloadNoticeReportPdf.mockResolvedValue({ blob, name: 'learning-notice-42-20261215.pdf' })
+			fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true, pdf_max_rows: 20000 })
+			q = await mount()
+			q('notice-report-pdf').click()
+			await flush()
+			expect(downloadNoticeReportPdf).toHaveBeenLastCalledWith(42, { status: '', documentId: null })
+			expect(createObjectURL).toHaveBeenCalledWith(blob)
+			expect(clicked).toEqual([{ href: 'blob:pdf', download: 'learning-notice-42-20261215.pdf' }])
+			// a download, never a navigation away from the report
+			expect(window.location.href).toBe('')
+			const status = q('notice-report-status')
+			status.value = 'late'
+			status.dispatchEvent(new Event('change'))
+			await flush()
+			q('notice-report-pdf').click()
+			await flush()
+			expect(downloadNoticeReportPdf).toHaveBeenLastCalledWith(42, { status: 'late', documentId: null })
+			expect(q('notice-report-pdf-error')).toBeNull()
+		} finally {
+			window.location = originalLocation
+			URL.createObjectURL = originalUrl.create
+			URL.revokeObjectURL = originalUrl.revoke
+			click.mockRestore()
+		}
+	})
+
+	it('shows the too-many-lines answer of the server in words, with the hint to filter, and stays on the report', async () => {
+		const originalLocation = window.location
+		delete window.location
+		window.location = { href: '' }
+		try {
+			downloadNoticeReportPdf.mockRejectedValue({ response: { status: 413, data: { error: 'too_many_rows', max_rows: 20000, rows: 21000 } } })
+			fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true, pdf_max_rows: 20000 })
+			const q = await mount()
+			q('notice-report-pdf').click()
+			await flush()
+			const error = q('notice-report-pdf-error')
+			expect(error.textContent.trim()).toBe('Der Bericht hat mehr als 20000 Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.')
+			expect(error.getAttribute('role')).toBe('alert')
+			expect(window.location.href).toBe('')
+			expect(q('notice-report-table')).not.toBeNull()
+			// the button is free again after the answer
+			expect(q('notice-report-pdf').disabled).toBe(false)
+		} finally {
+			window.location = originalLocation
+		}
+	})
+
+	it('says when the server has no PDF library (503), not a general failure', async () => {
+		downloadNoticeReportPdf.mockRejectedValue({ response: { status: 503, data: { error: 'pdf_unavailable' } } })
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true, pdf_max_rows: 20000 })
+		const q = await mount()
+		q('notice-report-pdf').click()
+		await flush()
+		expect(q('notice-report-pdf-error').textContent.trim()).toBe('Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.')
+	})
+
+	it('disables the PDF with the hint above the server cap of lines, counted per person and document', async () => {
+		// REPORT has 2 people with 2 documents each = 4 lines
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true, pdf_max_rows: 3 })
+		let q = await mount()
+		expect(q('notice-report-pdf').disabled).toBe(true)
+		expect(q('notice-report-pdf-too-many').textContent.trim()).toBe('Der Bericht hat mehr als 3 Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.')
+		q('notice-report-pdf').click()
+		await flush()
+		expect(downloadNoticeReportPdf).not.toHaveBeenCalled()
+		app.unmount()
+		host.remove()
+
+		// exactly at the cap it is offered
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true, pdf_max_rows: 4 })
+		q = await mount()
+		expect(q('notice-report-pdf').disabled).toBe(false)
+		expect(q('notice-report-pdf-too-many')).toBeNull()
+	})
+
+	it('keeps the button busy while the PDF is made, so a second click sends nothing', async () => {
+		let resolve
+		downloadNoticeReportPdf.mockImplementation(() => new Promise((r) => { resolve = r }))
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true, pdf_max_rows: 20000 })
+		const q = await mount()
+		q('notice-report-pdf').click()
+		await flush()
+		expect(q('notice-report-pdf').disabled).toBe(true)
+		expect(q('notice-report-pdf').textContent.trim()).toBe('PDF wird erstellt …')
+		q('notice-report-pdf').click()
+		await flush()
+		expect(downloadNoticeReportPdf).toHaveBeenCalledTimes(1)
+		const originalUrl = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
+		URL.createObjectURL = vi.fn(() => 'blob:x')
+		URL.revokeObjectURL = vi.fn()
+		const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+		try {
+			resolve({ blob: new Blob(['%PDF']), name: 'x.pdf' })
+			await flush()
+			expect(q('notice-report-pdf').disabled).toBe(false)
+		} finally {
+			URL.createObjectURL = originalUrl.create
+			URL.revokeObjectURL = originalUrl.revoke
+			click.mockRestore()
 		}
 	})
 

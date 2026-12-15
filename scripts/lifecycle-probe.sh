@@ -81,6 +81,9 @@ OLD_URL="https://github.com/andremadstop/learning-nc/releases/download/v5.5.1/le
 OLD_SHA256="b4a7ff9100d761375d74031bbce6000ea0da89ff851a2873f109cb0ef02d01ef"
 OLD_VERSION="5.5.1"
 RELEASE_SET=(appinfo css img js l10n lib templates data CHANGELOG.md LICENSE README.md)
+# The notice report PDF (Makefile release): the committed font and the prefixed library, which is
+# not in git and is built here (scripts/build-vendor.sh) — only for a state that has the PDF.
+RELEASE_SET_PDF=(fonts vendor-scoped)
 # Recent releases for the recent-<v> scenario: GitHub release asset sha256 (= the signed tarball
 # uploaded to the App Store). Add a release here once it is out.
 declare -A RECENT_SHA256=(
@@ -164,7 +167,13 @@ else
 fi
 for f in "$SEEDER" "$CHECKER" "$LLM_CHECKER" "$MEMBER_CASE" "$RECENT_CASE" "$DRIFT"; do [ -f "$f" ] || { echo "fixture ${f#$WORK/repo/} is not in the git index" >&2; exit 2; }; done
 mkdir -p "$WORK/new/learning"
-for f in "${RELEASE_SET[@]}"; do
+release_set=("${RELEASE_SET[@]}")
+if [ -f "$WORK/repo/app/vendor-bin/pdf/composer.lock" ]; then
+	echo "==> vendor-scoped for the app under test (scripts/build-vendor.sh)"
+	bash "$WORK/repo/scripts/build-vendor.sh"
+	release_set+=("${RELEASE_SET_PDF[@]}")
+fi
+for f in "${release_set[@]}"; do
 	[ -e "$WORK/repo/app/$f" ] || { echo "working state lacks app/$f" >&2; exit 2; }
 	cp -a "$WORK/repo/app/$f" "$WORK/new/learning/"
 done

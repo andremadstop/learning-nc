@@ -4382,6 +4382,22 @@
         "Bestätigte Version": "已确认版本",
         "Tage verspätet": "逾期天数",
         "direkt zugewiesen": "直接分配",
-        "Als CSV exportieren": "导出为 CSV"
+        "Als CSV exportieren": "导出为 CSV",
+        "Organisation": "机构",
+        "Zeitzone des Aushangs": "公告时区",
+        "Erstellt am": "创建时间",
+        "Erstellt von": "创建人",
+        "Filter": "筛选",
+        "Status: %1$s · Dokument: %2$s": "状态：%1$s · 文档：%2$s",
+        "Version %1$s vom %2$s · SHA256 %3$s": "版本 %1$s，%2$s · SHA256 %3$s",
+        "Niemand in dieser Auswahl.": "此筛选中没有人员。",
+        "Aushang: %s": "公告：%s",
+        "CSV (SHA-256): %1$s · Audit-Kette: %2$s": "CSV（SHA-256）：%1$s · 审计链：%2$s",
+        "Seite %1$s von %2$s": "第 %1$s 页，共 %2$s 页",
+        "Als PDF exportieren": "导出为 PDF",
+        "PDF wird erstellt …": "正在生成 PDF …",
+        "Der Bericht hat mehr als {max} Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.": "报告超过 {max} 行，无法生成 PDF。请先按状态或文档筛选，或导出为 CSV。",
+        "Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.": "此安装目前无法生成 PDF。请将报告导出为 CSV。",
+        "Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.": "刚才导出次数过多。请一分钟后再试。"
     }
 }

@@ -203,6 +203,8 @@ namespace OCP {
             public function t(string $text, array $parameters = []): string;
 
             public function n(string $text_singular, string $text_plural, int $count, array $parameters = []): string;
+
+            public function getLanguageCode(): string;
         }
     }
 
@@ -951,12 +953,12 @@ namespace OCP\AppFramework\Http {
                 return $this->data;
             }
 
-            /** @return array<string, string> */
+            /** @return array<string, string> like NC: the download headers plus every addHeader() */
             public function getHeaders(): array {
-                return [
+                return array_merge([
                     'Content-Type' => $this->contentType,
                     'Content-Disposition' => 'attachment; filename="' . $this->filename . '"',
-                ];
+                ], $this->headers);
             }
         }
     }

@@ -24,6 +24,19 @@ Learning is about 61,000 lines of PHP and 75,000 lines of Vue and JavaScript, an
 | [modern-screenshot](https://github.com/qq15725/modern-screenshot) 4.7.0 | the certificate PDF: the browser draws the printed sheet into a picture (so every script and right-to-left text look as on screen); the one-page PDF around it is the app's own (`pdfSinglePage.js`) | MIT |
 | [linkifyjs](https://linkify.js.org/) | declared in `package.json`, not imported by the current source | MIT |
 
+## On the server: the PDF of a notice report
+
+The report of a notice can be downloaded as a PDF made on the server. Everything below ships inside the app; the library is prefixed (`OCA\Learning\Vendor\`) so it cannot collide with another app's copy. Details: `docs/adr-notice-report-pdf.md`.
+
+| Component | Used for | Licence |
+|---|---|---|
+| [tc-lib-pdf](https://github.com/tecnickcom/tc-lib-pdf) 8.93 by Nicola Asuni (Tecnick.com) with its 13 `tecnickcom/tc-lib-*` companion packages (fonts, Unicode bidi and Arabic shaping, pages, graphics, …), in `vendor-scoped/` | writing the PDF: layout, right-to-left, font subsets | LGPL-3.0-or-later; the licence text ships with each package |
+| [Noto Sans and Noto Sans Arabic](https://notofonts.github.io/) (Google) | Latin, Cyrillic and Arabic in the report font `fonts/learningreportsans` | SIL Open Font License 1.1 |
+| Droid Sans Fallback (Google, Android Open Source Project) | Chinese, Japanese and Korean in the same font | Apache-2.0 |
+| [php-scoper](https://github.com/humbug/php-scoper) 0.18 and [fontTools](https://github.com/fonttools/fonttools) (build only, not shipped) | prefixing the library (`scripts/build-vendor.sh`); merging the report font (`scripts/build-pdf-fonts.sh`) | MIT |
+
+The merged report font is distributed under the SIL Open Font License 1.1, keeping the Apache-2.0 notice of the Droid glyphs (`app/fonts/README.md`, `app/fonts/LICENSE-OFL-1.1`, `app/fonts/LICENSE-Apache-2.0`).
+
 ## The science and the standards
 
 - **Spaced repetition** goes back to Hermann Ebbinghaus's memory experiments and Sebastian Leitner's card boxes; the five boxes in this app are Leitner's. See the colophon below for the sources.

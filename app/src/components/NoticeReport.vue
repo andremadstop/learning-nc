@@ -69,6 +69,20 @@
 				<NcButton variant="tertiary" data-test="notice-report-csv" @click="exportCsv">
 					{{ t('learning', 'Als CSV exportieren') }}
 				</NcButton>
+				<NcButton
+					v-if="report.pdf_available === true"
+					variant="tertiary"
+					:disabled="pdfBusy || pdfTooMany"
+					data-test="notice-report-pdf"
+					@click="exportPdf">
+					{{ pdfBusy ? t('learning', 'PDF wird erstellt …') : t('learning', 'Als PDF exportieren') }}
+				</NcButton>
+				<p v-if="report.pdf_available === true && pdfTooMany" class="notice-report__muted notice-report__export-note" data-test="notice-report-pdf-too-many">
+					{{ pdfTooManyText }}
+				</p>
+				<p v-if="pdfError" class="notice-report__error notice-report__export-note" role="alert" data-test="notice-report-pdf-error">
+					{{ pdfError }}
+				</p>
 			</div>
 
 			<div v-for="doc in report.documents" :key="doc.document_id" class="notice-report__document" :data-test="'notice-report-document-' + doc.document_id">
@@ -173,7 +187,7 @@ import { showSuccess } from '@nextcloud/dialogs'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import { NOTICE_REPORT_FILTERS, formatNoticeDate, formatNoticeDateTime, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeStatusLabel } from '../utils/noticeView.js'
 import { noticeErrorText } from '../utils/noticeErrors.js'
-import { fetchNoticeReport, noticeReportCsvUrl, remindNotice } from '../services/noticeApi.js'
+import { downloadNoticeReportPdf, fetchNoticeReport, noticeReportCsvUrl, remindNotice } from '../services/noticeApi.js'
 
 /**
  * Course type "notice": who has confirmed what, and by when. Per document the current version,
@@ -213,6 +227,8 @@ export default {
 			reminding: false,
 			remindResult: '',
 			remindError: '',
+			pdfBusy: false,
+			pdfError: '',
 			// moves on by itself, so "wieder möglich ab" ends when its time has come
 			nowMs: Date.now(),
 			clock: null,
@@ -232,6 +248,18 @@ export default {
 		// an archived notice reminds nobody (the server refuses), so the button is not offered
 		remindArchived() {
 			return this.report?.remind?.archived === true
+		},
+		// the lines of the PDF (and the CSV): one per person and document, as NoticeReportCsv::lines()
+		pdfLines() {
+			return (this.report?.rows || []).reduce((sum, row) => sum + (Array.isArray(row.documents) ? row.documents.length : 0), 0)
+		},
+		// above the server's cap the PDF would answer 413: say so before the click (the server decides)
+		pdfTooMany() {
+			const max = this.report?.pdf_max_rows
+			return max !== null && max !== undefined && this.pdfLines > max
+		},
+		pdfTooManyText() {
+			return noticeErrorText({ response: { data: { error: 'too_many_rows', max_rows: this.report?.pdf_max_rows } } })
 		},
 		canRemind() {
 			return !this.reminding && !this.remindArchived && this.openToRemind > 0 && !this.remindBlockedUntil
@@ -344,6 +372,34 @@ export default {
 			window.location.href = noticeReportCsvUrl(this.courseId, this.loadedFilters)
 		},
 
+		/**
+		 * The same list as PDF (only offered when the server has the PDF library). Fetched, not
+		 * opened: an error (too many lines, no library, a failed render) is shown here in words,
+		 * and the page with the report stays.
+		 */
+		async exportPdf() {
+			if (this.pdfBusy || this.pdfTooMany) return
+			this.pdfBusy = true
+			this.pdfError = ''
+			try {
+				const { blob, name } = await downloadNoticeReportPdf(this.courseId, this.loadedFilters)
+				const url = URL.createObjectURL(blob)
+				const link = document.createElement('a')
+				link.href = url
+				link.download = name
+				document.body.appendChild(link)
+				link.click()
+				link.remove()
+				setTimeout(() => URL.revokeObjectURL(url), 0)
+			} catch (e) {
+				this.pdfError = e?.response?.status === 429
+					? t('learning', 'Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.')
+					: noticeErrorText(e)
+			} finally {
+				this.pdfBusy = false
+			}
+		},
+
 		documentTitle(documentId) {
 			return this.allDocuments.find((doc) => doc.document_id === documentId)?.title || ''
 		},
@@ -367,6 +423,8 @@ export default {
 				const report = await fetchNoticeReport(this.courseId, filters)
 				if (seq !== this.seq) return
 				this.loadedFilters = filters
+				// a PDF error belongs to the list it was asked for
+				this.pdfError = ''
 				this.report = {
 					published: report?.published === true,
 					documents: Array.isArray(report?.documents) ? report.documents : [],
@@ -374,6 +432,10 @@ export default {
 					groups: Array.isArray(report?.groups) ? report.groups : [],
 					timezone: report?.timezone || '',
 					sync_error: typeof report?.sync_error === 'string' ? report.sync_error : null,
+					// the server has the PDF library (otherwise its route answers 503)
+					pdf_available: report?.pdf_available === true,
+					// the most lines the PDF takes (413 above), null when the server does not say
+					pdf_max_rows: Number(report?.pdf_max_rows) > 0 ? Number(report.pdf_max_rows) : null,
 					remind: {
 						open: Number(report?.remind?.open) || 0,
 						next_possible_at: Number(report?.remind?.next_possible_at) || null,
@@ -407,7 +469,14 @@ export default {
 
 .notice-report__export {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: flex-end;
+}
+
+.notice-report__export-note {
+	flex-basis: 100%;
+	text-align: end;
+	margin: 0;
 }
 
 .notice-report {

@@ -107,10 +107,38 @@ describe('notice API: request bodies', () => {
 		expect(CONTROLLER).toMatch(/function report\(int \$courseId, string \$status = '', int \$document_id = 0\)/)
 	})
 
-	it('downloads the CSV with the same filters and query keys as the report', () => {
+	it('downloads the CSV and the PDF with the same filters and query keys as the report', () => {
 		expect(api.noticeReportCsvUrl(42, { status: 'late', documentId: 7 })).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
 		expect(api.noticeReportCsvUrl(42, { status: '', documentId: null })).toBe('/index.php/apps/learning/api/notices/42/report/export/csv')
 		expect(api.noticeReportCsvUrl(42)).toBe('/index.php/apps/learning/api/notices/42/report/export/csv')
+		expect(api.noticeReportPdfUrl(42, { status: 'late', documentId: 7 })).toBe('/index.php/apps/learning/api/notices/42/report/export/pdf?status=late&document_id=7')
+		expect(api.noticeReportPdfUrl(42, { status: '', documentId: null })).toBe('/index.php/apps/learning/api/notices/42/report/export/pdf')
+		expect(api.noticeReportPdfUrl(42)).toBe('/index.php/apps/learning/api/notices/42/report/export/pdf')
+		expect(CONTROLLER).toMatch(/function exportReportPdf\(int \$courseId, string \$status = '', int \$document_id = 0\)/)
 		expect(CONTROLLER).toMatch(/function exportReportCsv\(int \$courseId, string \$status = '', int \$document_id = 0\)/)
+	})
+
+	it('fetches the PDF as a blob with the filters and names it from Content-Disposition', async () => {
+		const blob = new Blob(['%PDF-1.7'], { type: 'application/pdf' })
+		axios.get.mockResolvedValue({ data: blob, headers: { 'content-disposition': 'attachment; filename="learning-notice-42-20261215.pdf"' } })
+		const result = await api.downloadNoticeReportPdf(42, { status: 'late', documentId: 7 })
+		expect(axios.get).toHaveBeenCalledWith('/index.php/apps/learning/api/notices/42/report/export/pdf?status=late&document_id=7', { responseType: 'blob' })
+		expect(result).toEqual({ blob, name: 'learning-notice-42-20261215.pdf' })
+	})
+
+	it('turns the blob body of a PDF error into its JSON, so the error code can be shown in words', async () => {
+		const body = new Blob([JSON.stringify({ error: 'too_many_rows', max_rows: 20000, rows: 21000 })], { type: 'application/json' })
+		axios.get.mockRejectedValue({ response: { status: 413, data: body } })
+		const error = await api.downloadNoticeReportPdf(42).catch((e) => e)
+		expect(error.response.status).toBe(413)
+		expect(error.response.data).toEqual({ error: 'too_many_rows', max_rows: 20000, rows: 21000 })
+
+		// a body that is not JSON (a proxy page) gives no code, never a crash
+		axios.get.mockRejectedValue({ response: { status: 502, data: new Blob(['<html>bad gateway</html>']) } })
+		const other = await api.downloadNoticeReportPdf(42).catch((e) => e)
+		expect(other.response.data).toEqual({})
+		// the controller names the cap and the code the frontend reads
+		expect(CONTROLLER).toMatch(/'pdf_max_rows' => NoticeReportPdf::MAX_ROWS/)
+		expect(CONTROLLER).toMatch(/'pdf_unavailable'/)
 	})
 })

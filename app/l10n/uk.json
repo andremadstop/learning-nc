@@ -4412,6 +4412,22 @@
         "Bestätigte Version": "Підтверджена версія",
         "Tage verspätet": "Днів запізнення",
         "direkt zugewiesen": "призначено напряму",
-        "Als CSV exportieren": "Експортувати в CSV"
+        "Als CSV exportieren": "Експортувати в CSV",
+        "Organisation": "Організація",
+        "Zeitzone des Aushangs": "Часовий пояс оголошення",
+        "Erstellt am": "Створено",
+        "Erstellt von": "Автор",
+        "Filter": "Фільтр",
+        "Status: %1$s · Dokument: %2$s": "Статус: %1$s · Документ: %2$s",
+        "Version %1$s vom %2$s · SHA256 %3$s": "Версія %1$s від %2$s · SHA256 %3$s",
+        "Niemand in dieser Auswahl.": "У цій вибірці нікого немає.",
+        "Aushang: %s": "Оголошення: %s",
+        "CSV (SHA-256): %1$s · Audit-Kette: %2$s": "CSV (SHA-256): %1$s · Ланцюжок аудиту: %2$s",
+        "Seite %1$s von %2$s": "Сторінка %1$s з %2$s",
+        "Als PDF exportieren": "Експортувати в PDF",
+        "PDF wird erstellt …": "PDF створюється …",
+        "Der Bericht hat mehr als {max} Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.": "У звіті більше ніж {max} рядків для PDF. Спершу відфільтруйте його за статусом або документом чи експортуйте у CSV.",
+        "Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.": "Ця інсталяція зараз не може створити PDF. Будь ласка, експортуйте звіт у CSV.",
+        "Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.": "Забагато експортів за короткий час. Спробуйте ще раз за хвилину."
     }
 }

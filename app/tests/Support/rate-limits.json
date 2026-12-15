@@ -1514,6 +1514,12 @@
    "limit": 10,
    "period": 60,
    "group": "costly"
+  },
+  "NoticeController::exportReportPdf": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "costly"
   }
  }
 }

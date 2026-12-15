@@ -17,6 +17,8 @@ use OCA\Learning\Command\ImportUsersCommand;
 use OCA\Learning\Command\ImportVaultCommand;
 use OCA\Learning\Command\InitIssuerCommand;
 use OCA\Learning\Command\MergeCourseCommand;
+use OCA\Learning\Service\Notice\NoticePdfRenderer;
+use OCA\Learning\Service\Notice\TcLibNoticeRenderer;
 use OCA\Learning\Service\CourseArchiveService;
 use OCA\Learning\Service\CourseMergeService;
 use OCA\Learning\Dashboard\LearningWidget;
@@ -74,6 +76,8 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(UserAddedEvent::class, NoticeGroupMembershipListener::class);
         $context->registerEventListener(UserRemovedEvent::class, NoticeGroupMembershipListener::class);
         $context->registerEventListener(GroupDeletedEvent::class, NoticeGroupMembershipListener::class);
+        // The notice report PDF: tc-lib-pdf from vendor-scoped/, loaded only when it is there.
+        $context->registerServiceAlias(NoticePdfRenderer::class, TcLibNoticeRenderer::class);
         $context->registerSearchProvider(PoolSearchProvider::class);
         $context->registerSearchProvider(QuestionSearchProvider::class);
         $context->registerService(ImportVaultCommand::class, function (ContainerInterface $container): ImportVaultCommand {

@@ -11,6 +11,7 @@ use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeReminderService;
 use OCA\Learning\Service\Notice\NoticeReportCsv;
+use OCA\Learning\Service\Notice\NoticeReportPdf;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
 use OCA\Learning\Service\Notice\NoticeSyncService;
@@ -54,6 +55,7 @@ class NoticeController extends Controller {
         private NoticeReminderService $reminders,
         private AuditService $audit,
         private ITimeFactory $timeFactory,
+        private NoticeReportPdf $pdf,
         private ?IL10N $l10n = null,
     ) {
         parent::__construct($appName, $request);
@@ -66,11 +68,11 @@ class NoticeController extends Controller {
      * @param int $courseId the notice course
      * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
      *
-     * 200: the manager view
+     * 200: the manager view, with pdf_available (the server can write the report as PDF)
      */
     #[NoAdminRequired]
     public function show(int $courseId): DataResponse {
-        return $this->run(fn (string $uid): array => $this->notices->managerView($courseId, $uid), 'show');
+        return $this->run(fn (string $uid): array => $this->notices->managerView($courseId, $uid) + ['pdf_available' => $this->pdf->isAvailable()], 'show');
     }
 
     /**
@@ -319,13 +321,14 @@ class NoticeController extends Controller {
      * @param int $document_id only this document; 0 = all
      * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
      *
-     * 200: the report
+     * 200: the report, with pdf_available (the server can write it as PDF) and pdf_max_rows (most lines of the PDF, 413 above)
      * 400: invalid_status
      */
     #[NoAdminRequired]
     public function report(int $courseId, string $status = '', int $document_id = 0): DataResponse {
         return $this->run(
-            fn (string $uid): array => $this->reports->build($courseId, $uid, $status !== '' ? $status : null, $document_id > 0 ? $document_id : null),
+            fn (string $uid): array => $this->reports->build($courseId, $uid, $status !== '' ? $status : null, $document_id > 0 ? $document_id : null)
+                + ['pdf_available' => $this->pdf->isAvailable(), 'pdf_max_rows' => NoticeReportPdf::MAX_ROWS],
             'report',
         );
     }
@@ -362,6 +365,52 @@ class NoticeController extends Controller {
         }
         $this->audit->logEvent(NoticeReportCsv::AUDIT_EVENT, $this->userId, ['course_id' => $courseId, 'format' => 'csv', 'rows' => count($lines) - 1]);
         return new DataDownloadResponse(CsvExportL10n::BOM . implode("\n", $lines), $fileName, CsvExportL10n::CONTENT_TYPE);
+    }
+
+    /**
+     * The report as PDF (A4 landscape, in the caller's language, right to left for Arabic): per
+     * document the version list, a summary bar and one line per person, with the same filters and
+     * numbers as report() and the CSV. Every page's footer names the sha256 of the CSV of the same
+     * moment and the head of the audit chain. Same access as the CSV (instructors of the notice;
+     * CSRF-exempt download, rate limited); each export is written to the audit log
+     * (notice.report.exported, format pdf).
+     *
+     * @param int $courseId the notice course
+     * @param string $status only people with a document in this state: on_time, late, open, overdue, left; empty = all
+     * @param int $document_id only this document; 0 = all
+     * @return DataDownloadResponse<Http::STATUS_OK, 'application/pdf', array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_SERVICE_UNAVAILABLE, array<string, mixed>, array{}>
+     *
+     * 200: the PDF file learning-notice-<courseId>-<yyyymmdd>.pdf
+     * 400: invalid_status
+     * 413: too_many_rows (with max_rows and rows): filter the report first
+     * 503: pdf_unavailable: this installation has no PDF library; use the CSV
+     */
+    #[NoAdminRequired]
+    #[NoCSRFRequired]
+    #[UserRateLimit(limit: 10, period: 60)]
+    public function exportReportPdf(int $courseId, string $status = '', int $document_id = 0): DataDownloadResponse|DataResponse {
+        if ($this->userId === null) {
+            return new DataResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+        }
+        $statusFilter = $status !== '' ? $status : null;
+        $documentFilter = $document_id > 0 ? $document_id : null;
+        try {
+            // build() first: it is the access check, so a learner hears 403 and never 503
+            $report = $this->reports->build($courseId, $this->userId, $statusFilter, $documentFilter);
+            if (!$this->pdf->isAvailable()) {
+                return new DataResponse(['error' => 'pdf_unavailable'], Http::STATUS_SERVICE_UNAVAILABLE);
+            }
+            $now = $this->timeFactory->getTime();
+            $export = $this->pdf->export($courseId, $this->userId, $report, $statusFilter, $documentFilter, $now);
+            $fileName = NoticeReportPdf::fileName($courseId, $now, (string)($report['timezone'] ?? ''));
+        } catch (\Throwable $e) {
+            return $this->failure($e, 'exportReportPdf');
+        }
+        $this->audit->logEvent(NoticeReportCsv::AUDIT_EVENT, $this->userId, ['course_id' => $courseId, 'format' => 'pdf', 'rows' => $export['rows']]);
+        $response = new DataDownloadResponse($export['pdf'], $fileName, 'application/pdf');
+        $response->addHeader('X-Content-Type-Options', 'nosniff');
+        $response->addHeader('Cache-Control', 'no-store');
+        return $response;
     }
 
     /**

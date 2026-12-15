@@ -9,6 +9,7 @@ use OCA\Learning\Service\CsvExportL10n;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
+use OCA\Learning\Service\Notice\NoticeReportPdf;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeReminderService;
@@ -41,6 +42,7 @@ class NoticeControllerTest extends TestCase {
     private NoticeReminderService&MockObject $reminders;
     private AuditService&MockObject $audit;
     private ITimeFactory&MockObject $time;
+    private NoticeReportPdf&MockObject $pdf;
 
     protected function setUp(): void {
         $this->request = $this->createMock(IRequest::class);
@@ -52,6 +54,7 @@ class NoticeControllerTest extends TestCase {
         $this->reminders = $this->createMock(NoticeReminderService::class);
         $this->audit = $this->createMock(AuditService::class);
         $this->time = $this->createMock(ITimeFactory::class);
+        $this->pdf = $this->createMock(NoticeReportPdf::class);
         // 2026-12-31 23:30 UTC: already 1 January in Berlin
         $this->time->method('getTime')->willReturn(1_798_759_800);
         $this->documents->method('maxUploadMb')->willReturn(50);
@@ -59,7 +62,7 @@ class NoticeControllerTest extends TestCase {
     }
 
     private function controller(?string $uid = 'owner'): NoticeController {
-        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync, $this->reminders, $this->audit, $this->time);
+        return new NoticeController('learning', $this->request, $uid, $this->notices, $this->documents, $this->createMock(LoggerInterface::class), $this->assignments, $this->reports, $this->sync, $this->reminders, $this->audit, $this->time, $this->pdf);
     }
 
     public function testWithoutASessionNothingRuns(): void {
@@ -194,8 +197,16 @@ class NoticeControllerTest extends TestCase {
     public function testTheReportPassesItsFilters(): void {
         $this->reports->expects($this->exactly(2))->method('build')
             ->willReturnCallback(static fn (int $c, string $u, ?string $status, ?int $documentId): array => ['args' => [$c, $u, $status, $documentId]]);
-        $this->assertSame(['args' => [42, 'owner', 'late', 7]], $this->controller()->report(42, 'late', 7)->getData());
-        $this->assertSame(['args' => [42, 'owner', null, null]], $this->controller()->report(42)->getData());
+        $this->assertSame(['args' => [42, 'owner', 'late', 7], 'pdf_available' => false, 'pdf_max_rows' => NoticeReportPdf::MAX_ROWS], $this->controller()->report(42, 'late', 7)->getData());
+        $this->assertSame(['args' => [42, 'owner', null, null], 'pdf_available' => false, 'pdf_max_rows' => NoticeReportPdf::MAX_ROWS], $this->controller()->report(42)->getData());
+    }
+
+    public function testTheReportAndTheManagerViewSayWhetherThePdfExists(): void {
+        $this->reports->method('build')->willReturn(['rows' => []]);
+        $this->notices->method('managerView')->willReturn(['course_id' => 42]);
+        $this->pdf->method('isAvailable')->willReturn(true);
+        $this->assertTrue($this->controller()->report(42)->getData()['pdf_available']);
+        $this->assertSame(['course_id' => 42, 'pdf_available' => true], $this->controller()->show(42)->getData());
     }
 
     public function testAssigningReadsUserIdsAndAnswersWithThePeople(): void {
@@ -335,5 +346,82 @@ class NoticeControllerTest extends TestCase {
             $response = $this->controller()->exportReportCsv(42, 'everything');
             $this->assertSame([$status, ['error' => $code]], [$response->getStatus(), $response->getData()]);
         }
+    }
+
+    public function testThePdfIsTheReportWithItsFiltersAsADownload(): void {
+        $this->reports->expects($this->once())->method('build')->with(42, 'owner', 'late', 7)->willReturn(self::report());
+        $this->pdf->method('isAvailable')->willReturn(true);
+        $this->pdf->expects($this->once())->method('export')
+            ->with(42, 'owner', self::report(), 'late', 7, 1_798_759_800)
+            ->willReturn(['pdf' => "%PDF-1.7\n%%EOF", 'rows' => 1, 'csv_sha256' => str_repeat('a', 64)]);
+        $this->audit->expects($this->once())->method('logEvent')
+            ->with('notice.report.exported', 'owner', ['course_id' => 42, 'format' => 'pdf', 'rows' => 1]);
+        $response = $this->controller()->exportReportPdf(42, 'late', 7);
+
+        $this->assertInstanceOf(DataDownloadResponse::class, $response);
+        $this->assertSame(200, $response->getStatus());
+        $this->assertSame("%PDF-1.7\n%%EOF", $response->render());
+        $headers = $response->getHeaders();
+        $this->assertSame('application/pdf', $headers['Content-Type']);
+        $this->assertStringContainsString('attachment', $headers['Content-Disposition']);
+        $this->assertStringContainsString('learning-notice-42-20270101.pdf', $headers['Content-Disposition'], 'the day in the notice\'s timezone');
+        $this->assertSame('nosniff', $headers['X-Content-Type-Options']);
+        $this->assertSame('no-store', $headers['Cache-Control']);
+    }
+
+    public function testWithoutTheLibraryThePdfIs503AndNothingIsLogged(): void {
+        $this->reports->expects($this->once())->method('build')->willReturn(self::report());
+        $this->pdf->method('isAvailable')->willReturn(false);
+        $this->pdf->expects($this->never())->method('export');
+        $this->audit->expects($this->never())->method('logEvent');
+        $response = $this->controller()->exportReportPdf(42);
+        $this->assertSame([503, ['error' => 'pdf_unavailable']], [$response->getStatus(), $response->getData()]);
+    }
+
+    public function testTooManyLinesAre413WithTheLimitAndNothingIsLogged(): void {
+        $this->reports->method('build')->willReturn(self::report());
+        $this->pdf->method('isAvailable')->willReturn(true);
+        $this->pdf->method('export')->willThrowException(new NoticeException('too_many_rows', 413, ['max_rows' => 20000, 'rows' => 20001]));
+        $this->audit->expects($this->never())->method('logEvent');
+        $response = $this->controller()->exportReportPdf(42);
+        $this->assertSame([413, ['error' => 'too_many_rows', 'max_rows' => 20000, 'rows' => 20001]], [$response->getStatus(), $response->getData()]);
+    }
+
+    /**
+     * The PDF answers exactly like the CSV for everybody who may not have it — with and without the
+     * library, so a learner never learns from a 503 that the notice exists.
+     */
+    public function testThePdfHasTheSameAccessAsTheCsv(): void {
+        $cases = [
+            'no session' => [null, null],
+            'learner' => ['lea', new ForbiddenException('No permission')],
+            'wrong filter' => ['owner', new NoticeException('invalid_status')],
+            'unknown course' => ['owner', new DoesNotExistException('x')],
+            'a normal course' => ['owner', new NoticeException('not_a_notice', 404)],
+            'failure' => ['owner', new \RuntimeException('secret detail')],
+        ];
+        foreach ([false, true] as $available) {
+            foreach ($cases as $name => [$uid, $failure]) {
+                $this->setUp();
+                $this->pdf->method('isAvailable')->willReturn($available);
+                $this->pdf->expects($this->never())->method('export');
+                $this->audit->expects($this->never())->method('logEvent');
+                if ($failure !== null) {
+                    $this->reports->method('build')->willThrowException($failure);
+                }
+                $csv = $this->controller($uid)->exportReportCsv(42, 'x');
+                $pdf = $this->controller($uid)->exportReportPdf(42, 'x');
+                $this->assertNotSame(200, $csv->getStatus(), $name);
+                $this->assertSame([$csv->getStatus(), $csv->getData()], [$pdf->getStatus(), $pdf->getData()], $name . ($available ? ' (library there)' : ' (no library)'));
+            }
+        }
+    }
+
+    public function testThePdfAndTheCsvRoutesAreRateLimitedAlike(): void {
+        $limit = static function (string $method): array {
+            $attributes = (new \ReflectionMethod(NoticeController::class, $method))->getAttributes();
+            return array_map(static fn (\ReflectionAttribute $a): array => [$a->getName(), $a->getArguments()], $attributes);
+        };
+        $this->assertSame($limit('exportReportCsv'), $limit('exportReportPdf'));
     }
 }

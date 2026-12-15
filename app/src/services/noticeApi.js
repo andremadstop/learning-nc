@@ -1,5 +1,6 @@
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import { fileNameFromDisposition } from './CertificateService.js'
 
 /**
  * Course type "notice" (Aushang): one function per route of NoticeController. No logic here;
@@ -195,6 +196,56 @@ export function noticeReportCsvUrl(courseId, { status = '', documentId = null } 
 	const url = generateUrl('/apps/learning/api/notices/{courseId}/report/export/csv', { courseId })
 	const qs = query.toString()
 	return qs ? url + '?' + qs : url
+}
+
+/**
+ * The address of the report as PDF, with the same filters (and query keys) as the CSV. Only
+ * offered when the report says pdf_available (the server has the PDF library); without it the
+ * route answers 503 pdf_unavailable. Fetched by downloadNoticeReportPdf().
+ *
+ * @param {number} courseId - the notice course
+ * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, left; one document
+ * @return {string} the download URL
+ */
+export function noticeReportPdfUrl(courseId, { status = '', documentId = null } = {}) {
+	const query = new URLSearchParams()
+	if (status) query.set('status', status)
+	if (documentId) query.set('document_id', String(documentId))
+	const url = generateUrl('/apps/learning/api/notices/{courseId}/report/export/pdf', { courseId })
+	const qs = query.toString()
+	return qs ? url + '?' + qs : url
+}
+
+/**
+ * The report as PDF, fetched (not opened by navigation), so an error answer stays in the app:
+ * 413 too_many_rows (with max_rows), 503 pdf_unavailable and 500 reach the caller as an axios
+ * error whose response.data is the parsed JSON body, ready for noticeErrorText(). The PDF route
+ * is CSRF-exempt like the CSV; the request token axios sends does no harm.
+ *
+ * @param {number} courseId - the notice course
+ * @param {{status?: string, documentId?: number|null}} [filters] - the filters of the shown report
+ * @return {Promise<{blob: Blob, name: string}>} the file and its name from Content-Disposition
+ */
+export async function downloadNoticeReportPdf(courseId, filters = {}) {
+	let response
+	try {
+		response = await axios.get(noticeReportPdfUrl(courseId, filters), { responseType: 'blob' })
+	} catch (e) {
+		// with responseType blob the error body is a Blob too: give the caller the JSON
+		const data = e?.response?.data
+		if (data && typeof data.text === 'function') {
+			try {
+				e.response.data = JSON.parse(await data.text())
+			} catch (parseError) {
+				e.response.data = {}
+			}
+		}
+		throw e
+	}
+	const headers = response.headers || {}
+	const disposition = typeof headers.get === 'function' ? headers.get('content-disposition') : headers['content-disposition']
+	const blob = response.data instanceof Blob ? response.data : new Blob([response.data], { type: 'application/pdf' })
+	return { blob, name: fileNameFromDisposition(disposition) || `learning-notice-${courseId}.pdf` }
 }
 
 /**

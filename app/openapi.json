@@ -22529,7 +22529,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "the manager view",
+                        "description": "the manager view, with pdf_available (the server can write the report as PDF)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -24243,7 +24243,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "the report",
+                        "description": "the report, with pdf_available (the server can write it as PDF) and pdf_max_rows (most lines of the PDF, 413 above)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -24465,6 +24465,173 @@
                     },
                     "500": {
                         "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/index.php/apps/learning/api/notices/{courseId}/report/export/pdf": {
+            "get": {
+                "operationId": "notice-export-report-pdf",
+                "summary": "The report as PDF (A4 landscape, in the caller's language, right to left for Arabic): per document the version list, a summary bar and one line per person, with the same filters and numbers as report() and the CSV. Every page's footer names the sha256 of the CSV of the same moment and the head of the audit chain. Same access as the CSV (instructors of the notice; CSRF-exempt download, rate limited); each export is written to the audit log (notice.report.exported, format pdf).",
+                "tags": [
+                    "notice"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "courseId",
+                        "in": "path",
+                        "description": "the notice course",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "only people with a document in this state: on_time, late, open, overdue, left; empty = all",
+                        "schema": {
+                            "type": "string",
+                            "default": ""
+                        }
+                    },
+                    {
+                        "name": "document_id",
+                        "in": "query",
+                        "description": "only this document; 0 = all",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "default": 0
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the PDF file learning-notice-<courseId>-<yyyymmdd>.pdf",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "invalid_status",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "object"
+                                            }
+                                        },
+                                        {
+                                            "type": "object",
+                                            "required": [
+                                                "message"
+                                            ],
+                                            "properties": {
+                                                "message": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "too_many_rows (with max_rows and rows): filter the report first",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {
+                                        "type": "object"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "pdf_unavailable: this installation has no PDF library; use the CSV",
                         "content": {
                             "application/json": {
                                 "schema": {

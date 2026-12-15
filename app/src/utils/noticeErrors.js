@@ -5,7 +5,7 @@ import { translate as t } from '@nextcloud/l10n'
  * stable; the server never sends a translated text. Unknown codes and network errors get a
  * general message, never an empty one.
  *
- * @param {object} error - an axios error (response.status, response.data.error, response.data.max_mb)
+ * @param {object} error - an axios error (response.status, response.data.error, response.data.max_mb / max / max_rows)
  * @return {string}
  */
 export function noticeErrorText(error) {
@@ -67,6 +67,10 @@ export function noticeErrorText(error) {
 		return t('learning', 'Der Aushang ist archiviert und wird nicht mehr abgeglichen.')
 	case 'not_found':
 		return t('learning', 'Das gibt es nicht mehr. Bitte lade die Seite neu.')
+	case 'too_many_rows':
+		return t('learning', 'Der Bericht hat mehr als {max} Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.', { max: data.max_rows ?? 20000 })
+	case 'pdf_unavailable':
+		return t('learning', 'Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.')
 	case 'forbidden':
 		return t('learning', 'Das dürfen nur die Lehrkräfte dieses Aushangs.')
 	default:

@@ -4397,6 +4397,22 @@
         "Bestätigte Version": "Version confirmée",
         "Tage verspätet": "Jours de retard",
         "direkt zugewiesen": "attribué directement",
-        "Als CSV exportieren": "Exporter en CSV"
+        "Als CSV exportieren": "Exporter en CSV",
+        "Organisation": "Organisme",
+        "Zeitzone des Aushangs": "Fuseau horaire de l’avis",
+        "Erstellt am": "Créé le",
+        "Erstellt von": "Créé par",
+        "Filter": "Filtre",
+        "Status: %1$s · Dokument: %2$s": "Statut : %1$s · Document : %2$s",
+        "Version %1$s vom %2$s · SHA256 %3$s": "Version %1$s du %2$s · SHA256 %3$s",
+        "Niemand in dieser Auswahl.": "Personne dans cette sélection.",
+        "Aushang: %s": "Avis : %s",
+        "CSV (SHA-256): %1$s · Audit-Kette: %2$s": "CSV (SHA-256) : %1$s · Chaîne d’audit : %2$s",
+        "Seite %1$s von %2$s": "Page %1$s sur %2$s",
+        "Als PDF exportieren": "Exporter en PDF",
+        "PDF wird erstellt …": "Création du PDF …",
+        "Der Bericht hat mehr als {max} Zeilen für ein PDF. Bitte filtere ihn zuerst nach Status oder Dokument, oder exportiere ihn als CSV.": "Le rapport compte plus de {max} lignes pour un PDF. Veuillez d’abord le filtrer par statut ou par document, ou l’exporter en CSV.",
+        "Diese Installation kann gerade kein PDF erstellen. Bitte exportiere den Bericht als CSV.": "Cette installation ne peut pas créer de PDF pour le moment. Veuillez exporter le rapport en CSV.",
+        "Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.": "Trop d’exportations à l’instant. Veuillez réessayer dans une minute."
     }
 }

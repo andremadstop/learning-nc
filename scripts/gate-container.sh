@@ -111,12 +111,19 @@ start_container() {
 		ln -sf /usr/src/nextcloud/3rdparty /var/www/html/3rdparty
 		export DEBIAN_FRONTEND=noninteractive
 		apt-get update -qq >/dev/null
-		apt-get install -y -qq python3-cryptography >/dev/null
+		apt-get install -y -qq python3-cryptography poppler-utils >/dev/null
 		curl -fsSL -o /usr/local/bin/composer "https://getcomposer.org/download/$COMPOSER_VERSION/composer.phar"
 		echo "$COMPOSER_SHA256  /usr/local/bin/composer" | sha256sum -c --quiet
 		chmod +x /usr/local/bin/composer
 		cd /work && COMPOSER_ALLOW_SUPERUSER=1 composer install -q --no-interaction --no-progress
 	'
+	# The PDF library of the notice report (vendor-scoped/, prefixed, with composer audit): PHPStan
+	# reads it, and the renderer tests draw real PDFs with it (read back with poppler-utils above).
+	if [ -f "$WORK/repo/scripts/build-vendor.sh" ] && [ -f "$WORK/repo/app/vendor-bin/pdf/composer.lock" ]; then
+		echo "==> vendor-scoped (scripts/build-vendor.sh)"
+		docker cp "$WORK/repo/scripts/build-vendor.sh" "$NAME:/tmp/build-vendor.sh"
+		docker exec "$NAME" bash /tmp/build-vendor.sh --inside /work/vendor-bin/pdf /work/vendor-scoped
+	fi
 }
 
 run_phpstan() {
