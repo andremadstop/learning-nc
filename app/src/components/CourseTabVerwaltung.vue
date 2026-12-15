@@ -311,7 +311,7 @@
 					<select
 						id="exam-review-level"
 						v-model="examReview"
-						class="cert-config-input"
+						class="cert-config-input exam-review-select"
 						data-test="exam-review-level"
 						aria-describedby="exam-review-level-desc">
 						<option value="full">{{ t('learning', 'Vollständig: jede Frage mit der richtigen Antwort') }}</option>
@@ -1487,6 +1487,12 @@ export default {
 	font-size: 0.95em;
 	width: 160px;
 	max-width: 100%;
+}
+
+/* The review options are sentences: the closed select must show the chosen one in full. */
+.cert-config-input.exam-review-select {
+	width: auto;
+	min-width: 160px;
 }
 
 /* Schedule */

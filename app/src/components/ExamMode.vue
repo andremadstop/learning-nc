@@ -2093,8 +2093,8 @@ export default {
 .review-item:last-child { border-bottom: none; }
 .review-correct { background: color-mix(in srgb, var(--color-success) 5%, var(--color-main-background)); }
 .review-wrong { background: color-mix(in srgb, var(--color-error) 5%, var(--color-main-background)); }
-.review-question { font-weight: 600; margin-bottom: 8px; color: var(--color-main-text); line-height: 1.5; }
-.review-answer { font-size: 14px; line-height: 1.5; margin-bottom: 4px; }
+.review-question { font-weight: 600; margin-bottom: 8px; color: var(--color-main-text); line-height: 1.5; overflow-wrap: anywhere; }
+.review-answer { font-size: 14px; line-height: 1.5; margin-bottom: 4px; overflow-wrap: anywhere; }
 .review-label { font-weight: 500; margin-inline-end: 8px; color: var(--color-text-maxcontrast); }
 .text-success { color: var(--color-success-text, var(--color-success)); font-weight: 600; }
 .text-error { color: var(--color-error-text, var(--color-error)); font-weight: 600; }
