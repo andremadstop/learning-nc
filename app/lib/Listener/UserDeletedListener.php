@@ -111,6 +111,12 @@ class UserDeletedListener implements IEventListener {
         $this->deleteByUserColumns('learning_doc_confirms', ['user_id'], $userId);
         // GitHub #86: when the user opened required documents (no evidence, only a precondition).
         $this->deleteByUserColumns('learning_doc_opens', ['user_id'], $userId);
+        // Notices, like the confirmations above: the person's assignment ledger, deadlines and
+        // reminder slots go with the account; what stays is the compliance chain (pseudonymised
+        // below). Instructors export the notice report before deprovisioning if they need it.
+        $this->deleteByUserColumns('learning_notice_reminders', ['user_id'], $userId);
+        $this->deleteByUserColumns('learning_notice_dues', ['user_id'], $userId);
+        $this->deleteByUserColumns('learning_notice_assign', ['user_id'], $userId);
         // Nothing writes learning_analytics any more (audit #221), but old rows still name the user.
         $this->deleteByUserColumns('learning_analytics', ['user_id'], $userId);
         // A pool share and a team-lead scope are access rights keyed by the uid string.

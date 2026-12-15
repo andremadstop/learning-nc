@@ -11,6 +11,7 @@ use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CoursePool;
 use OCA\Learning\Db\CoursePoolMapper;
+use OCA\Learning\Service\Notice\NoticeNotificationContent;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
@@ -101,7 +102,7 @@ class ProviderTest extends TestCase {
     }
 
     /** @param list<array<string, mixed>|false> $announcementRows what the announcement reads return, in order */
-    private function makeProvider(array $announcementRows = [['title' => 'Termin']], ?FakeDbConnection &$db = null): Provider {
+    private function makeProvider(array $announcementRows = [['title' => 'Termin']], ?FakeDbConnection &$db = null, ?NoticeNotificationContent $notices = null): Provider {
         $l = $this->createMock(IL10N::class);
         $l->method('t')->willReturnCallback(static fn (string $text, array $params = []): string => vsprintf($text, $params));
         $l->method('n')->willReturnCallback(static fn (string $one, string $many, int $count, array $params = []): string =>
@@ -116,7 +117,7 @@ class ProviderTest extends TestCase {
         $urlGenerator->method('linkToRouteAbsolute')->willReturn('https://nc.example/apps/learning');
 
         $db = new FakeDbConnection(array_map(static fn ($row) => new FakeQueryBuilder(FakeResult::fromFetch($row)), $announcementRows));
-        return new Provider($l10nFactory, $urlGenerator, $db, $this->courseMapper, $this->memberMapper, $this->coursePoolMapper, $this->userManager);
+        return new Provider($l10nFactory, $urlGenerator, $db, $this->courseMapper, $this->memberMapper, $this->coursePoolMapper, $this->userManager, $notices);
     }
 
     private function makeEvent(string $app, string $subject, array $params = [], bool $stubSetters = true, string $reader = 'learner'): IEvent {
@@ -159,6 +160,10 @@ class ProviderTest extends TestCase {
         });
         $event->method('setIcon')->willReturnCallback(function (string $value) use (&$parsed, $event) {
             $parsed['icon'] = $value;
+            return $event;
+        });
+        $event->method('setParsedMessage')->willReturnCallback(function (string $value) use (&$parsed, $event) {
+            $parsed['message'] = $value;
             return $event;
         });
         ($provider ?? $this->makeProvider())->parse('de', $event);
@@ -222,6 +227,11 @@ class ProviderTest extends TestCase {
             // GitHub #87: to the course's instructors (rendered for "teacher", see readerOf())
             'attempts' => ['exam_attempts_exhausted', $course + ['pool_id' => 3, 'pool_title' => 'Pool A', 'member_id' => 31],
                 'Anna Muster hat alle Prüfungsversuche für „Pool A“ im Kurs Brandschutz aufgebraucht', '/courses/7/members'],
+            // notices: the course and the due date in the subject (the activity email shows nothing else)
+            'notice' => ['notice_assigned', $course + ['due_at' => 1_766_000_000], 'Brandschutz: Bitte bis 2025-12-17 lesen und bestätigen', '/courses/7'],
+            'notice version' => ['notice_version_published', $course + ['document_id' => 5, 'version_no' => 2, 'due_at' => 1_766_000_000],
+                'Brandschutz: Neue Version, bitte bis 2025-12-17 lesen und bestätigen', '/courses/7'],
+            'notice reminder' => ['notice_reminder', $course + ['due_at' => 1_766_000_000], 'Erinnerung – Brandschutz: Bitte bis 2025-12-17 lesen und bestätigen', '/courses/7'],
         ];
     }
 
@@ -328,6 +338,12 @@ class ProviderTest extends TestCase {
                     'pool' => ['type' => 'highlight', 'id' => '3', 'name' => 'Pool A'],
                     'course' => ['type' => 'highlight', 'id' => '7', 'name' => 'Brandschutz', 'link' => $base . '/courses/7/members'],
                 ]],
+            'notice' => ['notice_assigned', $course + ['due_at' => 1_766_000_000], '{course}: Bitte bis {date} lesen und bestätigen',
+                $c('/courses/7') + ['date' => ['type' => 'highlight', 'id' => '1766000000', 'name' => '2025-12-17']]],
+            'notice version' => ['notice_version_published', $course + ['document_id' => 5, 'version_no' => 2, 'due_at' => 1_766_000_000], '{course}: Neue Version, bitte bis {date} lesen und bestätigen',
+                $c('/courses/7') + ['date' => ['type' => 'highlight', 'id' => '1766000000', 'name' => '2025-12-17']]],
+            'notice reminder' => ['notice_reminder', $course + ['due_at' => 1_766_000_000], 'Erinnerung – {course}: Bitte bis {date} lesen und bestätigen',
+                $c('/courses/7') + ['date' => ['type' => 'highlight', 'id' => '1766000000', 'name' => '2025-12-17']]],
         ];
     }
 
@@ -378,6 +394,49 @@ class ProviderTest extends TestCase {
         // A name that reads like a placeholder is not replaced again in the plain text.
         $parsed = $this->render('feed_pool_added', ['course_id' => 7, 'course_title' => 'K {pool}', 'pool_id' => 3, 'pool_name' => 'P']);
         $this->assertSame('Neuer Fragenpool im Kurs K {pool}: P', $parsed['subject']);
+    }
+
+    /** @param array<string, mixed> $view */
+    private function noticeContent(array $view, ?array &$asked = null): NoticeNotificationContent {
+        $asked = [];
+        $content = $this->createMock(NoticeNotificationContent::class);
+        $content->method('view')->willReturnCallback(function (int $courseId, string $uid, ?int $documentId, ?int $versionNo) use ($view, &$asked): array {
+            $asked[] = [$courseId, $uid, $documentId, $versionNo];
+            return $view + ['state' => 'active', 'title' => 'Brandschutz', 'excerpt' => null, 'timezone' => 'Europe/Berlin'];
+        });
+        $content->method('formatDue')->willReturnCallback(static fn (int $dueAt, string $tz): string => '17. Dezember 2025 (' . $tz . ')');
+        return $content;
+    }
+
+    /**
+     * WP5: the excerpt of the explanatory text is the activity's message, read when it is
+     * rendered for a reader in the course; the due date in the notice's timezone. The excerpt is
+     * plain text and never part of the rich template.
+     */
+    public function testANoticeActivityShowsTheExcerptAsItsMessage(): void {
+        $asked = null;
+        $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => 'Bitte <b>lesen</b> {course}'], $asked));
+        $parsed = $this->render('notice_version_published', ['course_id' => 7, 'course_title' => 'Brandschutz', 'document_id' => 5, 'version_no' => 2, 'due_at' => 1_766_000_000], 'learner', $provider);
+
+        $this->assertSame('Bitte <b>lesen</b> {course}', $parsed['message']);
+        $this->assertSame('{course}: Neue Version, bitte bis {date} lesen und bestätigen', $parsed['rich']);
+        $this->assertSame('17. Dezember 2025 (Europe/Berlin)', $parsed['richParams']['date']['name']);
+        $this->assertSame('Brandschutz: Neue Version, bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen', $parsed['subject']);
+        $this->assertSame([[7, 'learner', 5, 2]], $asked, 'read for that reader and that version');
+    }
+
+    public function testANoticeActivityOfACourseTheReaderNoLongerReachesShowsNoText(): void {
+        $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => 'Geheim']));
+        $parsed = $this->render('notice_assigned', ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000], 'someone-else', $provider);
+        $this->assertArrayNotHasKey('message', $parsed);
+        $this->assertSame('https://nc.example/apps/learning', $parsed['link']);
+    }
+
+    public function testANoticeActivityWithoutTextHasNoMessage(): void {
+        $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => null]));
+        $parsed = $this->render('notice_reminder', ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000], 'learner', $provider);
+        $this->assertArrayNotHasKey('message', $parsed);
+        $this->assertStringStartsWith('Erinnerung – Brandschutz: Bitte bis 17. Dezember 2025', $parsed['subject']);
     }
 
     /**

@@ -44,7 +44,7 @@ class BackgroundJobsDeclaredTest extends TestCase {
         $declared = array_map('strval', $info->xpath('/info/background-jobs/job') ?: []);
         sort($declared);
 
-        $this->assertCount(9, $expected, 'the TimedJob scan found an unexpected number of classes');
+        $this->assertCount(10, $expected, 'the TimedJob scan found an unexpected number of classes'); // + KnowledgeFolderIndexJob (voice tutor) and NoticeSyncJob (5.23.0)
         $this->assertSame($expected, $declared);
     }
 

@@ -73,7 +73,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
 **Looking for pilot partners!** If you run Nextcloud at a school, university, or training provider — we'd love your feedback. Open an issue with a bit of context and we're happy to walk you through it.
     ]]></description>
 
-    <version>5.22.0</version>
+    <version>5.23.0</version>
     <licence>agpl</licence>
     <author mail="dev@quizdojo.com" homepage="https://github.com/andremadstop">Andre</author>
     <namespace>Learning</namespace>
@@ -129,6 +129,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
         <job>OCA\Learning\BackgroundJob\RecertPeriodCloseJob</job>
         <job>OCA\Learning\BackgroundJob\RetentionJob</job>
         <job>OCA\Learning\BackgroundJob\CertAssetCleanupJob</job>
+        <job>OCA\Learning\BackgroundJob\NoticeSyncJob</job>
     </background-jobs>
 
     <repair-steps>
@@ -161,6 +162,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
         <command>OCA\Learning\Command\InitIssuerCommand</command>
         <command>OCA\Learning\Command\ImportUsersCommand</command>
         <command>OCA\Learning\Command\AuditVerifyCommand</command>
+        <command>OCA\Learning\Command\NoticeVerifyCommand</command>
         <command>OCA\Learning\Command\UninstallCommand</command>
     </commands>
 

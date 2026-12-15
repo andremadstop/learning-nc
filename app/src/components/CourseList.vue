@@ -41,6 +41,7 @@
 							<!-- GitHub #64: the title is the card's button; the card itself stays clickable for the mouse but holds the action menu, so it is no button itself. -->
 							<button type="button" class="course-title course-card-open" @click.stop="$emit('selectCourse', course)">{{ course.title }}</button>
 							<div class="course-card-actions" @click.stop>
+								<span v-if="isNoticeCourse(course)" class="notice-badge" data-test="notice-badge">{{ t('learning', 'Aushang') }}</span>
 								<span class="status-badge" :class="course.status">
 									{{ course.status === 'active' ? t('learning', 'Active') : t('learning', 'Archived') }}
 								</span>
@@ -61,7 +62,7 @@
 							{{ truncateDescription(course.description) }}
 						</p>
 						<div class="course-meta">
-							<span class="meta-item">
+							<span v-if="!isNoticeCourse(course)" class="meta-item">
 								{{ t('learning', '{n} pools', { n: course.pool_count || 0 }) }}
 							</span>
 							<span class="meta-item">
@@ -83,6 +84,13 @@
 						<div class="course-card-header">
 							<!-- GitHub #64: the title is the card's button; the card itself stays clickable for the mouse but holds the action menu, so it is no button itself. -->
 							<button type="button" class="course-title course-card-open" @click.stop="$emit('selectCourse', course)">{{ course.title }}</button>
+							<span v-if="isNoticeCourse(course)" class="notice-badge" data-test="notice-badge">{{ t('learning', 'Aushang') }}</span>
+							<!-- Course type "notice": the learner's state and the next due date -->
+							<span
+								v-if="isNoticeCourse(course) && course.notice_state"
+								class="notice-state-chip"
+								:class="'notice-state-chip--' + course.notice_state"
+								data-test="notice-state">{{ noticeStatusLabel(course.notice_state) }}</span>
 							<span v-if="course.member_role" class="role-badge">
 								{{ course.member_role }}
 							</span>
@@ -94,8 +102,11 @@
 							<span v-if="course.instructor_id" class="meta-item">
 								{{ t('learning', 'by {name}', { name: course.instructor_id }) }}
 							</span>
-							<span class="meta-item">
+							<span v-if="!isNoticeCourse(course)" class="meta-item">
 								{{ t('learning', '{n} pools', { n: course.pool_count || 0 }) }}
+							</span>
+							<span v-if="isNoticeCourse(course) && course.next_due_at" class="meta-item" data-test="notice-next-due">
+								{{ t('learning', 'Fällig am {date}', { date: formatNoticeDate(course.next_due_at, course.notice_timezone) }) }}
 							</span>
 						</div>
 					</div>
@@ -162,12 +173,51 @@
 							<span :id="'course-profile-desc-' + option.value" class="course-profile__desc">{{ option.description }}</span>
 						</span>
 					</label>
-					<p class="field-hint">
+					<p v-if="!isNoticeProfile" class="field-hint">
 						{{ t('learning', 'Das Profil ist nur eine Vorauswahl. Jeden Schalter kannst du danach unter Verwaltung → Kursregeln einzeln ändern.') }}
 					</p>
+					<p v-else class="field-hint" data-test="notice-profile-hint">
+						{{ t('learning', 'Ein Aushang bleibt ein Aushang: Lektionen, Prüfungen und Spielmodi lassen sich später nicht einschalten.') }}
+					</p>
+					<!-- Notices: how many days people have to confirm; 10 is preselected. -->
+					<div v-if="isNoticeProfile" class="notice-deadline" data-test="notice-deadline">
+						<span id="notice-deadline-label" class="notice-deadline__label">{{ t('learning', 'Frist zum Bestätigen') }}</span>
+						<div class="notice-deadline__chips" role="group" aria-labelledby="notice-deadline-label">
+							<button v-for="days in deadlineChoices"
+								:key="days"
+								type="button"
+								class="notice-deadline__chip"
+								:class="{ 'notice-deadline__chip--selected': formData.deadlineDays === days }"
+								:aria-pressed="formData.deadlineDays === days ? 'true' : 'false'"
+								:disabled="saving"
+								:data-test="'notice-deadline-' + days"
+								@click="formData.deadlineDays = days">
+								{{ t('learning', '{n} Tage', { n: days }) }}
+							</button>
+						</div>
+						<label for="notice-deadline-days" class="notice-deadline__free">
+							{{ t('learning', 'Andere Zahl (1–365 Tage)') }}
+							<input id="notice-deadline-days"
+								v-model.number="formData.deadlineDays"
+								type="number"
+								min="1"
+								max="365"
+								step="1"
+								:disabled="saving"
+								data-test="notice-deadline-days" />
+						</label>
+						<p class="field-hint" aria-live="polite" data-test="notice-deadline-preview">
+							<template v-if="deadlinePreview">
+								{{ t('learning', 'Fällig für heute Zugewiesene: {date}', { date: deadlinePreview }) }}
+							</template>
+							<template v-else>
+								{{ t('learning', 'Die Frist muss zwischen 1 und 365 Tagen liegen.') }}
+							</template>
+						</p>
+					</div>
 				</fieldset>
 
-				<div v-if="userRole === 'instructor'" class="form-group">
+				<div v-if="userRole === 'instructor' && !groupFieldHidden" class="form-group">
 					<label for="course-group">{{ t('learning', 'Nextcloud-Gruppe') }}</label>
 					<NcTextField id="course-group"
 						v-model="formData.ncGroupId"
@@ -240,7 +290,7 @@
 				first focus lands on the text (AccessibleDialog falls back to its content) and not on a
 				box that Space would tick before the explanation was heard. -->
 			<div id="archive-confirm-text">
-				<CourseArchiveExplanation :can-reactivate="true" :has-exam-date="!!archivingCourse.exam_date" />
+				<CourseArchiveExplanation :can-reactivate="true" :has-exam-date="!!archivingCourse.exam_date" :is-notice="isNoticeCourse(archivingCourse)" />
 			</div>
 			<template #actions>
 				<NcCheckboxRadioSwitch :model-value="archiveDontShowAgain"
@@ -282,6 +332,8 @@ import AccessibleDialog from './AccessibleDialog.vue'
 import CourseArchiveExplanation from './CourseArchiveExplanation.vue'
 import { showSuccess, showError } from '@nextcloud/dialogs'
 import hintMixin from '../hintMixin.js'
+import { isNoticeCourse, noticeDuePreview, NOTICE_DEADLINE_CHOICES, NOTICE_DEFAULT_DEADLINE_DAYS } from '../utils/courseView.js'
+import { formatNoticeDate, noticeStatusLabel } from '../utils/noticeView.js'
 
 export default {
 	name: 'CourseList',
@@ -342,7 +394,9 @@ export default {
 				description: '',
 				ncGroupId: '',
 				profile: 'it',
+				deadlineDays: NOTICE_DEFAULT_DEADLINE_DAYS,
 			},
+			deadlineChoices: NOTICE_DEADLINE_CHOICES,
 		}
 	},
 
@@ -372,7 +426,24 @@ export default {
 					label: t('learning', 'Pflichtschulung mit Zertifikat'),
 					description: t('learning', 'Training, Prüfung und Zertifizierung sind eingeschaltet. Leitner, Simulator-Werkzeuge, Klassenbuch, Lernpartner, Spielmodi und „Zu LinkedIn hinzufügen“ sind aus.'),
 				},
+				{
+					value: 'notice',
+					label: t('learning', 'Aushang'),
+					description: t('learning', 'Dokumente lesen und bestätigen, ohne Lektionen und Prüfung. Jede Person hat eine Frist zum Bestätigen.'),
+				},
 			]
+		},
+		isNoticeProfile() {
+			return !this.editingCourse && this.formData.profile === 'notice'
+		},
+		// A notice has no course group: its people are assigned to the notice itself.
+		groupFieldHidden() {
+			return this.isNoticeProfile || (this.editingCourse !== null && isNoticeCourse(this.editingCourse))
+		},
+		// The due date of someone assigned today, or '' for a deadline outside 1..365.
+		deadlinePreview() {
+			const due = noticeDuePreview(this.formData.deadlineDays)
+			return due ? due.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }) : ''
 		},
 		/**
 		 * GitHub #35: courses can carry a group from before the field enrolled anyone (it used to
@@ -390,6 +461,10 @@ export default {
 	},
 
 	methods: {
+		isNoticeCourse,
+		noticeStatusLabel,
+		formatNoticeDate,
+
 		async fetchCourses() {
 			this.loading = true
 			this.error = ''
@@ -419,7 +494,7 @@ export default {
 
 		openCreateModal() {
 			this.editingCourse = null
-			this.formData = { title: '', description: '', ncGroupId: '', profile: 'it' }
+			this.formData = { title: '', description: '', ncGroupId: '', profile: 'it', deadlineDays: NOTICE_DEFAULT_DEADLINE_DAYS }
 			this.formSubmitted = false
 			this.modalError = ''
 			this.showCreateModal = true
@@ -432,6 +507,7 @@ export default {
 				description: course.description || '',
 				ncGroupId: course.nc_group_id || '',
 				profile: 'it',
+				deadlineDays: NOTICE_DEFAULT_DEADLINE_DAYS,
 			}
 			this.formSubmitted = false
 			this.modalError = ''
@@ -445,12 +521,16 @@ export default {
 			this.editingCourse = null
 			this.formSubmitted = false
 			this.modalError = ''
-			this.formData = { title: '', description: '', ncGroupId: '', profile: 'it' }
+			this.formData = { title: '', description: '', ncGroupId: '', profile: 'it', deadlineDays: NOTICE_DEFAULT_DEADLINE_DAYS }
 		},
 
 		async saveCourse() {
 			this.formSubmitted = true
 			if (!this.formData.title.trim()) {
+				return
+			}
+			if (this.isNoticeProfile && !noticeDuePreview(this.formData.deadlineDays)) {
+				this.modalError = t('learning', 'Die Frist muss zwischen 1 und 365 Tagen liegen.')
 				return
 			}
 
@@ -469,8 +549,8 @@ export default {
 				}
 				// GitHub #35: on edit the group is always sent ('' removes it); the server enrols
 				// the group's current members when the group is new or changed.
-				const groupId = this.formData.ncGroupId.trim()
-				if (groupId || this.editingCourse) {
+				const groupId = this.groupFieldHidden ? '' : this.formData.ncGroupId.trim()
+				if (groupId || (this.editingCourse && !this.groupFieldHidden)) {
 					payload.ncGroupId = groupId
 				}
 				// GitHub #67: only a new course gets a profile; the IT profile is the server default.
@@ -484,6 +564,12 @@ export default {
 					data = (await axios.put(url, payload)).data
 					showSuccess(t('learning', 'Course updated'))
 				} else {
+					// A notice: the profile becomes the course type for good, with its deadline.
+					// Set here, in the create branch only (the update never carries either).
+					if (this.isNoticeProfile) {
+						payload.profile = 'notice'
+						payload.deadlineDays = this.formData.deadlineDays
+					}
 					const url = generateUrl('/apps/learning/api/courses')
 					data = (await axios.post(url, payload)).data
 					showSuccess(t('learning', 'Course created'))
@@ -497,6 +583,8 @@ export default {
 				const code = err.response?.data?.code
 				if (code === 'group_unavailable') {
 					this.modalError = t('learning', 'Die Gruppe „{group}“ gibt es nicht oder du darfst sie nach den Freigabe-Einstellungen nicht verwenden. Der Kurs wurde nicht gespeichert.', { group: this.formData.ncGroupId.trim() })
+				} else if (code === 'invalid_deadline') {
+					this.modalError = t('learning', 'Die Frist muss zwischen 1 und 365 Tagen liegen.')
 				} else if (code === 'too_many') {
 					this.modalError = t('learning', 'Die Gruppe „{group}“ hat mehr als {max} Mitglieder, so viele können nicht in einem Schritt eingeschrieben werden. Der Kurs wurde nicht gespeichert.', { group: this.formData.ncGroupId.trim(), max: err.response.data.max })
 				} else {
@@ -941,6 +1029,85 @@ export default {
 .course-profile__desc {
 	font-size: 0.85em;
 	color: var(--color-text-maxcontrast);
+}
+
+/* Notices: deadline chips and the free field. Logical properties keep RTL right. */
+.notice-deadline {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-block-start: 8px;
+	padding-block: 8px;
+	padding-inline: 12px;
+	border-inline-start: 3px solid var(--color-primary-element);
+}
+
+.notice-deadline__label {
+	font-weight: bold;
+}
+
+.notice-deadline__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.notice-deadline__chip {
+	min-height: 34px;
+	padding-inline: 12px;
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-pill, 17px);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	cursor: pointer;
+}
+
+.notice-deadline__chip--selected {
+	border-color: var(--color-primary-element);
+	background: var(--color-primary-element-light);
+	font-weight: bold;
+}
+
+.notice-deadline__free {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.notice-deadline__free input {
+	inline-size: 6em;
+}
+
+.notice-state-chip {
+	border: 1px solid transparent;
+	padding-block: 2px;
+	padding-inline: 8px;
+	border-radius: var(--border-radius-pill);
+	font-size: 0.85em;
+	font-weight: 600;
+	background: var(--color-background-dark);
+}
+
+.notice-state-chip--overdue {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-error);
+	color: var(--color-error-text);
+}
+
+.notice-state-chip--confirmed {
+	background: var(--color-main-background);
+	border: 1px solid var(--color-success);
+	color: var(--color-success-text);
+}
+
+.notice-badge {
+	padding-block: 2px;
+	padding-inline: 8px;
+	border-radius: var(--border-radius-pill, 10px);
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text, var(--color-main-text));
+	font-size: 0.8em;
+	font-weight: bold;
 }
 
 .modal-actions {

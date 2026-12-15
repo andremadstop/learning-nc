@@ -79,6 +79,10 @@ class CourseEnrollmentServiceTest extends TestCase {
     /** @var list<int> limits passed to IGroup::searchUsers() */
     private array $expandedLimits = [];
     private ?\Throwable $notifyFailure = null;
+    private string $courseType = 'course';
+    /** @var list<int> courses the notice reconciled after a co-instructor change */
+    private array $reconciled = [];
+    private ?\Throwable $reconcileFailure = null;
 
     private CourseMemberMapper $memberMapper;
     private ISearch $search;
@@ -113,6 +117,7 @@ class CourseEnrollmentServiceTest extends TestCase {
         $course->setId(self::COURSE_ID);
         $course->setInstructorId(self::OWNER);
         $course->setTitle('Arbeitsschutz 2026');
+        $course->setCourseType($this->courseType);
 
         $courseMapper = $this->createMock(CourseMapper::class);
         $courseMapper->method('findById')->willReturnCallback(function (int $id) use ($course) {
@@ -222,7 +227,7 @@ class CourseEnrollmentServiceTest extends TestCase {
             $this->createMock(FeedService::class)
         );
 
-        return new CourseEnrollmentService(
+        $service = new CourseEnrollmentService(
             $courseService,
             $this->memberMapper,
             $userManager,
@@ -234,6 +239,42 @@ class CourseEnrollmentServiceTest extends TestCase {
             $this->createMock(LoggerInterface::class),
             $this->activity ?? $this->createMock(\OCA\Learning\Activity\ActivityPublisher::class)
         );
+        $notices = $this->createMock(\OCA\Learning\Service\Notice\NoticeAssignmentService::class);
+        $notices->method('reconcile')->willReturnCallback(function (Course $c): array {
+            if ($this->reconcileFailure !== null) {
+                throw $this->reconcileFailure;
+            }
+            $this->reconciled[] = (int)$c->getId();
+            return ['opened' => 0, 'closed' => 0];
+        });
+        $service->useNoticeAssignments($notices);
+        return $service;
+    }
+
+    // ── notices: a new co-instructor leaves the assignment (WP4) ──────────────
+
+    public function testANoticeLearnerWhoBecomesCoInstructorLeavesTheNoticeAtOnce(): void {
+        $this->courseType = 'notice';
+        $this->service()->addMember(self::COURSE_ID, 'student', 'instructor', self::OWNER);
+        $this->assertSame([self::COURSE_ID], $this->reconciled);
+    }
+
+    public function testCoInstructorsAddedInBulkLeaveTheNoticeToo(): void {
+        $this->courseType = 'notice';
+        $this->service()->bulkAdd(self::COURSE_ID, ['alice'], [], 'instructor', self::OWNER);
+        $this->assertSame([self::COURSE_ID], $this->reconciled);
+    }
+
+    public function testANormalCourseHasNoNoticeToReconcile(): void {
+        $this->service()->addMember(self::COURSE_ID, 'student', 'instructor', self::OWNER);
+        $this->assertSame([], $this->reconciled);
+    }
+
+    public function testABusyNoticeDoesNotFailTheRoleChange(): void {
+        $this->courseType = 'notice';
+        $this->reconcileFailure = new \RuntimeException('busy');
+        $result = $this->service()->addMember(self::COURSE_ID, 'student', 'instructor', self::OWNER);
+        $this->assertSame('instructor', $result['member']->getRole(), 'the job closes the period later');
     }
 
     /** @return list<string> */

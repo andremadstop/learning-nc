@@ -88,6 +88,11 @@ jobs:
       - name: schema-drift self-test
         run: bash scripts/schema-drift.test.sh
 
+      # The content check of vendor-scoped/ (MANIFEST.sha256) that --check and verify-release.sh
+      # use: an edited, extended or partly copied PDF library must fail before it is signed.
+      - name: build-vendor self-test
+        run: bash scripts/build-vendor.test.sh
+
   php-coverage:
     name: PHP coverage report (PHPUnit + pcov)
     runs-on: ubuntu-24.04

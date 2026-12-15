@@ -2,7 +2,7 @@
 # lifecycle-probe.sh — fresh install and 5.5.1 -> working-state upgrade in throwaway containers.
 #
 # Usage: ENGINE=pgsql|mysql [PROBE_REF=<git-ref>] [PROBE_FAIL_AFTER=key_write] [LIFECYCLE_NC_IMAGE=<image>]
-#        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
+#        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0 5.22.0"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
 #          scripts/lifecycle-probe.sh
 #
 # Per engine, three scenarios, each on its own Nextcloud + database pair. Nextcloud is 33 (pinned
@@ -27,6 +27,13 @@
 #            passing an upgrade that did nothing; PROBE_BUMP_VERSION=<x.y.z> sets that version in
 #            the probe's copy of info.xml (never in the repository) to test unreleased migrations.
 #            RECENT_BASES="" leaves the scenario out (the log says so).
+# Course type (migration 012200): every scenario checks learning_courses.course_type. fresh: the
+#            column is NOT NULL with default 'course', and the courses the member case inserts
+#            without the column read 'course'. upgrade and recent-<v>: every course that existed
+#            before the upgrade reads 'course' (none NULL, none '' or anything else), and there is
+#            at least one, so an empty table cannot pass. Before a release that carries the
+#            migration, run the recent scenario from the installed release as well, e.g.
+#            RECENT_BASES="5.21.0" PROBE_BUMP_VERSION=5.22.0 while info.xml still says 5.21.0.
 # The fresh, upgrade and bare scenarios end with scripts/lifecycle-fixtures/check-working-state.php: audit chain head,
 # a real compliance event, the expected chain position, and a translation round-trip.
 # The LLM upgrade contract (plan Task C2) is checked by scripts/lifecycle-fixtures/check-llm-upgrade.php:
@@ -74,6 +81,9 @@ OLD_URL="https://github.com/andremadstop/learning-nc/releases/download/v5.5.1/le
 OLD_SHA256="b4a7ff9100d761375d74031bbce6000ea0da89ff851a2873f109cb0ef02d01ef"
 OLD_VERSION="5.5.1"
 RELEASE_SET=(appinfo css img js l10n lib templates data CHANGELOG.md LICENSE README.md)
+# The notice report PDF (Makefile release): the committed font and the prefixed library, which is
+# not in git and is built here (scripts/build-vendor.sh) — only for a state that has the PDF.
+RELEASE_SET_PDF=(fonts vendor-scoped)
 # Recent releases for the recent-<v> scenario: GitHub release asset sha256 (= the signed tarball
 # uploaded to the App Store). Add a release here once it is out.
 declare -A RECENT_SHA256=(
@@ -90,11 +100,12 @@ declare -A RECENT_SHA256=(
 	[5.20.1]=80605a1487808995ee7e7b52930018133eda2cf2f84bfe4bcc326edb26455d7a
 	[5.20.2]=d5e208c208985a3baa2bd4f6e221b936ac94f6588837b3917091536504baa097
 	[5.21.0]=5442cfe8425538cee28e0b5c875cb765cf9e7f13d9d68224f7b257b6f9a48557
+	[5.22.0]=331eb915cd74c987eef613d64e36b6da804e56b5e15ddf76e04eb3b804035cc7
 )
 # Default bases: add a release only in the commit that raises info.xml past it; while info.xml
 # still holds that version, recent_<v>_version_jump fails (see TESTING.md, "Before every release").
 # A pinned release that is not yet a default base runs with RECENT_BASES="… <v>" PROBE_BUMP_VERSION=<next>.
-RECENT_BASES="${RECENT_BASES-5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0}"
+RECENT_BASES="${RECENT_BASES-5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0 5.22.0}"
 RECENT_TARBALL_DIR="${RECENT_TARBALL_DIR:-}"
 PROBE_BUMP_VERSION="${PROBE_BUMP_VERSION:-}"
 for v in $RECENT_BASES; do
@@ -157,7 +168,13 @@ else
 fi
 for f in "$SEEDER" "$CHECKER" "$LLM_CHECKER" "$MEMBER_CASE" "$RECENT_CASE" "$DRIFT"; do [ -f "$f" ] || { echo "fixture ${f#$WORK/repo/} is not in the git index" >&2; exit 2; }; done
 mkdir -p "$WORK/new/learning"
-for f in "${RELEASE_SET[@]}"; do
+release_set=("${RELEASE_SET[@]}")
+if [ -f "$WORK/repo/app/vendor-bin/pdf/composer.lock" ]; then
+	echo "==> vendor-scoped for the app under test (scripts/build-vendor.sh)"
+	bash "$WORK/repo/scripts/build-vendor.sh"
+	release_set+=("${RELEASE_SET_PDF[@]}")
+fi
+for f in "${release_set[@]}"; do
 	[ -e "$WORK/repo/app/$f" ] || { echo "working state lacks app/$f" >&2; exit 2; }
 	cp -a "$WORK/repo/app/$f" "$WORK/new/learning/"
 done
@@ -399,6 +416,36 @@ schema_dump() {
 	[ -s "$WORK/schema-$1.txt" ]
 }
 
+# db_row <sql> — one result row of the instance's database, columns joined by '|'
+db_row() {
+	if [ "$ENGINE" = pgsql ]; then
+		docker exec "$DB" psql -U nc -d nextcloud -tA -F '|' -c "$1"
+	else
+		docker exec "$DB" mariadb -unc -p"$PASS" -h 127.0.0.1 -N -B -e "$1" nextcloud | tr '\t' '|'
+	fi
+}
+
+# course_type_column — learning_courses.course_type exists, is NOT NULL and defaults to 'course'
+course_type_column() {
+	local schema_expr row
+	if [ "$ENGINE" = pgsql ]; then schema_expr='current_schema()'; else schema_expr='DATABASE()'; fi
+	row="$(db_row "select is_nullable, column_default from information_schema.columns
+		where table_schema = $schema_expr and table_name = 'oc_learning_courses' and column_name = 'course_type'")" || return 1
+	echo "course_type column: ${row:-missing} (want NO|'course'…)"
+	# pgsql: NO|'course'::character varying, mariadb: NO|'course'
+	[[ "$row" == "NO|'course'"* ]]
+}
+
+# course_types — every course reads course_type 'course' (none NULL, empty or other), at least one
+course_types() {
+	local row total other
+	row="$(db_row "select count(*), sum(case when course_type is null or course_type <> 'course' then 1 else 0 end)
+		from oc_learning_courses")" || return 1
+	total="${row%%|*}"; other="${row#*|}"
+	echo "courses: ${total:-?}, not of type 'course': ${other:-?}"
+	[ -n "$total" ] && [ "$total" -gt 0 ] && [ "${other:-0}" = 0 ]
+}
+
 # same_schema <a> <b> — two dumps list the same tables and columns
 same_schema() { diff "$WORK/schema-$1.txt" "$WORK/schema-$2.txt"; }
 
@@ -430,6 +477,8 @@ check fresh_users add_users
 check fresh_member_seed member_case seed
 check fresh_repair occ_clean maintenance:repair
 check fresh_member_case member_case check
+check fresh_course_type_column course_type_column
+check fresh_course_types course_types
 check fresh_llm llm_contract fresh
 check fresh_working_state working_state 1
 check fresh_schema_dump schema_dump fresh
@@ -453,6 +502,7 @@ fi
 check upgrade_occ_upgrade occ_clean upgrade
 check upgrade_new_version version_is "$NEW_VERSION"
 check upgrade_member_case member_case check
+check upgrade_course_types course_types
 check upgrade_llm llm_contract upgraded
 check upgrade_state_0 llm_snapshot 0
 check upgrade_repair_1 occ_clean maintenance:repair
@@ -498,6 +548,7 @@ for v in $RECENT_BASES; do
 	check "${s}_new_version" version_is "$NEW_VERSION"
 	check "${s}_repair" occ_clean maintenance:repair
 	check "${s}_course_data" recent_case check
+	check "${s}_course_types" course_types
 	check "${s}_schema_dump" schema_dump "$s"
 	check "${s}_schema_eq_fresh" same_schema fresh "$s"
 	check "${s}_no_drift" no_drift "$s" fresh

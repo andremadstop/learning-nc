@@ -11,6 +11,8 @@ use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\NcFilesVideoAdapter;
+use OCA\Learning\Service\Notice\CourseTypeException;
+use OCA\Learning\Service\Notice\NoticePolicy;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\VideoProgressService;
 use OCP\AppFramework\Controller;
@@ -133,6 +135,8 @@ class CourseVideoController extends Controller {
         }
         try {
             $course = $this->courseService->assertInstructorOfCourse($courseId, $this->userId);
+            // The documents of a notice come from its own upload; the Required column is fixed on.
+            NoticePolicy::assertNotNotice($course);
             if ($sourceType === NcFilesVideoAdapter::SOURCE_TYPE) {
                 $fileError = $this->rejectOwnerFile($course->getInstructorId(), $videoRef);
                 if ($fileError !== null) {
@@ -187,6 +191,8 @@ class CourseVideoController extends Controller {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return new DataResponse(['error' => 'Access denied'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
         } catch (\Throwable $e) {
             $this->logger->error('CourseVideo create failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Failed to create video'], Http::STATUS_BAD_REQUEST);
@@ -214,6 +220,7 @@ class CourseVideoController extends Controller {
             $video = $this->videoMapper->findById($id);
             // Owner gate: resolve the course from the registry row (never a client courseId).
             $course = $this->courseService->assertInstructorOfCourse($video->getCourseId(), $this->userId);
+            NoticePolicy::assertNotNotice($course);
 
             $effectiveSourceType = $sourceType ?? $video->getSourceType();
             if ($sourceType !== null) {
@@ -309,6 +316,8 @@ class CourseVideoController extends Controller {
             return new DataResponse(['error' => 'Video not found'], Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return new DataResponse(['error' => 'Access denied'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
         } catch (\Throwable $e) {
             $this->logger->error('CourseVideo update failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Failed to update video'], Http::STATUS_BAD_REQUEST);
@@ -326,7 +335,9 @@ class CourseVideoController extends Controller {
         }
         try {
             $video = $this->videoMapper->findById($id);
-            $this->courseService->assertInstructorOfCourse($video->getCourseId(), $this->userId);
+            $course = $this->courseService->assertInstructorOfCourse($video->getCourseId(), $this->userId);
+            // Removing a row would make a notice document optional; the Required column is fixed on.
+            NoticePolicy::assertNotNotice($course);
             if ($this->requiredDocuments !== null && RequiredDocumentService::isDocument($video)) {
                 // GitHub #75 (review): removing a required document ends the count of its
                 // confirmations; recorded in the compliance chain like the "Required" column.
@@ -339,6 +350,8 @@ class CourseVideoController extends Controller {
             return new DataResponse(['error' => 'Video not found'], Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return new DataResponse(['error' => 'Access denied'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
         } catch (\Throwable $e) {
             $this->logger->error('CourseVideo destroy failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Failed to delete video'], Http::STATUS_BAD_REQUEST);
@@ -358,9 +371,10 @@ class CourseVideoController extends Controller {
      *
      * @param list<int> $documentIds course_documents ids
      * @param bool $required true = required, false = optional
-     * @return DataResponse<Http::STATUS_OK, list<array<string, mixed>>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{error: string}, array{}>
+     * @return DataResponse<Http::STATUS_OK, list<array<string, mixed>>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{error: string}, array{}>
      *
      * 200: the registry of the course after the change
+     * 409: a notice course, where every document is required
      */
     #[NoAdminRequired]
     #[UserRateLimit(limit: 60, period: 60)]
@@ -384,6 +398,7 @@ class CourseVideoController extends Controller {
         }
         try {
             $course = $this->courseService->assertInstructorOfCourse($courseId, $this->userId);
+            NoticePolicy::assertNotNotice($course);
             $existing = $this->videoMapper->findDocumentRowsByCourse($courseId);
             $add = [];
             $remove = [];
@@ -431,6 +446,8 @@ class CourseVideoController extends Controller {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return new DataResponse(['error' => 'Access denied'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
         } catch (\Throwable $e) {
             $this->logger->error('Setting required documents failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Failed to change the required documents'], Http::STATUS_INTERNAL_SERVER_ERROR);
@@ -442,9 +459,10 @@ class CourseVideoController extends Controller {
      * before now no longer count; recorded in the compliance chain
      * (course.content.reconfirm_requested, the instructor as actor).
      *
-     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array{error: string}, array{}>
+     * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_CONFLICT|Http::STATUS_INTERNAL_SERVER_ERROR, array{error: string}, array{}>
      *
      * 200: the registry row with its new confirm_after
+     * 409: a notice course, where a new version asks everyone again
      */
     #[NoAdminRequired]
     #[UserRateLimit(limit: 60, period: 60)]
@@ -454,7 +472,8 @@ class CourseVideoController extends Controller {
         }
         try {
             $video = $this->videoMapper->findById($id);
-            $this->courseService->assertInstructorOfCourse($video->getCourseId(), $this->userId);
+            $course = $this->courseService->assertInstructorOfCourse($video->getCourseId(), $this->userId);
+            NoticePolicy::assertNotNotice($course);
             if ($video->getSourceType() !== self::DOCUMENT_SOURCE_TYPE || $this->requiredDocuments === null) {
                 return new DataResponse(['error' => 'Only a required document can be confirmed again'], Http::STATUS_BAD_REQUEST);
             }
@@ -466,6 +485,8 @@ class CourseVideoController extends Controller {
             return new DataResponse(['error' => 'Video not found'], Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return new DataResponse(['error' => 'Access denied'], Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
         } catch (\Throwable $e) {
             $this->logger->error('Reconfirm request failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Failed to ask for a new confirmation'], Http::STATUS_INTERNAL_SERVER_ERROR);

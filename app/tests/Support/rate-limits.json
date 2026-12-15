@@ -891,6 +891,48 @@
    "period": 60,
    "group": "costly"
   },
+  "NoticeController::update": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::publish": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::uploadDocument": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "costly"
+  },
+  "NoticeController::publishVersion": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "costly"
+  },
+  "NoticeController::addAssignees": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::remind": {
+   "kind": "user",
+   "limit": 5,
+   "period": 3600,
+   "group": "costly"
+  },
+  "NoticeController::removeAssignee": {
+   "kind": "user",
+   "limit": 60,
+   "period": 60,
+   "group": "destructive"
+  },
   "PoolController::create": {
    "kind": "user",
    "limit": 30,
@@ -1568,6 +1610,30 @@
    "limit": 60,
    "period": 60,
    "group": "write"
+  },
+  "NoticeController::unlinkGroup": {
+   "kind": "user",
+   "limit": 30,
+   "period": 60,
+   "group": "destructive"
+  },
+  "NoticeController::sync": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "write"
+  },
+  "NoticeController::exportReportCsv": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "costly"
+  },
+  "NoticeController::exportReportPdf": {
+   "kind": "user",
+   "limit": 10,
+   "period": 60,
+   "group": "costly"
   }
  }
 }

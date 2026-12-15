@@ -1,6 +1,6 @@
 <template>
 	<div class="course-tab-teilnehmer">
-		<div class="teilnehmer-subnav" role="tablist" @keydown="moveTablistFocus" :aria-label="t('learning', 'Teilnehmer Bereiche')">
+		<div v-if="!isNotice || visibleSubTabs.length > 1" class="teilnehmer-subnav" role="tablist" @keydown="moveTablistFocus" :aria-label="t('learning', 'Teilnehmer Bereiche')">
 			<button
 				v-for="tab in visibleSubTabs"
 				:key="tab.id"
@@ -21,19 +21,32 @@
 
 		<!-- Members (instructor only) -->
 		<div v-if="currentSubTab === 'members' && isInstructor" class="members-section">
+			<!-- Course type "notice": who has to confirm it, and who has (above the course members,
+				where co-instructors are managed) -->
+			<template v-if="isNotice">
+				<NoticeAssignment :course-id="courseId" @changed="onNoticeAssigneesChanged" />
+				<NoticeReport :course-id="courseId" :reload-key="noticeReportKey" class="notice-report-block" />
+			</template>
 			<div class="section-header">
-				<h4>{{ t('learning', 'Members ({n})', { n: courseMembers.length }) }}</h4>
+				<h4 v-if="isNotice" data-test="notice-co-instructors-heading">
+					{{ t('learning', 'Co-Lehrkräfte ({n})', { n: listedMembers.length }) }}
+				</h4>
+				<h4 v-else>{{ t('learning', 'Members ({n})', { n: courseMembers.length }) }}</h4>
 			</div>
+			<p v-if="isNotice" class="notice-co-instructors-hint">
+				{{ t('learning', 'Co-Lehrkräfte verwalten diesen Aushang mit dir: Dokumente, Zuweisung und Bericht.') }}
+			</p>
 
-			<!-- GitHub #35: search picker for people and groups instead of a typed username -->
-			<CourseMemberPicker :course-id="courseId" @members-changed="$emit('members-changed')" />
+			<!-- GitHub #35: search picker for people and groups instead of a typed username; a notice
+				adds co-instructors only (who has to confirm is set in the assignment above) -->
+			<CourseMemberPicker :course-id="courseId" :instructors-only="isNotice" @members-changed="$emit('members-changed')" />
 
 			<NcNoteCard v-if="memberError" type="error" class="member-error">
 				{{ memberError }}
 			</NcNoteCard>
 
-			<div v-if="courseMembers.length > 0" class="member-list">
-				<div v-for="member in courseMembers"
+			<div v-if="listedMembers.length > 0" class="member-list">
+				<div v-for="member in listedMembers"
 					:key="member.id"
 					class="member-item">
 					<div class="member-info">
@@ -42,14 +55,14 @@
 							the learner; the uid as secondary text when it differs (LDAP/SSO GUIDs). -->
 						<span class="member-name" data-test="member-name"><bdi>{{ memberName(member) }}</bdi></span>
 						<span v-if="memberName(member) !== member.user_id" class="member-uid" data-test="member-uid"><bdi>{{ member.user_id }}</bdi></span>
-						<span class="member-role-badge" :class="member.role">
+						<span v-if="!isNotice" class="member-role-badge" :class="member.role">
 							{{ member.role }}
 						</span>
-						<span class="member-date">
+						<span v-if="!isNotice" class="member-date">
 							{{ t('learning', 'Enrolled {date}', { date: formatDate(member.enrolled_at) }) }}
 						</span>
 						<!-- GitHub #84 / #87: why a learner is stuck, or that a new cycle is open -->
-						<span v-if="memberCycleStatus(cycleStates[member.id])"
+						<span v-if="!isNotice && memberCycleStatus(cycleStates[member.id])"
 							class="member-cycle-badge"
 							:class="'member-cycle-badge--' + memberCycleStatus(cycleStates[member.id])"
 							data-test="member-cycle-status">
@@ -57,7 +70,7 @@
 						</span>
 					</div>
 					<div class="member-actions">
-						<NcButton v-if="cycleStates[member.id] && cycleStates[member.id].reason"
+						<NcButton v-if="!isNotice && cycleStates[member.id] && cycleStates[member.id].reason"
 							variant="secondary"
 							data-test="member-new-cycle"
 							:disabled="openingCycleFor === member.id"
@@ -65,7 +78,8 @@
 							@click="openNewCycle(member)">
 							{{ t('learning', 'Neuen Zertifizierungszyklus öffnen') }}
 						</NcButton>
-						<NcButton variant="tertiary"
+						<NcButton v-if="!isNotice"
+							variant="tertiary"
 							:disabled="savingMember === member.id"
 							@click="toggleMemberRole(member)">
 							{{ member.role === 'student'
@@ -82,10 +96,12 @@
 				</div>
 			</div>
 
-			<NcEmptyContent v-if="courseMembers.length === 0"
-				:name="t('learning', 'No members yet')">
+			<NcEmptyContent v-if="listedMembers.length === 0"
+				:name="isNotice ? t('learning', 'Noch keine Co-Lehrkräfte') : t('learning', 'No members yet')">
 				<template #description>
-					{{ t('learning', 'Suche oben nach Personen oder Gruppen, um sie hinzuzufügen.') }}
+					{{ isNotice
+						? t('learning', 'Suche oben nach Personen, um sie als Co-Lehrkraft hinzuzufügen.')
+						: t('learning', 'Suche oben nach Personen oder Gruppen, um sie hinzuzufügen.') }}
 				</template>
 			</NcEmptyContent>
 		</div>
@@ -694,7 +710,10 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { formatXp, formatRelativeDateString } from '../format.js'
 import { buildCertReportQuery, buildCoverageQuery, COVERAGE_STATUSES, formatPoolProgress, shouldShowCertReport, formatDate, formatScore, isSummaryReleased } from '../utils/cert-report.js'
 import { formatContentProgress } from '../utils/requiredContent.js'
-import { abschlussTabIds, buddiesEnabled, previewsCourseAsStudent, teilnehmerTabIds } from '../utils/courseView.js'
+import { abschlussTabIds, buddiesEnabled, isNoticeCourse, previewsCourseAsStudent, teilnehmerTabIds } from '../utils/courseView.js'
+import NoticeAssignment from './NoticeAssignment.vue'
+import { noticeErrorText } from '../utils/noticeErrors.js'
+import NoticeReport from './NoticeReport.vue'
 import Klassenbuch from './Klassenbuch.vue'
 import CourseMemberPicker from './CourseMemberPicker.vue'
 import StudentDetail from './StudentDetail.vue'
@@ -725,6 +744,8 @@ export default {
 		StudentDetail,
 		BuddyMatching,
 		Certificate,
+		NoticeAssignment,
+		NoticeReport,
 	},
 
 	props: {
@@ -740,11 +761,13 @@ export default {
 		gamificationEnabled: { type: Boolean, default: true },
 	},
 
-	emits: ['error', 'members-changed', 'selectStudent', 'tab-change'],
+	emits: ['error', 'members-changed', 'members-reload', 'selectStudent', 'tab-change'],
 	data() {
 		return {
 			RAW,
 			currentSubTab: 'members',
+			// Course type "notice": bumped after the people changed, the report reads again
+			noticeReportKey: 0,
 
 			// Members
 			memberError: '',
@@ -819,6 +842,15 @@ export default {
 	},
 
 	computed: {
+		isNotice() {
+			return isNoticeCourse(this.course)
+		},
+		// A notice lists its co-instructors here; the assigned people are in the report above.
+		listedMembers() {
+			return this.isNotice
+				? this.courseMembers.filter((member) => member.role === 'instructor')
+				: this.courseMembers
+		},
 		// GitHub #35 (B4): the column only for a course with required content, IT courses keep the table.
 		coverageHasRequiredContent() {
 			return this.coverageRows.some((row) => Number(row.required_content_total) > 0)
@@ -924,6 +956,17 @@ export default {
 	},
 
 	methods: {
+		/**
+		 * Course type "notice": the people changed (an assignment gives or takes the access row),
+		 * so the report and the members list below read again. Deliberately not
+		 * `members-changed`: CourseDetail reloads the whole course for it and unmounts this tab,
+		 * which would wipe the assignment's result message right after it appeared;
+		 * `members-reload` only reads the member list again.
+		 */
+		onNoticeAssigneesChanged() {
+			this.noticeReportKey++
+			this.$emit('members-reload')
+		},
 		moveTablistFocus,
 		syncFromActiveTab(tab) {
 			const leafTabs = this.visibleSubTabs.map((t) => t.id)
@@ -1131,7 +1174,10 @@ export default {
 				this.$emit('members-changed')
 			} catch (err) {
 				console.error('Failed to remove member:', err)
-				this.memberError = t('learning', 'Mitglied konnte nicht entfernt werden.')
+				// a notice says why (assigned_via_group: unlink the group or take them out of it; busy)
+				this.memberError = isNoticeCourse(this.course) && typeof err?.response?.data?.error === 'string'
+					? noticeErrorText(err)
+					: t('learning', 'Mitglied konnte nicht entfernt werden.')
 			} finally {
 				this.savingMember = null
 			}
@@ -1470,6 +1516,10 @@ export default {
 </script>
 
 <style scoped>
+.notice-report-block {
+	margin-block-end: 24px;
+}
+
 .course-tab-teilnehmer {
 	padding: 0;
 }
@@ -1540,6 +1590,7 @@ export default {
 .member-error { margin-bottom: 12px; }
 
 .member-list { display: flex; flex-direction: column; gap: 4px; }
+.notice-co-instructors-hint { margin: 0 0 8px; color: var(--color-text-maxcontrast); }
 
 .member-item {
 	display: flex;

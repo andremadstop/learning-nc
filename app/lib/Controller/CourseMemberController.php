@@ -7,6 +7,7 @@ use OCA\Learning\Service\AlreadyMemberException;
 use OCA\Learning\Service\CourseEnrollmentService;
 use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\MemberNotFoundException;
+use OCA\Learning\Service\Notice\CourseTypeException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
@@ -54,6 +55,8 @@ class CourseMemberController extends Controller {
             return $this->error('course_not_found', $this->l->t('Course not found.'), Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return $this->error('forbidden', $this->l->t('Only instructors of this course can manage its members.'), Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return $this->error(CourseTypeException::CODE, $this->l->t('People are assigned to a notice, not enrolled. Here you can only add co-instructors.'), Http::STATUS_CONFLICT);
         } catch (\Throwable $e) {
             $this->logger->error('Adding a course member failed: ' . $e->getMessage(), ['app' => 'learning']);
             return $this->error('failed', $this->l->t('The member could not be added.'), Http::STATUS_INTERNAL_SERVER_ERROR);
@@ -83,6 +86,8 @@ class CourseMemberController extends Controller {
             return $this->error('course_not_found', $this->l->t('Course not found.'), Http::STATUS_NOT_FOUND);
         } catch (ForbiddenException $e) {
             return $this->error('forbidden', $this->l->t('Only instructors of this course can manage its members.'), Http::STATUS_FORBIDDEN);
+        } catch (CourseTypeException $e) {
+            return $this->error(CourseTypeException::CODE, $this->l->t('People are assigned to a notice, not enrolled. Here you can only add co-instructors.'), Http::STATUS_CONFLICT);
         } catch (\InvalidArgumentException $e) {
             // Each limit names its own number: a selection of 201 people must not be told "at most 1000".
             $message = match ($e->getMessage()) {

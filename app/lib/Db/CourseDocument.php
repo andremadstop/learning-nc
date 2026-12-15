@@ -32,6 +32,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setConfirmAfter(?int $confirmAfter)
  * @method int|null getRemovedAt()
  * @method void setRemovedAt(?int $removedAt)
+ * @method string|null getNoticeSeenVersion()
+ * @method void setNoticeSeenVersion(?string $noticeSeenVersion)
  *
  * Deliberately NOT \JsonSerializable (GitHub #65): the full row (extracted_text, file_path,
  * error_message) goes into no response; DocumentService::projectDocuments() builds the per-role
@@ -60,6 +62,11 @@ class CourseDocument extends Entity {
      * longer in the material folder). The row stays for the confirmations; NULL = listed.
      */
     protected $removedAt;
+    /**
+     * Course type "notice": the file version last seen with the bytes of the latest version, so the
+     * sync job does not read an unchanged file again (CourseDocumentMapper::setNoticeSeenVersion).
+     */
+    protected $noticeSeenVersion;
     protected $createdAt;
     protected $updatedAt;
 
@@ -72,6 +79,7 @@ class CourseDocument extends Entity {
         $this->addType('fileId', 'integer');
         $this->addType('confirmAfter', 'integer');
         $this->addType('removedAt', 'integer');
+        $this->addType('noticeSeenVersion', 'string');
     }
 
     public function jsonSerialize(): array {

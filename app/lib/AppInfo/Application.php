@@ -7,6 +7,7 @@ use OCA\Learning\Activity\CourseFeedSetting;
 use OCA\Learning\Activity\EnrollmentSetting;
 use OCA\Learning\Activity\ExamAttemptsSetting;
 use OCA\Learning\Activity\MandatoryReminderSetting;
+use OCA\Learning\Activity\NoticeSetting;
 use OCA\Learning\Command\ArchiveCourseCommand;
 use OCA\Learning\Command\AuditVerifyCommand;
 use OCA\Learning\Command\ExportCourseCommand;
@@ -16,12 +17,15 @@ use OCA\Learning\Command\ImportUsersCommand;
 use OCA\Learning\Command\ImportVaultCommand;
 use OCA\Learning\Command\InitIssuerCommand;
 use OCA\Learning\Command\MergeCourseCommand;
+use OCA\Learning\Service\Notice\NoticePdfRenderer;
+use OCA\Learning\Service\Notice\TcLibNoticeRenderer;
 use OCA\Learning\Service\CourseArchiveService;
 use OCA\Learning\Service\CourseMergeService;
 use OCA\Learning\Dashboard\LearningWidget;
 use OCA\Learning\Db\RagChunkMapper;
 use OCA\Learning\Service\DataMobilityService;
 use OCA\Learning\Listener\InstructorUserDeletedListener;
+use OCA\Learning\Listener\NoticeGroupMembershipListener;
 use OCA\Learning\Listener\TicketRecipientUserDeletedListener;
 use OCA\Learning\Listener\UserDeletedListener;
 use OCA\Learning\Notification\Notifier;
@@ -38,6 +42,9 @@ use OCP\BackgroundJob\IJobList;
 use OCP\IGroupManager;
 use OCP\IUserManager;
 use OCP\Settings\IManager as SettingsManager;
+use OCP\Group\Events\GroupDeletedEvent;
+use OCP\Group\Events\UserAddedEvent;
+use OCP\Group\Events\UserRemovedEvent;
 use OCP\User\Events\UserDeletedEvent;
 use Psr\Container\ContainerInterface;
 use Psr\Log\LoggerInterface;
@@ -52,6 +59,7 @@ class Application extends App implements IBootstrap {
         MandatoryReminderSetting::class,
         CourseFeedSetting::class,
         ExamAttemptsSetting::class,
+        NoticeSetting::class,
     ];
 
     public function __construct() {
@@ -64,6 +72,12 @@ class Application extends App implements IBootstrap {
         $context->registerEventListener(UserDeletedEvent::class, UserDeletedListener::class);
         $context->registerEventListener(UserDeletedEvent::class, InstructorUserDeletedListener::class);
         $context->registerEventListener(UserDeletedEvent::class, TicketRecipientUserDeletedListener::class);
+        // Notices follow their linked groups (the sync job catches up whatever an event misses).
+        $context->registerEventListener(UserAddedEvent::class, NoticeGroupMembershipListener::class);
+        $context->registerEventListener(UserRemovedEvent::class, NoticeGroupMembershipListener::class);
+        $context->registerEventListener(GroupDeletedEvent::class, NoticeGroupMembershipListener::class);
+        // The notice report PDF: tc-lib-pdf from vendor-scoped/, loaded only when it is there.
+        $context->registerServiceAlias(NoticePdfRenderer::class, TcLibNoticeRenderer::class);
         $context->registerSearchProvider(PoolSearchProvider::class);
         $context->registerSearchProvider(QuestionSearchProvider::class);
         $context->registerService(ImportVaultCommand::class, function (ContainerInterface $container): ImportVaultCommand {

@@ -112,6 +112,10 @@ app/coverage/
 app/reports/
 app/.stryker-tmp/
 scripts/*
+!scripts/build-pdf-fonts.sh
+!scripts/build-vendor.sh
+!scripts/build-vendor.test.sh
+!scripts/pdf-fonts/
 !scripts/check-consent-locales.py
 !scripts/check-forbidden-names.sh
 !scripts/check-forbidden-names.test.sh

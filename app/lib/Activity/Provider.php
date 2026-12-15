@@ -5,6 +5,7 @@ namespace OCA\Learning\Activity;
 use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CoursePoolMapper;
+use OCA\Learning\Service\Notice\NoticeNotificationContent;
 use OCP\Activity\Exceptions\UnknownActivityException;
 use OCP\Activity\IEvent;
 use OCP\Activity\IProvider;
@@ -51,6 +52,7 @@ class Provider implements IProvider {
         CourseMemberMapper $memberMapper,
         CoursePoolMapper $coursePoolMapper,
         IUserManager $userManager,
+        private ?NoticeNotificationContent $notices = null,
     ) {
         $this->l10nFactory = $l10nFactory;
         $this->urlGenerator = $urlGenerator;
@@ -172,6 +174,12 @@ class Provider implements IProvider {
                 $event->setLink($members ?? $this->appUrl());
                 break;
 
+            case ActivityPublisher::SUBJECT_NOTICE_ASSIGNED:
+            case ActivityPublisher::SUBJECT_NOTICE_VERSION:
+            case ActivityPublisher::SUBJECT_NOTICE_REMINDER:
+                $this->noticeSubject($event, $l, $params, $courseId, $courseTitle, $reachable);
+                break;
+
             default:
                 throw new UnknownActivityException('Unknown subject: ' . $event->getSubject());
         }
@@ -181,6 +189,39 @@ class Provider implements IProvider {
         $event->setIcon($this->urlGenerator->getAbsoluteURL($this->urlGenerator->imagePath('learning', 'app-dark.svg')));
 
         return $event;
+    }
+
+    /**
+     * A notice to read and confirm: the course and the due date in the subject (the activity
+     * email shows the subject only, so both have to be there), the excerpt of the explanatory text
+     * as the message, read now and only for a reader who still reaches the course and is assigned
+     * (NoticeNotificationContent). The excerpt is plain text and never part of the template.
+     *
+     * @param array<string, mixed> $params
+     */
+    private function noticeSubject(IEvent $event, \OCP\IL10N $l, array $params, int $courseId, string $courseTitle, bool $reachable): void {
+        $dueAt = (int)($params['due_at'] ?? 0);
+        $notices = $this->notices;
+        $view = $notices?->view(
+            $courseId,
+            (string)$event->getAffectedUser(),
+            isset($params['document_id']) ? (int)$params['document_id'] : null,
+            isset($params['version_no']) ? (int)$params['version_no'] : null,
+        );
+        $date = $notices !== null && $view !== null
+            ? $notices->formatDue($dueAt, $view['timezone'], $l)
+            : ($dueAt > 0 ? gmdate('Y-m-d', $dueAt) : '');
+        $template = match ($event->getSubject()) {
+            ActivityPublisher::SUBJECT_NOTICE_VERSION => $l->t('%1$s: Neue Version, bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
+            ActivityPublisher::SUBJECT_NOTICE_REMINDER => $l->t('Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
+            default => $l->t('%1$s: Bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
+        };
+        $this->courseSubject($event, $template, $courseId, $courseTitle, $reachable, '', [
+            'date' => $this->highlight((string)$dueAt, $date, null),
+        ]);
+        if ($reachable && $view !== null && $view['excerpt'] !== null) {
+            $event->setParsedMessage($view['excerpt']);
+        }
     }
 
     /**

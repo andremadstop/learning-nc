@@ -278,6 +278,23 @@
           max="1440" />
       </div>
 
+      <!-- Notices: the reminder days of notices without their own (default 3 and 0) -->
+      <div class="field-row">
+        <label for="notice-reminder-offsets">{{ t('learning', 'Aushänge: Erinnerungen (Tage vor der Frist)') }}</label>
+        <input
+          id="notice-reminder-offsets"
+          v-model="form.noticeReminderOffsets"
+          class="nc-input"
+          type="text"
+          inputmode="text"
+          pattern="[0-9, ]*"
+          placeholder="3,0"
+          data-test="admin-notice-reminder-offsets" />
+        <p class="field-help">
+          {{ t('learning', 'Gilt für Aushänge ohne eigene Einstellung. Höchstens 5 Werte von 0 bis 60, durch Komma getrennt; 0 = am Tag der Frist. Leer = 3,0.') }}
+        </p>
+      </div>
+
       <!-- VirtuProf AI section -->
       <div class="ai-section">
         <h3>{{ t('learning', 'VirtuProf AI Assistant') }}</h3>
@@ -628,6 +645,7 @@ export default {
         allowCourseInstructorFallback: false,
         examAttemptLimitPerDay: 5,
         examAttemptCooldownMinutes: 10,
+        noticeReminderOffsets: '3,0',
         aiEnabled: false,
         aiProvider: 'gemini',
         aiOllamaUrl: 'http://localhost:11434',
@@ -819,6 +837,7 @@ export default {
         this.form.allowCourseInstructorFallback = (data.allow_course_instructor_fallback || 'no') === 'yes'
         this.form.examAttemptLimitPerDay = Math.max(1, Math.min(50, Number(data.exam_attempt_limit_per_day || 5)))
         this.form.examAttemptCooldownMinutes = this.normalizeCooldownMinutes(data.exam_attempt_cooldown_minutes)
+        this.form.noticeReminderOffsets = typeof data.notice_reminder_offsets === 'string' ? data.notice_reminder_offsets : '3,0'
         // PRIV-02 / PRIV-05: AI settings
         this.form.aiProvider = this.normalizeAiProvider(data.ai_provider)
         this.form.aiOllamaUrl = (data.ai_ollama_url || 'http://localhost:11434').trim() || 'http://localhost:11434'
@@ -898,6 +917,7 @@ export default {
           allow_course_instructor_fallback: this.form.allowCourseInstructorFallback ? 'yes' : 'no',
           exam_attempt_limit_per_day: Math.max(1, Math.min(50, Number(this.form.examAttemptLimitPerDay || 5))),
           exam_attempt_cooldown_minutes: this.normalizeCooldownMinutes(this.form.examAttemptCooldownMinutes),
+          notice_reminder_offsets: String(this.form.noticeReminderOffsets ?? '').trim(),
           // PRIV-02 / PRIV-05: AI settings. No Ollama defaults for an OpenAI-compatible endpoint:
           // an empty field is an error there, not localhost.
           ai_provider: this.normalizeAiProvider(this.form.aiProvider),
@@ -925,6 +945,10 @@ export default {
         // GitHub #108: an http or LAN endpoint without the internal-network switch is refused by
         // the server (400 "Invalid AI connection: …"); say what to fix instead of a bare failure.
         const apiError = e?.response?.data?.error
+        if (apiError === 'invalid_reminder_offsets') {
+          this.error = t('learning', 'Erinnerungen: höchstens 5 Werte von 0 bis 60, durch Komma getrennt.')
+          return
+        }
         this.error = typeof apiError === 'string' && apiError.startsWith('Invalid AI connection') && this.showGeminiConfig
           ? t('learning', 'Failed to save settings: the Gemini model ID is not valid. Use lowercase letters, digits, dots and hyphens, for example gemini-3.8-flash.')
           : typeof apiError === 'string' && apiError.startsWith('Invalid AI connection')

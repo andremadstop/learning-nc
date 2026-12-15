@@ -38,6 +38,7 @@ build your first working course.
    - 3.9 [Results and monitoring](#39-results-and-monitoring)
    - 3.10 [Completion and certificate](#310-completion-and-certificate)
 4. [Mandatory training and compliance](#4-mandatory-training-and-compliance)
+   - 4.1 [Notices: documents to read and confirm](#41-notices-documents-to-read-and-confirm)
 5. [Bulk operations with occ](#5-bulk-operations-with-occ)
 6. [Data protection and the AI features](#6-data-protection-and-the-ai-features)
 7. [Languages and translations](#7-languages-and-translations)
@@ -901,6 +902,103 @@ You can verify the audit chain's integrity at any time:
 sudo -u www-data php occ learning:audit:verify
 ```
 
+### 4.1 Notices: documents to read and confirm
+
+A **notice** is a course type of its own for documents that people must read and confirm by a
+deadline, such as house rules or a changed procedure. It has no lessons, no exam, no
+certificate and no game modes, and it cannot be turned into a normal course later.
+
+#### For the publisher
+
+1. **Create:** in the course list, **+ Create Course**, choose the type **Notice** and pick the **Deadline to confirm**
+   (7, 10, 14 or 30 days, or any number from 1 to 365). Only people who may create courses
+   (2.3) can create notices; the creator and the co-instructors manage it.
+2. **Documents:** in **Notice**, **Upload document** (PDF or Markdown, at most 50 MB
+   by default, app setting `notice_max_upload_mb`). The file goes into the creator's Files under
+   `Learning notices/<course id>`. **Text of the notice** is an optional explanation (Markdown,
+   up to 20,000 characters) that learners see above the documents and in their notifications.
+3. **Assign** in **Assignment & report**: people directly, or groups. A group is synced
+   continuously: whoever joins is assigned, whoever leaves the group leaves the notice. Changes
+   from a directory service (LDAP, SAML) arrive with the next sync, at the latest after
+   15 minutes, or at once with **Sync now**. A group above 5,000 members (`notice_max_group_members`)
+   pauses the sync of that notice and shows a banner.
+4. **Publish.** From now on every assigned person has a **round** per document with a frozen
+   due date: the end of the day, *deadline* calendar days after the round started, in the
+   notice's time zone (app setting `notice_timezone`, otherwise the server's `default_timezone`,
+   otherwise UTC; shown in the report). A changed deadline applies only to rounds that start
+   afterwards; due dates already given never change.
+5. **New version:** **Upload new version** replaces the file's content (same file, same
+   link). Everyone must open and confirm again, with a new deadline. If the file did not change,
+   Learning offers to ask everyone to confirm again anyway. An edit made directly in Files is
+   registered as a version by the next sync ("changed in Files"). Until then learners keep
+   getting the latest registered version: **Open document** serves Learning's copy of that
+   version, not the file in Files, so an edit reaches them only once the sync has made it a
+   version (at the latest after 15 minutes, or at once with **Sync now**). Every open and every
+   confirmation records the number of the version it was for, and only a confirmation of the
+   latest version counts.
+6. **Report:** per person and document *on time*, *late* (with days late), *open*, *overdue*,
+   and *left* for people no longer assigned (with the reason and what they had reached).
+   **Export as CSV** and **Export as PDF** use the current filter. The PDF footer carries the
+   sha256 of the matching CSV and the head of the audit chain.
+7. **Reminders:** automatically 3 days before and on the due day at 09:00 (per notice, or
+   for all notices in the admin settings, **Notices: reminders**), and by hand with **Remind**
+   (once an hour per notice by default, app setting `notice_manual_remind_minutes`). Reminders are no proof of receipt; only the confirmation is.
+
+#### For the learner
+
+The notice appears in the course list with its due date. **Open document**, read it, then
+confirm. Confirming is possible only after opening the current version, and still possible
+after the deadline (it then counts as late). A new version needs a new open and a new
+confirmation. Learners get a notification with the beginning of the notice's text and an
+activity entry with the same excerpt. Nextcloud also sends the activity by e-mail unless they
+switch it off under *Personal settings → Activity → Notices to read and confirm*; the e-mail
+carries only the subject (course title and due date), **not the text**. The text is in the
+notification bell, the activity stream and the notice itself.
+
+#### Data protection
+
+What is stored per assigned person:
+
+| Data | Where | Deleted |
+|---|---|---|
+| Assignment periods (from, until, direct or through a group, reason for leaving), name as shown when assigned | `learning_notice_assign` | with the account; after leaving, when the retention period ends (`retention_years`, default 3) |
+| Rounds with due date, deadline and time zone as they were when the round started | `learning_notice_dues` | as above |
+| Reminders sent (time, delivered or not) | `learning_notice_reminders` | as above |
+| When which version was opened | `learning_doc_opens` | with the account, or when the retention period ends; leaving the notice does **not** delete it |
+| When which version was confirmed | `learning_doc_confirms` | with the account; leaving the notice does **not** delete it |
+| Assignment, leaving and confirmation as audit events: user id and a pseudonym, ids and hashes, no names or texts | `learning_audit_events` | the user id with the account, or when the retention period ends (`retention_years`), also while the person is still assigned; the pseudonymous event never, the hash chain must stay complete |
+| Report exports (who, when, CSV or PDF, number of rows) | `learning_audit_events` | with the exporting account |
+
+The documents themselves live in the creator's Files. In addition, Learning keeps a
+write-once copy of every published version in the app data, which no user can reach, so it
+stays clear what people were asked to confirm even after the file was changed or deleted in
+Files. After a notice is deleted, the daily maintenance job removes its copies.
+Uninstalling the app (`learning:uninstall --execute`, or removing the app) does **not** remove
+them: they stay in the data directory under `appdata_<instance id>/learning/notices-<course id>/`,
+and the documents stay in the creators' Files under `Learning notices/`. Delete those folders
+by hand if the app does not come back.
+
+A person's own data export (**Export my data** in the personal Learning settings) contains their
+assignment periods, rounds and reminders. When an account is deleted, its rows go and only the
+pseudonymous audit events stay. **Export the report before deleting accounts** if you need
+the names as evidence later.
+
+#### Checking a notice
+
+```bash
+sudo -u www-data php occ learning:notices:verify <course id> [--json]
+```
+
+checks one notice independently of the report: every assignment period and every confirmation
+has its audit event, every due date follows from the round's own snapshot, and the sha256 of
+every version matches its stored copy (or, for the latest version without a copy, the file in
+Files). Exit code 0 means consistent, 1 lists the mismatches, 2 means the id is no notice. A
+file edited in Files that the sync has not registered yet is a warning, not a mismatch. So is
+an assignment period or confirmation older than the retention period whose audit event lost
+its user id to the retention job: it is matched by count against events of the same kind
+without a user id, and the warning says so. Run `learning:audit:verify` as well: it checks
+the audit chain itself.
+
 ---
 
 ## 5. Bulk operations with occ
@@ -918,6 +1016,7 @@ All commands run as the web server user, from the Nextcloud root:
 | `learning:import-vault <path>` | import a Markdown document tree for the AI tutor |
 | `learning:cert:init-issuer` | generate the certificate signing key (run once) |
 | `learning:audit:verify` | verify audit chain integrity |
+| `learning:notices:verify <id>` | check one notice against the audit chain and its stored document copies (4.1) |
 | `learning:uninstall` | remove all Learning data from the database |
 
 `learning:uninstall` is a **dry run unless you pass `--execute`**. Run it without the flag

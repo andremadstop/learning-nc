@@ -3,9 +3,14 @@ declare(strict_types=1);
 namespace OCA\Learning\Controller;
 
 use OCA\Learning\Db\CourseDocument;
+use OCA\Learning\Db\NoticeVersion;
+use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\ForbiddenException;
+use OCA\Learning\Service\Notice\CourseTypeException;
+use OCA\Learning\Service\Notice\NoticeEvidenceStore;
+use OCA\Learning\Service\Notice\NoticePolicy;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\RoleService;
 use OCP\AppFramework\Controller;
@@ -41,6 +46,8 @@ class DocumentController extends Controller {
         LoggerInterface $logger,
         ?string $userId,
         private ?RequiredDocumentService $requiredDocuments = null,
+        private ?NoticeVersionMapper $noticeVersions = null,
+        private ?NoticeEvidenceStore $noticeEvidence = null,
     ) {
         parent::__construct($appName, $request);
         $this->documentService = $documentService;
@@ -58,6 +65,11 @@ class DocumentController extends Controller {
         try {
             if (!$this->roleService->isInstructor($this->userId)) {
                 return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
+            }
+            // A notice course keeps the folder the server made for it.
+            $conflict = $this->noticeConflict($courseId);
+            if ($conflict !== null) {
+                return $conflict;
             }
 
             $folder = $this->request->getParam('folder');
@@ -83,6 +95,25 @@ class DocumentController extends Controller {
             $this->logger->error('DocumentController::setFolder failed: ' . $e->getMessage(), ['app' => 'learning']);
             return new DataResponse(['error' => 'Internal error'], Http::STATUS_INTERNAL_SERVER_ERROR);
         }
+    }
+
+    /**
+     * 409 when the caller manages this course and it is a notice course. Anything else (not an
+     * instructor of it, no such course) is left to the existing checks of the action, so the
+     * answer to a stranger does not change.
+     */
+    private function noticeConflict(int $courseId): ?DataResponse {
+        if ($this->userId === null) {
+            return null;
+        }
+        try {
+            $course = $this->courseService->assertInstructorOfCourse($courseId, $this->userId);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        return NoticePolicy::isNotice($course)
+            ? new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT)
+            : null;
     }
 
     /**
@@ -119,6 +150,11 @@ class DocumentController extends Controller {
         try {
             if (!$this->roleService->isInstructor($this->userId)) {
                 return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
+            }
+            // A notice registers its documents on upload, never by scanning a folder.
+            $conflict = $this->noticeConflict($courseId);
+            if ($conflict !== null) {
+                return $conflict;
             }
 
             $documents = $this->documentService->scanFolder($courseId, $this->userId);
@@ -189,6 +225,11 @@ class DocumentController extends Controller {
         } catch (DoesNotExistException $e) {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
         }
+        // A notice document is evidence of what people confirmed; it is replaced by a new
+        // version, never removed from the list.
+        if (NoticePolicy::isNotice($course)) {
+            return new DataResponse(['error' => CourseTypeException::CODE], Http::STATUS_CONFLICT);
+        }
         try {
             $this->documentService->removeEntry($course, $documentId, $this->userId);
             return new DataResponse($this->documentService->listDocuments($courseId, true));
@@ -217,6 +258,10 @@ class DocumentController extends Controller {
      * course with open_before_confirm, a learner's open of a required document is stored
      * (RequiredDocumentService::recordOpen()) so he can confirm it afterwards. A cross-site link
      * can at most mark a document as opened that the victim could open anyway.
+     *
+     * Course type "notice": the same checks, then the evidence copy of the document's latest
+     * registered version is served instead of the file in Files (NoticeEvidenceStore), and the
+     * open names that version. A change in Files reaches learners once the sync made it a version.
      */
     #[NoAdminRequired]
     #[NoCSRFRequired]
@@ -233,9 +278,16 @@ class DocumentController extends Controller {
             return new JSONResponse(['error' => 'Not found'], Http::STATUS_NOT_FOUND);
         }
 
+        $noticeVersion = null;
         try {
             [$doc, $file] = $this->documentService->resolveMaterialFile($course, $documentId);
-            $stream = $file->fopen('r');
+            if (NoticePolicy::isNotice($course)) {
+                [$noticeVersion, $stream] = $this->noticeCopy((int)$course->getId(), $documentId);
+                $size = $noticeVersion->getFileSize();
+            } else {
+                $stream = $file->fopen('r');
+                $size = $file->getSize();
+            }
         } catch (NotFoundException $e) {
             return new JSONResponse(['error' => 'Not found'], Http::STATUS_NOT_FOUND);
         } catch (\Throwable $e) {
@@ -245,7 +297,11 @@ class DocumentController extends Controller {
         if (!is_resource($stream)) {
             return new JSONResponse(['error' => 'Internal error'], Http::STATUS_INTERNAL_SERVER_ERROR);
         }
-        $this->recordOpen($course, $documentId, $file);
+        if ($noticeVersion !== null && $size === null) {
+            $stat = fstat($stream); // a version without its size: the copy's own
+            $size = is_array($stat) ? $stat['size'] : null;
+        }
+        $this->recordOpen($course, $documentId, $file, $noticeVersion);
 
         $headers = [
             'Content-Type' => self::contentTypeFor($doc),
@@ -253,7 +309,6 @@ class DocumentController extends Controller {
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ];
-        $size = $file->getSize();
         if (is_int($size) || is_float($size)) {
             $headers['Content-Length'] = (string)(int)$size;
         }
@@ -264,9 +319,10 @@ class DocumentController extends Controller {
      * GitHub #86: store a learner's open of a required document (version of the served file).
      * Instructors of the course record nothing, also in the student view (the same rule as the
      * confirmation, VideoProgressController). A failure costs the record, never the file: the
-     * learner then sees the confirmation still waiting and can open the file again.
+     * learner then sees the confirmation still waiting and can open the file again. A notice
+     * open names the served version (its number, and its sha256 as the version of the bytes).
      */
-    private function recordOpen(\OCA\Learning\Db\Course $course, int $documentId, \OCP\Files\File $file): void {
+    private function recordOpen(\OCA\Learning\Db\Course $course, int $documentId, \OCP\Files\File $file, ?NoticeVersion $noticeVersion): void {
         if ($this->requiredDocuments === null || $this->userId === null || !RequiredDocumentService::openRequired($course)) {
             return;
         }
@@ -274,10 +330,40 @@ class DocumentController extends Controller {
             if ($this->courseService->canManageCourse((int)$course->getId(), $this->userId)) {
                 return;
             }
-            $this->requiredDocuments->recordOpen($course, $documentId, DocumentService::fileVersion($file), $this->userId);
+            if ($noticeVersion !== null) {
+                $this->requiredDocuments->recordOpen($course, $documentId, (string)$noticeVersion->getContentSha256(), $this->userId, (int)$noticeVersion->getVersionNo());
+            } else {
+                $this->requiredDocuments->recordOpen($course, $documentId, DocumentService::fileVersion($file), $this->userId);
+            }
         } catch (\Throwable $e) {
             $this->logger->warning('DocumentController::download could not record the open: ' . $e->getMessage(), ['app' => 'learning']);
         }
+    }
+
+    /**
+     * The latest registered version of a notice document and its evidence copy, read once, so the
+     * open names exactly the version whose bytes are served (a publish in between changes neither).
+     *
+     * @return array{0: NoticeVersion, 1: resource}
+     * @throws NotFoundException the document has no version
+     * @throws \RuntimeException the versions cannot be read here, or the evidence copy is missing
+     */
+    private function noticeCopy(int $courseId, int $documentId): array {
+        if ($this->noticeVersions === null || $this->noticeEvidence === null) {
+            // never the file in Files instead: it may hold a change that is no version yet
+            throw new \RuntimeException('The notice versions are not available');
+        }
+        $version = $this->noticeVersions->findLatest($courseId, $documentId);
+        if ($version === null) {
+            throw new NotFoundException('The notice document has no version');
+        }
+        try {
+            $stream = $this->noticeEvidence->read($courseId, (string)($version->getBlobRef() ?? $version->getContentSha256()));
+        } catch (NotFoundException $e) {
+            // every version keeps its copy; a missing one is damage, not an unknown document
+            throw new \RuntimeException('The evidence copy of notice ' . $courseId . ' document ' . $documentId . ' is missing', 0, $e);
+        }
+        return [$version, $stream];
     }
 
     /** Whitelist by the registered type; the file's own mime type is not trusted. */
@@ -355,6 +441,12 @@ class DocumentController extends Controller {
         try {
             if (!$this->roleService->isInstructor($this->userId)) {
                 return new DataResponse(['error' => 'Forbidden'], Http::STATUS_FORBIDDEN);
+            }
+            // extractAll() scans the folder first; a notice registers its documents on upload,
+            // and a scan would take a document whose file was deleted in Files out of the list.
+            $conflict = $this->noticeConflict($courseId);
+            if ($conflict !== null) {
+                return $conflict;
             }
 
             $documents = $this->documentService->extractAll($courseId, $this->userId);

@@ -532,6 +532,7 @@ import AdminSettings from './components/AdminSettings.vue';
 import PersonalSettings from './components/PersonalSettings.vue';
 import { LEARNING_PROFILE_SECTION, TUTOR_PROFILE_SECTION } from './utils/telosProfile.js';
 import { contentLanguageOrEmpty } from './utils/contentLanguages.js';
+import { isNoticeCourse } from './utils/courseView.js';
 import GameshowMode from './components/GameshowMode.vue';
 import DuelMode from './components/DuelMode.vue';
 import ArenaSelector from './components/ArenaSelector.vue';
@@ -1104,9 +1105,12 @@ export default {
             'mode-config': 'view:course-mode-config',
             // C5 persona sweep: learners get the tab's learner guide, not the instructor's
             // "Upload reference materials for students"; a co-instructor keeps the latter
-            'materials': this.selectedCourse?.is_instructor === true && !this.studentViewOverride
-              ? 'view:course-materials'
-              : 'view:course-materials-learner',
+            // A notice has one document area: its own guide, not the course's "Learning materials"
+            'materials': isNoticeCourse(this.selectedCourse)
+              ? (this.selectedCourse?.is_instructor === true && !this.studentViewOverride ? 'view:notice-manage' : 'view:notice-learner')
+              : this.selectedCourse?.is_instructor === true && !this.studentViewOverride
+                ? 'view:course-materials'
+                : 'view:course-materials-learner',
             'curriculum': 'view:course-curriculum',
             'feed': 'view:course-feed',
             'buddies': 'view:course-buddies',
@@ -1269,6 +1273,16 @@ export default {
           title: t('learning', 'Lernmaterial'),
           text: t('learning', 'Hier findest du die Unterlagen dieses Kurses. Gibt der Kurs Pflichtdokumente vor, öffnest du sie und bestätigst sie als gelesen. Alle anderen Dateien sind freiwillig.'),
           shortText: t('learning', 'Die Unterlagen dieses Kurses lesen.'),
+        },
+        'view:notice-learner': {
+          title: t('learning', 'Aushang'),
+          text: t('learning', 'Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut.'),
+          shortText: t('learning', 'Dokument öffnen, lesen und bestätigen.'),
+        },
+        'view:notice-manage': {
+          title: t('learning', 'Aushang'),
+          text: t('learning', 'Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.'),
+          shortText: t('learning', 'Dokument und neue Versionen verwalten.'),
         },
         'view:course-curriculum': {
           title: t('learning', 'Lehrplan'),

@@ -269,12 +269,15 @@ class DataExportServiceTest extends TestCase {
         $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
             ['course_id' => '7', 'document_id' => '31', 'content_id' => '90', 'doc_version' => 'etag-2', 'confirmed_at' => '1763400000'],
             ['course_id' => '7', 'document_id' => null, 'content_id' => '12', 'doc_version' => null, 'confirmed_at' => '1700000000'],
+            // a notice course: the confirmation names its version; the other rows keep their shape
+            ['course_id' => '8', 'document_id' => '40', 'content_id' => '91', 'doc_version' => str_repeat('b', 64), 'confirmed_at' => '1690000000', 'notice_version_no' => '2'],
         ]));
         $result = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER);
 
         $this->assertSame([
             ['course_id' => 7, 'document_id' => 31, 'content_id' => 90, 'document_version' => 'etag-2', 'confirmed_at' => 1763400000],
             ['course_id' => 7, 'document_id' => null, 'content_id' => 12, 'document_version' => null, 'confirmed_at' => 1700000000],
+            ['course_id' => 8, 'document_id' => 40, 'content_id' => 91, 'document_version' => str_repeat('b', 64), 'confirmed_at' => 1690000000, 'notice_version_no' => 2],
         ], $result['document_confirmations'] ?? null);
     }
 
@@ -437,5 +440,39 @@ class DataExportServiceTest extends TestCase {
             'evidence' => [['session' => 9, 'text' => 'Ich mag Vergleiche', 'at' => 1700000000]],
             'session_count' => 1, 'created_at' => 1700000000, 'updated_at' => 1700000100, 'applied_at' => null,
         ]], $result['tutor_profile']);
+    }
+
+    /**
+     * Notices: the user's own assignment periods, deadlines and reminder slots are in the export,
+     * filtered by the session user, typed (numbers as int, direct as bool, text as string).
+     */
+    public function testExportHasTheNoticeRowsOfTheUser(): void {
+        $probe = new FakeDbConnection();
+        $this->makeService([], db: $probe)->exportForUser(self::USER);
+        $index = [];
+        foreach ($probe->issuedBuilders as $i => $builder) {
+            $index[$builder->from['table'] ?? ''] = $i;
+        }
+        foreach (['learning_notice_assign', 'learning_notice_dues', 'learning_notice_reminders'] as $table) {
+            $this->assertArrayHasKey($table, $index, $table . ' is not exported');
+            $this->assertSame(self::USER, $probe->issuedBuilders[$index[$table]]->namedParameters[0]['value'] ?? null, $table);
+        }
+
+        $rows = [
+            'learning_notice_assign' => [['course_id' => '7', 'direct' => '1', 'first_assigned_at' => '1700000000', 'assigned_at' => '1760000000', 'left_at' => null, 'left_reason' => null]],
+            'learning_notice_dues' => [['course_id' => '7', 'document_id' => '31', 'version_no' => '2', 'period_start' => '1760000000', 'starts_at' => '1760000000', 'due_at' => '1760900000', 'deadline_days' => '10', 'timezone' => 'Europe/Berlin']],
+            'learning_notice_reminders' => [['course_id' => '7', 'due_id' => '5', 'slot' => 'due', 'sent_at' => '1760900000', 'delivered_at' => null]],
+        ];
+        $queued = [];
+        $last = max($index['learning_notice_assign'], $index['learning_notice_dues'], $index['learning_notice_reminders']);
+        $byIndex = array_flip(array_intersect_key($index, $rows));
+        for ($i = 0; $i <= $last; $i++) {
+            $queued[] = isset($byIndex[$i]) ? new FakeQueryBuilder(FakeResult::fromFetchAll($rows[$byIndex[$i]])) : new FakeQueryBuilder();
+        }
+        $result = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER);
+
+        $this->assertSame([['course_id' => 7, 'direct' => true, 'first_assigned_at' => 1700000000, 'assigned_at' => 1760000000, 'left_at' => null, 'left_reason' => null]], $result['notice_assignments'] ?? null);
+        $this->assertSame([['course_id' => 7, 'document_id' => 31, 'version_no' => 2, 'period_start' => 1760000000, 'starts_at' => 1760000000, 'due_at' => 1760900000, 'deadline_days' => 10, 'timezone' => 'Europe/Berlin']], $result['notice_deadlines'] ?? null);
+        $this->assertSame([['course_id' => 7, 'due_id' => 5, 'slot' => 'due', 'sent_at' => 1760900000, 'delivered_at' => null]], $result['notice_reminders'] ?? null);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Learning\Tests\Unit\BackgroundJob;
 
 use OCA\Learning\BackgroundJob\SendRemindersJob;
+use OCA\Learning\Service\Notice\NoticeReminderService;
 use OCA\Learning\Service\RecertReminderService;
 use OCA\Learning\Service\ReminderService;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -48,7 +49,32 @@ class SendRemindersJobTest extends TestCase {
         $recert = $this->createMock(RecertReminderService::class);
         $recert->expects($expectDue ? $this->once() : $this->never())->method('sendRecertReminders')->willReturn(0);
 
-        $job = new SendRemindersJob($time, $reminders, $recert, $this->createMock(LoggerInterface::class));
+        // notices: every run, also before 09:00 (their thresholds are absolute moments)
+        $notices = $this->createMock(NoticeReminderService::class);
+        $notices->expects($this->once())->method('sendDue')->willReturn(0);
+
+        $job = new SendRemindersJob($time, $reminders, $recert, $this->createMock(LoggerInterface::class), $notices);
+        $method = new \ReflectionMethod($job, 'run');
+        $method->setAccessible(true);
+        $method->invoke($job, null);
+    }
+
+    public function testAFailingNoticeBlockDoesNotStopTheOthers(): void {
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getDateTime')->willReturn(new \DateTime('2026-11-14 20:30:00'));
+
+        $notices = $this->createMock(NoticeReminderService::class);
+        $notices->expects($this->once())->method('sendDue')->willThrowException(new \RuntimeException('table missing'));
+        $reminders = $this->createMock(ReminderService::class);
+        $reminders->expects($this->once())->method('sendExamReminders')->willReturn(0);
+        $reminders->expects($this->once())->method('sendDueCardReminders')->willReturn(0);
+        $reminders->expects($this->once())->method('sendStreakWarnings')->willReturn(0);
+        $recert = $this->createMock(RecertReminderService::class);
+        $recert->expects($this->once())->method('sendRecertReminders')->willReturn(0);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning')->with($this->stringContains('notice reminders failed'));
+
+        $job = new SendRemindersJob($time, $reminders, $recert, $logger, $notices);
         $method = new \ReflectionMethod($job, 'run');
         $method->setAccessible(true);
         $method->invoke($job, null);

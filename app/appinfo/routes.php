@@ -416,6 +416,24 @@ return [
         // GitHub #35: course members open a material file (only from the course's material folder)
         ['name' => 'document#download',    'url' => '/api/courses/{courseId}/documents/{documentId}/download', 'verb' => 'GET'],
 
+        // Course type "notice": text, deadline, publishing, documents and their versions (instructors)
+        ['name' => 'notice#show',           'url' => '/api/notices/{courseId}',                                        'verb' => 'GET'],
+        ['name' => 'notice#update',         'url' => '/api/notices/{courseId}',                                        'verb' => 'PUT'],
+        ['name' => 'notice#publish',        'url' => '/api/notices/{courseId}/publish',                                'verb' => 'POST'],
+        ['name' => 'notice#uploadDocument', 'url' => '/api/notices/{courseId}/documents',                              'verb' => 'POST'],
+        ['name' => 'notice#publishVersion', 'url' => '/api/notices/{courseId}/documents/{documentId}/versions',        'verb' => 'POST'],
+        ['name' => 'notice#versions',       'url' => '/api/notices/{courseId}/documents/{documentId}/versions',        'verb' => 'GET'],
+        ['name' => 'notice#me',             'url' => '/api/notices/{courseId}/me',                                     'verb' => 'GET'],
+        ['name' => 'notice#assignees',      'url' => '/api/notices/{courseId}/assignees',                              'verb' => 'GET'],
+        ['name' => 'notice#addAssignees',   'url' => '/api/notices/{courseId}/assignees',                              'verb' => 'POST'],
+        ['name' => 'notice#removeAssignee', 'url' => '/api/notices/{courseId}/assignees/{memberRef}',                  'verb' => 'DELETE'],
+        ['name' => 'notice#unlinkGroup',    'url' => '/api/notices/{courseId}/groups/{groupId}',                       'verb' => 'DELETE', 'requirements' => ['groupId' => '.+']],
+        ['name' => 'notice#sync',           'url' => '/api/notices/{courseId}/sync',                                   'verb' => 'POST'],
+        ['name' => 'notice#report',         'url' => '/api/notices/{courseId}/report',                                 'verb' => 'GET'],
+        ['name' => 'notice#exportReportCsv', 'url' => '/api/notices/{courseId}/report/export/csv',                     'verb' => 'GET'],
+        ['name' => 'notice#exportReportPdf', 'url' => '/api/notices/{courseId}/report/export/pdf',                     'verb' => 'GET'],
+        ['name' => 'notice#remind',         'url' => '/api/notices/{courseId}/remind',                                 'verb' => 'POST'],
+
         // RAG Knowledge Import (Instructor)
         ['name' => 'rag_import#importText',     'url' => '/api/courses/{courseId}/knowledge/import-text',  'verb' => 'POST'],
         ['name' => 'rag_import#importFile',     'url' => '/api/courses/{courseId}/knowledge/import-file',  'verb' => 'POST'],

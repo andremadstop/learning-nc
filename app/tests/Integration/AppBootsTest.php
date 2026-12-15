@@ -41,4 +41,21 @@ final class AppBootsTest extends TestCase {
 		}
 		$this->assertGreaterThan(1, $declared);
 	}
+
+	/**
+	 * Every <command> of info.xml resolves to a console command, so occ lists it; among them
+	 * learning:notices:verify (a command missing there exists only for tests).
+	 */
+	public function testEveryDeclaredCommandResolves(): void {
+		$info = simplexml_load_string((string)file_get_contents(__DIR__ . '/../../appinfo/info.xml'));
+		$this->assertNotFalse($info);
+		$names = [];
+		foreach ($info->commands->command as $command) {
+			$instance = Server::get(trim((string)$command));
+			$this->assertInstanceOf(\Symfony\Component\Console\Command\Command::class, $instance);
+			$names[] = $instance->getName();
+		}
+		$this->assertContains('learning:notices:verify', $names);
+		$this->assertContains('learning:audit:verify', $names);
+	}
 }

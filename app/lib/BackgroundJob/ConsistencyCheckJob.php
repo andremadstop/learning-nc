@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace OCA\Learning\BackgroundJob;
 
+use OCA\Learning\Service\Notice\NoticeEvidenceStore;
 use OCA\Learning\Service\QuestionMediaStorage;
 use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
@@ -27,7 +28,8 @@ class ConsistencyCheckJob extends TimedJob {
         StreakService $streakService,
         ICacheFactory $cacheFactory,
         LoggerInterface $logger,
-        private ?QuestionMediaStorage $mediaStorage = null
+        private ?QuestionMediaStorage $mediaStorage = null,
+        private ?NoticeEvidenceStore $noticeEvidence = null,
     ) {
         parent::__construct($time);
         $this->setInterval(24 * 3600); // Once per day
@@ -76,6 +78,17 @@ class ConsistencyCheckJob extends TimedJob {
             $this->mediaStorage?->sweepOrphans();
         } catch (\Throwable $e) {
             $this->logger->warning('ConsistencyCheckJob: question media sweep failed: {error}', [
+                'error' => $e->getMessage(),
+                'app' => 'learning',
+            ]);
+        }
+
+        // Evidence copies of notice documents whose notice course is gone, or that no version
+        // row names (a publish that failed after writing its copy).
+        try {
+            $this->noticeEvidence?->sweepOrphans();
+        } catch (\Throwable $e) {
+            $this->logger->warning('ConsistencyCheckJob: notice evidence sweep failed: {error}', [
                 'error' => $e->getMessage(),
                 'app' => 'learning',
             ]);

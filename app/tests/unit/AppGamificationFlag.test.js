@@ -174,6 +174,34 @@ describe('App.vue: a view-only pool tells an instructor how to get the edit righ
 // C5 persona sweep: a learner on "Learning materials" was guided with the instructor's
 // "Upload reference materials for students." The learner guide names reading and confirming;
 // a co-instructor of the course (outside the student view) keeps the instructor's guide.
+// Persona sweep (notices): a learner on a notice saw the course guide "Learning materials: Read the
+// documents of this course". A notice has its own guide for the learner and for its instructor.
+describe('App.vue: a notice has its own guide, not the course materials guide', () => {
+	it('learner, instructor and student view of a notice', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {})
+		api.personal = { gamification_enabled: false, onboarding_acknowledged: 'yes' }
+		const vm = await mountApp('/courses')
+		vm.mainView = 'courses'
+		vm.courseTab = 'materials'
+		vm.selectedCourse = { id: 2, title: 'House rules', course_type: 'notice', is_instructor: false }
+		expect(vm.currentViewKey()).toBe('view:notice-learner')
+		const learner = vm.viewGuidePayload('view:notice-learner')
+		expect(learner.title).toBe('Aushang')
+		expect(learner.text).toMatch(/bestätige/)
+		expect(`${learner.text} ${learner.shortText}`).not.toMatch(/Unterlagen dieses Kurses/)
+
+		vm.selectedCourse = { id: 2, title: 'House rules', course_type: 'notice', is_instructor: true }
+		expect(vm.currentViewKey()).toBe('view:notice-manage')
+		expect(vm.viewGuidePayload('view:notice-manage').text).toMatch(/neuen Version/)
+		vm.studentViewOverride = true
+		expect(vm.currentViewKey()).toBe('view:notice-learner')
+
+		vm.studentViewOverride = false
+		vm.selectedCourse = { id: 3, title: 'Course', course_type: 'course', is_instructor: false }
+		expect(vm.currentViewKey()).toBe('view:course-materials-learner')
+	})
+})
+
 describe('App.vue: the Learning materials guide matches who is looking (persona sweep C5, GitHub #75)', () => {
 	it('a learner gets the learner guide, a co-instructor the instructor guide, the student view the learner one', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {})

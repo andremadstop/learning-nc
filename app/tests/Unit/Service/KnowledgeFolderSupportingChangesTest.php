@@ -35,12 +35,12 @@ final class KnowledgeFolderSupportingChangesTest extends TestCase {
     }
 
     public function testFileTypeForKnowsTheMaterialFolderTypesOnly(): void {
-        $this->assertSame('pdf', DocumentService::fileTypeFor('Skript.PDF'));
-        $this->assertSame('markdown', DocumentService::fileTypeFor('notes.md'));
-        $this->assertSame('markdown', DocumentService::fileTypeFor('notes.markdown'));
-        $this->assertNull(DocumentService::fileTypeFor('notes.txt'), '.txt is deliberately not read from Nextcloud');
-        $this->assertNull(DocumentService::fileTypeFor('README'));
-        $this->assertNull(DocumentService::fileTypeFor('archive.md.zip'));
+        $this->assertSame('pdf', DocumentService::fileTypeForName('Skript.PDF'));
+        $this->assertSame('markdown', DocumentService::fileTypeForName('notes.md'));
+        $this->assertSame('markdown', DocumentService::fileTypeForName('notes.markdown'));
+        $this->assertNull(DocumentService::fileTypeForName('notes.txt'), '.txt is deliberately not read from Nextcloud');
+        $this->assertNull(DocumentService::fileTypeForName('README'));
+        $this->assertNull(DocumentService::fileTypeForName('archive.md.zip'));
     }
 
     public function testExtractTextFromContentStripsFrontmatterAndThrowsLikeExtractText(): void {

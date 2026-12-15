@@ -215,8 +215,15 @@ describe('API contract: request bodies (frontend ↔ openapi.json)', () => {
 	})
 })
 
-const CHECKED_FLOOR = 138
-const BLIND = { computedUrl: 2, bodyVariable: 32 }
+const CHECKED_FLOOR = 143
+// 15.12.2026 merge voice-tutor + notices: 127 + 11 (voice) + 5 (notices) = 143; bodyVariable 34 from the notice uploads.
+// 15.12.2026: floor 131 → 132 (POST notices/{courseId}/remind).
+// 15.12.2026: floor 130 → 131 (POST notices/{courseId}/sync; the assignees call now also sends groupIds).
+// 14.12.2026: floor 129 → 130 (POST notices/{courseId}/assignees with {userIds}).
+// 14.12.2026: floor 127 → 129 (the notice settings and publish calls); bodyVariable 32 → 34 (the two
+// multipart uploads of the notice documents, FormData);
+// their field names are pinned by noticeApi.test.js against NoticeController instead.
+const BLIND = { computedUrl: 2, bodyVariable: 34 }
 
 // Keys the static scan reports although they are never sent to that route. May only shrink.
 const KNOWN_UNREAD = {

@@ -40,7 +40,7 @@ ALLOWED_VALUES = {
         "CSV", "JSON", "PDF", "PNG", "URL", "DNS", "VLAN", "OSPF", "RAG", "LLM", "API",
         "YouTube", "Vimeo", "Nextcloud", "Talk", "OK", "ID",
     },
-    "fr": {"Signature", "Source", "Minutes", "Document", "%n question", "%n questions", "%n minute", "%n minutes"},
+    "fr": {"Signature", "Source", "Minutes", "Document", "%n question", "%n questions", "%n minute", "%n minutes", "Version {n}"},
 }
 
 # A value without three letters in a row (numbers, symbols, "%s") needs no translation.

@@ -204,6 +204,8 @@ namespace OCP {
             public function t(string $text, array $parameters = []): string;
 
             public function n(string $text_singular, string $text_plural, int $count, array $parameters = []): string;
+
+            public function getLanguageCode(): string;
         }
     }
 
@@ -248,6 +250,9 @@ namespace OCP {
              */
             public function getSystemValue(string $key, $default = '');
 
+            // Notices: the timezone snapshot reads default_timezone (NC 33 lib/public/IConfig.php:81).
+            public function getSystemValueString(string $key, string $default = ''): string;
+
             public function setUserValue(string $userId, string $appName, string $key, string $value);
 
             // Signature copied from NC 33's lib/public/IConfig.php (GitHub #87).
@@ -278,6 +283,9 @@ namespace OCP {
 
             public function setValueString(string $app, string $key, string $value, bool $lazy = false, bool $sensitive = false): bool;
 
+            // Notices: the sync job's cursor (NC 33 lib/public/IAppConfig.php line 334, verbatim).
+            public function setValueInt(string $app, string $key, int $value, bool $lazy = false, bool $sensitive = false): bool;
+
             public function deleteKey(string $app, string $key): void;
 
             public function clearCache(bool $reload = false): void;
@@ -296,6 +304,8 @@ namespace OCP {
             public function hideFromCollaboration(): bool;
             // Bounded group expansion (NC 33 lib/public/IGroup.php).
             public function searchUsers(string $search, ?int $limit = null, ?int $offset = null): array;
+            // Notices: the group size against notice_max_group_members (NC 33 lib/public/IGroup.php)
+            public function count(string $search = ''): int|bool;
             // GitHub #60: the instructor picker labels groups (NC 33 lib/public/IGroup.php)
             public function getDisplayName();
         }
@@ -384,6 +394,12 @@ namespace OCP\Notification {
         }
     }
 
+    // NC 17+: thrown by prepare() for a notification that no longer matters (Nextcloud deletes it).
+    if (!class_exists(AlreadyProcessedException::class)) {
+        class AlreadyProcessedException extends \RuntimeException {
+        }
+    }
+
     if (!interface_exists(INotifier::class)) {
         interface INotifier {
             public function getID(): string;
@@ -394,6 +410,13 @@ namespace OCP\Notification {
 }
 
 namespace OCP {
+    // Signature copied from NC 33's lib/public/IDateTimeFormatter.php (notice bells, WP5).
+    if (!interface_exists(IDateTimeFormatter::class)) {
+        interface IDateTimeFormatter {
+            public function formatDate($timestamp, $format = 'long', ?\DateTimeZone $timeZone = null, ?IL10N $l = null);
+        }
+    }
+
     if (!class_exists(Defaults::class)) {
         class Defaults {
             public function getName(): string { return ''; }
@@ -761,6 +784,7 @@ namespace OCP\AppFramework {
             public const STATUS_FORBIDDEN = 403;
             public const STATUS_NOT_FOUND = 404;
             public const STATUS_CONFLICT = 409;
+            public const STATUS_REQUEST_ENTITY_TOO_LARGE = 413;
             public const STATUS_TOO_MANY_REQUESTS = 429;
             public const STATUS_INTERNAL_SERVER_ERROR = 500;
             public const STATUS_SERVICE_UNAVAILABLE = 503;
@@ -934,12 +958,12 @@ namespace OCP\AppFramework\Http {
                 return $this->data;
             }
 
-            /** @return array<string, string> */
+            /** @return array<string, string> like NC: the download headers plus every addHeader() */
             public function getHeaders(): array {
-                return [
+                return array_merge([
                     'Content-Type' => $this->contentType,
                     'Content-Disposition' => 'attachment; filename="' . $this->filename . '"',
-                ];
+                ], $this->headers);
             }
         }
     }
@@ -1326,6 +1350,9 @@ namespace OCP\Files {
             public function getMountPoint(): \OCP\Files\Mount\IMountPoint;
 
             public function getPermissions();
+
+            // Course type "notice": a failed upload deletes its file again (NC 33 lib/public/Files/Node.php).
+            public function delete();
         }
     }
     if (!interface_exists(Folder::class)) {
@@ -1354,6 +1381,9 @@ namespace OCP\Files {
             public function fopen($mode);
 
             public function getMimeType();
+
+            // Course type "notice": a new version replaces the bytes, the file stays (NC 33 File.php).
+            public function putContent($data);
         }
     }
     if (!class_exists(NotFoundException::class)) {
@@ -1400,6 +1430,13 @@ namespace OCP\Files\SimpleFS {
             public function putContent($data): void;
 
             public function delete(): void;
+
+            // Course type "notice": the evidence copy is read back as a stream.
+            /** @return resource|false */
+            public function read();
+
+            // Course type "notice": the evidence sweep keeps copies younger than an hour.
+            public function getMTime(): int;
         }
     }
     // GitHub #78: the certificate logo library's folder (NC 33 lib/public/Files/SimpleFS/
@@ -1731,6 +1768,65 @@ namespace OCP\Dashboard\Model {
             public function getItems(): array { return $this->items; }
             public function getEmptyContentMessage(): string { return $this->emptyContentMessage; }
             public function getHalfEmptyContentMessage(): string { return $this->halfEmptyContentMessage; }
+        }
+    }
+}
+
+// Notices (E1): UserDeletedListener is unit-tested. Signatures copied from NC 33's
+// lib/public/EventDispatcher/Event.php, IEventListener.php and User/Events/UserDeletedEvent.php.
+namespace OCP\EventDispatcher {
+    if (!class_exists(Event::class)) {
+        class Event {
+            private bool $propagationStopped = false;
+            public function __construct() {}
+            public function stopPropagation(): void { $this->propagationStopped = true; }
+            public function isPropagationStopped(): bool { return $this->propagationStopped; }
+        }
+    }
+    if (!interface_exists(IEventListener::class)) {
+        interface IEventListener {
+            public function handle(Event $event): void;
+        }
+    }
+}
+
+namespace OCP\User\Events {
+    use OCP\EventDispatcher\Event;
+    use OCP\IUser;
+
+    if (!class_exists(UserDeletedEvent::class)) {
+        class UserDeletedEvent extends Event {
+            public function __construct(private IUser $user) { parent::__construct(); }
+            public function getUser(): IUser { return $this->user; }
+        }
+    }
+}
+
+// Notices (WP4): the group listeners. Signatures copied from NC 33's
+// lib/public/Group/Events/{UserAddedEvent,UserRemovedEvent,GroupDeletedEvent}.php.
+namespace OCP\Group\Events {
+    use OCP\EventDispatcher\Event;
+    use OCP\IGroup;
+    use OCP\IUser;
+
+    if (!class_exists(UserAddedEvent::class)) {
+        class UserAddedEvent extends Event {
+            public function __construct(private IGroup $group, private IUser $user) { parent::__construct(); }
+            public function getGroup(): IGroup { return $this->group; }
+            public function getUser(): IUser { return $this->user; }
+        }
+    }
+    if (!class_exists(UserRemovedEvent::class)) {
+        class UserRemovedEvent extends Event {
+            public function __construct(private IGroup $group, private IUser $user) { parent::__construct(); }
+            public function getGroup(): IGroup { return $this->group; }
+            public function getUser(): IUser { return $this->user; }
+        }
+    }
+    if (!class_exists(GroupDeletedEvent::class)) {
+        class GroupDeletedEvent extends Event {
+            public function __construct(private IGroup $group) { parent::__construct(); }
+            public function getGroup(): IGroup { return $this->group; }
         }
     }
 }

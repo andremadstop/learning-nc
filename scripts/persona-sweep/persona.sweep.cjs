@@ -3839,3 +3839,190 @@ for (const [persona, opts] of [['admin', {}], ['instructor', {}], ['learner2', {
 		expect(true).toBe(true)
 	})
 }
+
+// Course type "notice" in the mandatory-training scenario (gamification, AI and Leitner off in the
+// default mode): the instructor assigns a learner and reads the report, the learner sees the due
+// date, has to open the document before confirming, confirms on time; the report and its CSV say
+// so; the learner's notice and the instructor's assignment and report in Arabic at phone width read
+// right to left without sideways scrolling.
+// The notice is made through the API in this test, so the seed (and every other station) is unchanged;
+// it runs after the persona sweeps so they never see the notice course.
+test('notice: assign, open before confirm, on time in the report and the CSV, Arabic at 390 px', async ({ browser }) => {
+	test.setTimeout(10 * 60_000)
+	const NOTICE_TITLE = `House rules ${Date.now()}`
+	const NOTICE_TEXT = 'Please read the house rules and confirm.'
+	const noticeApi = async (user, method, route, body) => {
+		const isForm = body instanceof FormData
+		const res = await fetch(`${APP}/api${route}`, {
+			method,
+			headers: { Authorization: basic(user), 'OCS-APIRequest': 'true', Accept: 'application/json', ...(body !== undefined && !isForm ? { 'Content-Type': 'application/json' } : {}) },
+			body: body === undefined ? undefined : (isForm ? body : JSON.stringify(body)),
+		})
+		const text = await res.text()
+		if (!res.ok) throw new Error(`${method} ${route} -> ${res.status}: ${text.slice(0, 200)}`)
+		return text ? JSON.parse(text) : null
+	}
+	const created = await noticeApi('instructor', 'POST', '/courses', { title: NOTICE_TITLE, profile: 'notice', deadlineDays: 10 })
+	const courseId = created.id ?? created.course?.id
+	expect(courseId).toBeTruthy()
+	await noticeApi('instructor', 'PUT', `/notices/${courseId}`, { body_md: NOTICE_TEXT })
+	const form = new FormData()
+	form.append('file', new Blob(['# House rules\n\nQuiet hours start at 10 pm.\n'], { type: 'text/markdown' }), 'house-rules.md')
+	form.append('title', 'House rules')
+	await noticeApi('instructor', 'POST', `/notices/${courseId}/documents`, form)
+	await noticeApi('instructor', 'POST', `/notices/${courseId}/publish`, {})
+
+	const openNotice = async (page, area) => {
+		await openTopTab(page, 'Courses')
+		await page.locator('.course-card .course-card-open', { hasText: NOTICE_TITLE }).first().click()
+		await page.locator('.mega-tab-selector [role=tab]').first().waitFor({ timeout: 15000 })
+		await page.locator('.mega-tab-selector [role=tab]').filter({ hasText: area }).first().click()
+		await settle(page)
+	}
+	const report = (page) => page.locator('[data-test="notice-report"]')
+
+	{
+		const rec = new Recorder('instructor')
+		const { context, page } = await login(browser, 'instructor')
+		rec.attach(page)
+		await station(page, rec, 'Notice › Assignment & report: assign a learner', async () => {
+			await openNotice(page, 'Assignment & report')
+			const assignment = page.locator('[data-test="notice-assignment"]')
+			if (!(await assignment.isVisible().catch(() => false))) { rec.add('notice', 'the notice has no assignment area'); return }
+			await assignment.locator('input').first().fill('learner1')
+			const option = page.locator('.vs__dropdown-option').first()
+			if (!(await option.waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) { rec.add('notice', 'the people search offers nobody for "learner1"'); return }
+			await option.click()
+			const since = Date.now()
+			await page.locator('[data-test="notice-assign-add"]').click()
+			if (!(await waitUntil(async () => /Assigned: 1/.test(await page.locator('[data-test="notice-assign-result"]').textContent()), 15000))) rec.add('notice', 'assigning learner1 does not say "Assigned: 1"')
+			await checkToasts(page, rec, since, 'assign learner1')
+			const chip = (await report(page).locator('.notice-report__chip').first().textContent().catch(() => '')).trim()
+			if (chip !== 'Open') rec.add('notice', `the report shows the new assignee as "${chip}", not "Open"`)
+			await page.screenshot({ path: path.join(SHOTS, 'notice-instructor-assigned.png') })
+		})
+		flush()
+		await context.close()
+	}
+
+	{
+		const rec = new Recorder('learner1')
+		const { context, page } = await login(browser, 'learner1')
+		rec.attach(page)
+		await station(page, rec, 'Notice › learner: due date, open before confirm, confirm on time', async () => {
+			await openTopTab(page, 'Courses')
+			const card = page.locator('.course-card', { hasText: NOTICE_TITLE }).first()
+			if (!(await card.isVisible().catch(() => false))) { rec.add('notice', 'the assigned learner does not see the published notice in the course list'); return }
+			const due = (await card.locator('[data-test="notice-next-due"]').textContent().catch(() => '')).trim()
+			if (!/^Due on /.test(due)) rec.add('notice', `the notice card says "${due}", not when it is due`)
+			await openNotice(page, 'Notice')
+			// the text comes with the notice's own request: wait for it (isVisible() does not); the
+			// page holds a second, hidden copy of it, so only a visible one counts
+			if (!(await page.getByText(NOTICE_TEXT).filter({ visible: true }).first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) rec.add('notice', 'the learner does not see the text of the notice')
+			const confirm = page.locator('[data-test^="document-confirm-"]').first()
+			if (!(await confirm.isDisabled().catch(() => false))) rec.add('notice', 'the confirm button is usable before the document was opened')
+			await page.locator('[data-test^="document-open-"]').first().click()
+			if (!(await page.getByText('Quiet hours start at 10 pm.').waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) rec.add('notice', 'opening the Markdown document does not show its text')
+			await page.keyboard.press('Escape')
+			if (!(await waitUntil(() => confirm.isEnabled(), 15000))) { rec.add('notice', 'the confirm button stays locked after the document was opened'); return }
+			const since = Date.now()
+			await confirm.click()
+			const status = page.locator('[data-test^="notice-document-status-"]').first()
+			if (!(await waitUntil(async () => (await status.textContent()).trim() === 'Confirmed on time', 15000))) rec.add('notice', `after confirming the document says "${(await status.textContent().catch(() => '')).trim()}", not "Confirmed on time"`)
+			await checkToasts(page, rec, since, 'confirm the notice document')
+			await page.screenshot({ path: path.join(SHOTS, 'notice-learner-confirmed.png') })
+		})
+		await station(page, rec, 'Notice › learner: Arabic at 390 px, right to left, no sideways scrolling', async () => {
+			occRun('user:setting', 'learner1', 'core', 'lang', 'ar')
+			await page.setViewportSize({ width: 390, height: 844 })
+			try {
+				await page.goto(`${APP}/courses/${courseId}`)
+				await settle(page, 1200)
+				const dir = await page.evaluate(() => getComputedStyle(document.querySelector('#app-content') || document.body).direction)
+				if (dir !== 'rtl') rec.add('layout', `the notice is "${dir}" in Arabic, not rtl`)
+				const overflow = await page.evaluate(() => {
+					const root = document.querySelector('#app-content') || document.documentElement
+					return { scroll: root.scrollWidth, client: root.clientWidth, page: document.documentElement.scrollWidth, view: window.innerWidth }
+				})
+				;(rec.current.notes ||= []).push(`ar 390: ${JSON.stringify(overflow)}`)
+				if (overflow.page > overflow.view + 1 || overflow.scroll > overflow.client + 1) rec.add('layout', `ar, 390 px: the notice scrolls sideways (${JSON.stringify(overflow)})`)
+				if (!(await page.getByText(NOTICE_TEXT).filter({ visible: true }).first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) rec.add('notice', 'ar, 390 px: the text of the notice is not visible')
+				await page.screenshot({ path: path.join(SHOTS, 'notice-learner-ar-390.png'), fullPage: true })
+			} finally {
+				occRun('user:setting', 'learner1', 'core', 'lang', 'en')
+				await page.setViewportSize({ width: 1400, height: 900 })
+			}
+		})
+		flush()
+		await context.close()
+	}
+
+	{
+		const rec = new Recorder('instructor')
+		const { context, page } = await login(browser, 'instructor')
+		rec.attach(page)
+		await station(page, rec, 'Notice › Assignment & report: on time in the report and the CSV', async () => {
+			await openNotice(page, 'Assignment & report')
+			const chip = (await report(page).locator('.notice-report__chip').first().textContent().catch(() => '')).trim()
+			if (chip !== 'Confirmed on time') rec.add('notice', `the report shows the confirmation as "${chip}", not "Confirmed on time"`)
+			const counts = (await report(page).locator('[data-test^="notice-report-counts-"]').first().textContent().catch(() => '')).trim()
+			if (!/1 assigned: 1 on time/.test(counts)) rec.add('notice', `the report counts "${counts}"`)
+			const button = page.getByRole('button', { name: 'Export as CSV' }).first()
+			if (!(await button.isVisible().catch(() => false))) { rec.add('notice', 'the report has no "Export as CSV"'); return }
+			const csv = await download(page, () => button.click(), 'notice-report')
+			const text = fs.readFileSync(csv.file, 'utf8')
+			if (!text.startsWith('﻿')) rec.add('notice', 'the notice CSV has no byte order mark (spreadsheets misread the umlauts)')
+			const lines = text.replace(/^﻿/, '').trim().split('\n')
+			if (lines.length !== 2) rec.add('notice', `the notice CSV has ${lines.length - 1} data lines, not 1`)
+			else if (!/learner1|Learner 1/i.test(lines[1])) rec.add('notice', `the CSV line does not name the learner: ${lines[1].slice(0, 160)}`)
+			await page.screenshot({ path: path.join(SHOTS, 'notice-instructor-report.png') })
+		})
+		// The instructor's side in Arabic at phone width: assignment, report table, remind and export
+		// read right to left without the page scrolling sideways (the report table may scroll inside
+		// its own wrapper). The member block below the report manages co-instructors only: no role
+		// choice, no group hint, and the assigned learner is not listed there as a course member.
+		await station(page, rec, 'Notice › Assignment & report: Arabic at 390 px, right to left, no sideways scrolling', async () => {
+			occRun('user:setting', 'instructor', 'core', 'lang', 'ar')
+			await page.setViewportSize({ width: 390, height: 844 })
+			try {
+				await page.goto(`${APP}/courses/${courseId}`)
+				await settle(page, 1200)
+				// the tab labels are Arabic now: the second mega tab is "Assignment & report"
+				const tabs = page.locator('.mega-tab-selector [role=tab]')
+				await tabs.first().waitFor({ timeout: 15000 })
+				const tabCount = await tabs.count()
+				if (tabCount !== 2) rec.add('notice', `ar: the notice shows ${tabCount} tabs to its instructor, not 2 (Notice, Assignment & report)`)
+				await tabs.nth(1).click()
+				await settle(page, 1200)
+				if (!(await report(page).waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) { rec.add('notice', 'ar, 390 px: the report is not shown'); return }
+				const dir = await page.evaluate(() => getComputedStyle(document.querySelector('#app-content') || document.body).direction)
+				if (dir !== 'rtl') rec.add('layout', `the notice report is "${dir}" in Arabic, not rtl`)
+				const overflow = await page.evaluate(() => {
+					const root = document.querySelector('#app-content') || document.documentElement
+					return { scroll: root.scrollWidth, client: root.clientWidth, page: document.documentElement.scrollWidth, view: window.innerWidth }
+				})
+				;(rec.current.notes ||= []).push(`ar 390 instructor: ${JSON.stringify(overflow)}`)
+				if (overflow.page > overflow.view + 1 || overflow.scroll > overflow.client + 1) rec.add('layout', `ar, 390 px: Assignment & report scrolls sideways (${JSON.stringify(overflow)})`)
+				// the PDF export only where the installation can make one (pdf_available)
+				for (const [what, locator] of [
+					['the assignment search', page.locator('[data-test="notice-assignment"] input').first()],
+					['the report table', page.locator('[data-test="notice-report-table"]').first()],
+					['the remind button', page.locator('[data-test="notice-report-remind-button"]').first()],
+					['the CSV export', page.locator('[data-test="notice-report-csv"]').first()],
+				]) {
+					if (!(await locator.isVisible().catch(() => false))) rec.add('notice', `ar, 390 px: ${what} is not visible`)
+				}
+				if (await page.locator('.member-picker select, .member-picker__role').count() > 0) rec.add('notice', 'the co-instructor picker of a notice offers a role choice')
+				if (await page.locator('.member-picker__help').count() > 0) rec.add('notice', 'the co-instructor picker of a notice explains course groups')
+				const members = await page.locator('[data-test="member-name"]').allTextContents()
+				if (members.some((name) => /learner1|Learner 1/i.test(name))) rec.add('notice', `the assigned learner is listed as a course member below the report (${members.join(', ')})`)
+				await page.screenshot({ path: path.join(SHOTS, 'notice-instructor-ar-390.png'), fullPage: true })
+			} finally {
+				occRun('user:setting', 'instructor', 'core', 'lang', 'en')
+				await page.setViewportSize({ width: 1400, height: 900 })
+			}
+		})
+		flush()
+		await context.close()
+	}
+})

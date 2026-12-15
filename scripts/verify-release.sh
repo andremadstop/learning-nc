@@ -121,5 +121,32 @@ INFO_VER="$(grep -oE '<version>[0-9.]+</version>' "$TMP/learning/appinfo/info.xm
 [ "$INFO_VER" = "$VERSION" ] || fail "info.xml-Version ($INFO_VER) != $VERSION"
 echo "✓ Packaging: data/ vorhanden ($DATA_FILES files), info.xml == $VERSION"
 
+# 7. PDF des Aushang-Berichts (ab 5.22): die praefixierte Bibliothek (vendor-scoped/, nicht in git,
+#    von scripts/build-vendor.sh gebaut) und die Berichtsschrift (fonts/) muessen im Tarball sein,
+#    sonst antwortet der PDF-Export mit 503. Der Autoloader muss die praefixierte Klasse finden.
+if grep -q "exportReportPdf" "$TMP/learning/appinfo/routes.php" 2>/dev/null; then
+  [ -f "$TMP/learning/vendor-scoped/autoload.php" ] || fail "Tarball enthaelt KEIN vendor-scoped/autoload.php (PDF-Export antwortet 503)"
+  [ -f "$TMP/learning/vendor-scoped/tecnickcom/tc-lib-pdf/src/Tcpdf.php" ] || fail "Tarball enthaelt die PDF-Bibliothek nicht (vendor-scoped/tecnickcom/tc-lib-pdf)"
+  grep -q "^namespace OCA\\\\Learning\\\\Vendor\\\\Com\\\\Tecnick\\\\Pdf;" "$TMP/learning/vendor-scoped/tecnickcom/tc-lib-pdf/src/Tcpdf.php" \
+    || fail "vendor-scoped ist nicht praefixiert (Klassenkollision mit anderen Apps moeglich)"
+  grep -q "tecnickcom/tc-lib-pdf/src/" "$TMP/learning/vendor-scoped/autoload.php" || fail "vendor-scoped/autoload.php kennt die PDF-Bibliothek nicht"
+  # Der Inhalt muss exakt der gebaute sein (MANIFEST.sha256, in BUILD-INFO verankert): ein nach
+  # dem Signieren neu gebautes, editiertes oder unvollstaendiges vendor-scoped/ faellt hier auf,
+  # nicht erst als INVALID_HASH/EXTRA_FILE in occ integrity:check auf der Instanz.
+  bash "$(dirname "${BASH_SOURCE[0]}")/build-vendor.sh" --verify-tree "$TMP/learning/vendor-scoped" \
+    || fail "vendor-scoped im Tarball weicht von seinem MANIFEST.sha256 ab"
+  for ext in json z ctg.z; do
+    [ -f "$TMP/learning/fonts/learningreportsans.$ext" ] || fail "Tarball enthaelt die Berichtsschrift nicht (fonts/learningreportsans.$ext)"
+  done
+  echo "✓ PDF: vendor-scoped (praefixiert, Autoloader, Manifest) + Berichtsschrift vorhanden"
+fi
+
+# 8. Groessenbudget: der Tarball waechst mit der PDF-Bibliothek und der Schrift um ~5 MB (ADR
+#    docs/adr-notice-report-pdf.md); mehr als das Budget heisst, etwas Unerwartetes ist hineingeraten.
+MAX_MB="${LEARNING_TARBALL_MAX_MB:-12}"
+SIZE="$(wc -c < "$TMP/app.tar.gz")"
+[ "$SIZE" -le $((MAX_MB * 1024 * 1024)) ] || fail "Tarball ist $((SIZE / 1024 / 1024)) MB, Budget $MAX_MB MB (LEARNING_TARBALL_MAX_MB)"
+echo "✓ Groesse: $((SIZE / 1024)) KB (Budget $MAX_MB MB)"
+
 echo ""
 echo "✅ Release v$VERSION ist installierbar (Host: $HOST) — alle Gates gruen."

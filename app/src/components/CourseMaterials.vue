@@ -3,7 +3,7 @@
 		<!-- Folder Setting Section (course owner only: the folder lives in the owner's home) -->
 		<!-- Hidden while the page could not be loaded: an empty field would invite the owner to
 			link a folder over the one that is linked (GitHub #35). -->
-		<div v-if="managesFiles && !loadError" class="material-folder-section">
+		<div v-if="managesFiles && !notice && !loadError" class="material-folder-section">
 			<h4>{{ t('learning', 'Materialordner') }}</h4>
 			<div class="folder-input-row">
 				<input
@@ -50,6 +50,11 @@
 		</div>
 
 		<!-- Empty States -->
+		<!-- Course type "notice": the server made the folder, and NoticeDocumentUpload above already
+			says that no document is there yet. Nothing here (one message, not two), and none of the
+			folder or scan texts below. -->
+		<template v-else-if="notice" />
+
 		<div v-else-if="!folderLinked && !loading && !hideEmpty" class="empty-state">
 			<p>{{ t('learning', 'Kein Materialordner verknüpft. Bitte einen Nextcloud-Ordner auswählen.') }}</p>
 		</div>
@@ -83,7 +88,7 @@
 		</template>
 
 		<!-- Action Buttons (course owner only) -->
-		<div v-if="managesFiles && folderLinked && !loadError" class="material-actions">
+		<div v-if="managesFiles && !notice && folderLinked && !loadError" class="material-actions">
 			<button
 				type="button"
 				class="material-btn scan-btn"
@@ -130,8 +135,8 @@
 									ref="requiredHeader"
 									type="checkbox"
 									data-test="required-all"
-									:checked="requiredHeader === 'all'"
-									:disabled="!hasSelectableDocuments"
+									:checked="notice || requiredHeader === 'all'"
+									:disabled="notice || !hasSelectableDocuments"
 									:aria-disabled="requiredBusy ? 'true' : null"
 									:aria-label="t('learning', 'Pflicht: alle Dateien')"
 									@change="setAllRequired($event.target.checked, $event.target)">
@@ -156,13 +161,14 @@
 							<input
 								type="checkbox"
 								:data-test="'required-doc-' + doc.id"
-								:checked="isRequired(doc)"
-								:disabled="!isRequired(doc) && doc.downloadable !== true"
+								:checked="notice || isRequired(doc)"
+								:disabled="notice || (!isRequired(doc) && doc.downloadable !== true)"
 								:aria-disabled="requiredBusy ? 'true' : null"
 								:aria-label="t('learning', '„{name}“ ist Pflicht', { name: doc.file_name }, undefined, RAW)"
 								@change="setRequired([doc], $event.target.checked, $event.target)">
+							<!-- a notice asks again with a new version (NoticeDocumentUpload) -->
 							<button
-								v-if="isRequired(doc)"
+								v-if="isRequired(doc) && !notice"
 								type="button"
 								class="material-btn small reconfirm-btn"
 								:data-test="'reconfirm-doc-' + doc.id"
@@ -189,7 +195,7 @@
 							<span v-if="optionalHint" class="material-optional-hint">{{ t('learning', 'Optional') }}</span>
 							<!-- GitHub #90: an entry whose file left the folder can be taken out of the list -->
 							<button
-								v-if="isInstructor && isStale(doc)"
+								v-if="isInstructor && !notice && isStale(doc)"
 								type="button"
 								class="material-remove-btn"
 								:data-test="'remove-doc-' + doc.id"
@@ -300,6 +306,12 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// Course type "notice": no folder, scan, extraction or × (the server made the folder and
+		// keeps every document); every document is required, the column only shows it.
+		notice: {
+			type: Boolean,
+			default: false,
+		},
 	},
 
 	emits: ['required-changed', 'error'],
@@ -343,11 +355,11 @@ export default {
 			return this.isInstructor && this.canManageFiles !== false
 		},
 		canExtract() {
-			return this.managesFiles && this.aiEnabled
+			return this.managesFiles && this.aiEnabled && !this.notice
 		},
 		// The status only describes the text extraction for the AI assistant.
 		showExtractionStatus() {
-			return this.isInstructor && this.aiEnabled
+			return this.isInstructor && this.aiEnabled && !this.notice
 		},
 		// GitHub #75: owner and co-instructors (both may change the registry), not in the student view.
 		showRequiredColumn() {
@@ -358,7 +370,7 @@ export default {
 		},
 		// GitHub #89: documents are ticked "Required", but the exam is not held back by them
 		requiredWithoutGate() {
-			return this.showRequiredColumn && this.examGateOff && this.requiredIds.size > 0
+			return this.showRequiredColumn && !this.notice && this.examGateOff && this.requiredIds.size > 0
 		},
 		requiredHeader() {
 			return requiredHeaderState(this.documents, this.requiredIds)

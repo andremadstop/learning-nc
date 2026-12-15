@@ -1,0 +1,16 @@
+{
+    "name": "learning/pdf-runtime",
+    "description": "The runtime library of the server-side notice report PDF. Built and prefixed into app/vendor-scoped by scripts/build-vendor.sh; never loaded from here.",
+    "license": "AGPL-3.0-or-later",
+    "require": {
+        "tecnickcom/tc-lib-pdf": "^8.93"
+    },
+    "config": {
+        "platform": {
+            "php": "8.2"
+        },
+        "allow-plugins": {},
+        "classmap-authoritative": true,
+        "sort-packages": true
+    }
+}

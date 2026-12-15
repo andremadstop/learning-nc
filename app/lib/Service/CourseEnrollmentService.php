@@ -7,6 +7,8 @@ use OCA\Learning\Activity\ActivityPublisher;
 use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
+use OCA\Learning\Service\Notice\NoticeAssignmentService;
+use OCA\Learning\Service\Notice\NoticePolicy;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Collaboration\Collaborators\ISearch;
@@ -63,8 +65,14 @@ class CourseEnrollmentService {
         private ITimeFactory $timeFactory,
         private LoggerInterface $logger,
         private ActivityPublisher $activityPublisher,
+        ?GroupAccessPolicy $groupAccess = null,
     ) {
+        $this->groupAccess = $groupAccess ?? new GroupAccessPolicy($groupManager, $shareManager, $userManager);
     }
+
+    /** The one rule for usable groups and accounts, shared with notices (GroupAccessPolicy). */
+    private GroupAccessPolicy $groupAccess;
+    private ?NoticeAssignmentService $noticeAssignments = null;
 
     /**
      * Enrol one account, or change the role of an existing member (the members tab's role toggle
@@ -82,6 +90,7 @@ class CourseEnrollmentService {
         if (!in_array($role, self::ROLES, true)) {
             $role = 'student';
         }
+        $this->assertRoleFitsCourseType($course, $role);
 
         $uid = $this->canonicalUid($typedUid);
         if ($uid === null) {
@@ -98,6 +107,7 @@ class CourseEnrollmentService {
             $existing->setRole($role);
             /** @var CourseMember $updated */
             $updated = $this->courseMemberMapper->update($existing);
+            $this->afterInstructorsChanged($course, $role);
             return ['member' => $updated, 'created' => false];
         } catch (DoesNotExistException $e) {
             // not a member yet
@@ -126,6 +136,7 @@ class CourseEnrollmentService {
         if ($uid !== $actorId) {
             $this->notifyEnrolled($course, $uid);
         }
+        $this->afterInstructorsChanged($course, $role);
 
         return ['member' => $member, 'created' => true];
     }
@@ -149,6 +160,7 @@ class CourseEnrollmentService {
         if (!in_array($role, self::ROLES, true)) {
             throw new \InvalidArgumentException('invalid_role');
         }
+        $this->assertRoleFitsCourseType($course, $role);
         $userIds = $this->normalizeIds($userIds);
         $groupIds = $this->normalizeIds($groupIds);
         if ($userIds === [] && $groupIds === []) {
@@ -201,7 +213,48 @@ class CourseEnrollmentService {
                 $explicit[(string)$uid] = true;
             }
         }
-        return $this->enrolTargets($course, array_map('strval', array_keys($targets)), $role, $actorId, $result, $members, $explicit);
+        $result = $this->enrolTargets($course, array_map('strval', array_keys($targets)), $role, $actorId, $result, $members, $explicit);
+        $this->afterInstructorsChanged($course, $role);
+        return $result;
+    }
+
+    /**
+     * A notice: someone who becomes a co-instructor manages the notice and is no longer assigned
+     * to it, so their assignment period closes now (reason 'instructor'). Best effort: if that
+     * fails (the notice is busy), the notice's sync job closes it on its next run.
+     */
+    private function afterInstructorsChanged(Course $course, string $role): void {
+        if ($role !== 'instructor' || !NoticePolicy::isNotice($course)) {
+            return;
+        }
+        try {
+            $this->noticeAssignments()->reconcile($course);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Notice {course}: the new co-instructor is closed at the next sync: {msg}', [
+                'app' => 'learning', 'course' => (int)$course->getId(), 'msg' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    /** @internal test seam; production resolves the notice service lazily (it depends on this one). */
+    public function useNoticeAssignments(NoticeAssignmentService $assignments): void {
+        $this->noticeAssignments = $assignments;
+    }
+
+    private function noticeAssignments(): NoticeAssignmentService {
+        return $this->noticeAssignments ??= \OCP\Server::get(NoticeAssignmentService::class);
+    }
+
+    /**
+     * Learners of a notice course are assigned to the notice (with a deadline each), never
+     * enrolled as plain members; co-instructors are added here as on any course.
+     *
+     * @throws Notice\CourseTypeException role student on a notice course
+     */
+    private function assertRoleFitsCourseType(Course $course, string $role): void {
+        if ($role !== 'instructor') {
+            NoticePolicy::assertNotNotice($course);
+        }
     }
 
     /**
@@ -233,6 +286,7 @@ class CourseEnrollmentService {
      * @throws \InvalidArgumentException the group is larger than one enrolment may be
      */
     public function enrolGroupSnapshot(Course $course, string $groupId, string $actorId): array {
+        NoticePolicy::assertNotNotice($course);
         $group = $this->usableGroup($groupId, $actorId);
         if ($group === null) {
             throw new GroupUnavailableException([$groupId]);
@@ -380,62 +434,20 @@ class CourseEnrollmentService {
     }
 
     /**
-     * May the caller enrol this group? A missing group and a forbidden one look the same.
-     *
-     * Like core's GroupPlugin, group sharing must be allowed and the group must not be hidden from
-     * collaboration. Unlike sharing, enrolling reveals the group's members, so whenever the
-     * instance restricts sharing or enumeration a non-admin must be in the group themselves (with
-     * "share only with own groups", minus the admin's exclusion list, as in core).
+     * May the caller enrol this group? A missing group and a forbidden one look the same
+     * (GroupAccessPolicy::usableGroup(), the rule notices use as well).
      */
     private function usableGroup(string $groupId, string $actorId): ?IGroup {
-        $group = $this->groupManager->get($groupId);
-        if ($group === null) {
-            return null;
-        }
-        if (!$this->shareManager->allowGroupSharing() || $group->hideFromCollaboration()) {
-            return null;
-        }
-        $groupMembersOnly = $this->shareManager->shareWithGroupMembersOnly();
-        $restricted = $groupMembersOnly
-            || !$this->shareManager->allowEnumeration()
-            || $this->shareManager->limitEnumerationToGroups()
-            || $this->shareManager->limitEnumerationToPhone();
-        if (!$restricted || $this->isAdmin($actorId)) {
-            return $group;
-        }
-        $actor = $this->userManager->get($actorId);
-        if ($actor === null) {
-            return null;
-        }
-        $allowed = $this->groupManager->getUserGroupIds($actor);
-        if ($groupMembersOnly) {
-            $allowed = array_diff($allowed, $this->shareManager->shareWithGroupMembersOnlyExcludeGroupsList());
-        }
-        return in_array($group->getGID(), $allowed, true) ? $group : null;
+        return $this->groupAccess->usableGroup($groupId, $actorId);
     }
 
     /**
      * With "share only with own groups", a non-admin may only enrol accounts that share one of
-     * their (not excluded) groups, as core's UserPlugin allows for sharing.
+     * their (not excluded) groups, as core's UserPlugin allows for sharing. Also the rule for
+     * assigning a person to a notice (NoticeAssignmentService).
      */
-    private function mayEnrolUser(string $uid, string $actorId): bool {
-        if ($uid === $actorId || !$this->shareManager->shareWithGroupMembersOnly() || $this->isAdmin($actorId)) {
-            return true;
-        }
-        $actor = $this->userManager->get($actorId);
-        $target = $this->userManager->get($uid);
-        if ($actor === null || $target === null) {
-            return false;
-        }
-        $allowed = array_diff(
-            $this->groupManager->getUserGroupIds($actor),
-            $this->shareManager->shareWithGroupMembersOnlyExcludeGroupsList()
-        );
-        return array_intersect($allowed, $this->groupManager->getUserGroupIds($target)) !== [];
-    }
-
-    private function isAdmin(string $actorId): bool {
-        return $actorId !== '' && $this->groupManager->isAdmin($actorId) === true;
+    public function mayEnrolUser(string $uid, string $actorId): bool {
+        return $this->groupAccess->mayUseUser($uid, $actorId);
     }
 
     /**
@@ -445,11 +457,7 @@ class CourseEnrollmentService {
      * @return list<string>
      */
     private function groupMemberUids(IGroup $group, int $cap): array {
-        $uids = [];
-        foreach ($group->searchUsers('', max(0, $cap) + 1) as $user) {
-            $uids[$user->getUID()] = true;
-        }
-        return array_map('strval', array_keys($uids));
+        return GroupAccessPolicy::memberUids($group, $cap);
     }
 
     /**

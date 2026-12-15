@@ -98,6 +98,13 @@ class DataExportService {
             'document_opens' => $this->exportDocumentOpens($userId),
             // GitHub #75/#86: each "Confirm I have read this" the user gave (append-only, version of the file).
             'document_confirmations' => $this->exportDocumentConfirmations($userId),
+            // Notices: the user's own assignment periods, deadlines per round and reminder slots.
+            'notice_assignments' => $this->exportRows('learning_notice_assign',
+                ['course_id', 'direct', 'first_assigned_at', 'assigned_at', 'left_at', 'left_reason'], $userId, 'first_assigned_at'),
+            'notice_deadlines' => $this->exportRows('learning_notice_dues',
+                ['course_id', 'document_id', 'version_no', 'period_start', 'starts_at', 'due_at', 'deadline_days', 'timezone'], $userId, 'due_at'),
+            'notice_reminders' => $this->exportRows('learning_notice_reminders',
+                ['course_id', 'due_id', 'slot', 'sent_at', 'delivered_at'], $userId, 'sent_at'),
             // Art.20 DSGVO — own-data export: raw VC-JWT + metadata (163-04).
             // SESSION-ONLY: $userId comes from the session, no external param exists —
             // a foreign export is impossible by construction.
@@ -361,12 +368,15 @@ class DataExportService {
     }
 
     /**
+     * The last open of each required document. An open in a notice course also names the notice
+     * version it served (notice_version_no); rows of other courses have none and keep their shape.
+     *
      * @return array<int, array<string, mixed>>
      */
     private function exportDocumentOpens(string $userId): array {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('course_id', 'document_id', 'doc_version', 'opened_at')
+            $qb->select('course_id', 'document_id', 'doc_version', 'opened_at', 'notice_version_no')
                 ->from('learning_doc_opens')
                 ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
                 ->orderBy('opened_at', 'DESC');
@@ -381,7 +391,7 @@ class DataExportService {
                     'document_id' => (int)$row['document_id'],
                     'document_version' => (string)$row['doc_version'],
                     'opened_at' => (int)$row['opened_at'],
-                ];
+                ] + self::noticeVersionOf($row);
             }, $rows);
         } catch (\Throwable $e) {
             return [];
@@ -389,16 +399,27 @@ class DataExportService {
     }
 
     /**
+     * notice_version_no of an open or confirmation row, only when it has one (a notice course).
+     *
+     * @param array<string, mixed> $row
+     * @return array{notice_version_no?: int}
+     */
+    private static function noticeVersionOf(array $row): array {
+        return isset($row['notice_version_no']) ? ['notice_version_no' => (int)$row['notice_version_no']] : [];
+    }
+
+    /**
      * The read confirmations of required documents (learning_doc_confirms), all rows: the table is
      * append-only, an older confirmation is part of the user's history, not a stale copy.
-     * document_id is null for a confirmation of a legacy path row (then content_id names it).
+     * document_id is null for a confirmation of a legacy path row (then content_id names it). A
+     * confirmation in a notice course also names the notice version it was for.
      *
      * @return array<int, array<string, mixed>>
      */
     private function exportDocumentConfirmations(string $userId): array {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('course_id', 'document_id', 'content_id', 'doc_version', 'confirmed_at')
+            $qb->select('course_id', 'document_id', 'content_id', 'doc_version', 'confirmed_at', 'notice_version_no')
                 ->from('learning_doc_confirms')
                 ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
                 ->orderBy('confirmed_at', 'DESC');
@@ -414,7 +435,7 @@ class DataExportService {
                     'content_id' => (int)$row['content_id'],
                     'document_version' => $row['doc_version'] === null ? null : (string)$row['doc_version'],
                     'confirmed_at' => (int)$row['confirmed_at'],
-                ];
+                ] + self::noticeVersionOf($row);
             }, $rows);
         } catch (\Throwable $e) {
             return [];
@@ -655,6 +676,50 @@ class DataExportService {
                 ];
             }, $rows);
         } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
+     * The user's own rows of a notice table, the listed columns only, newest first. Numbers come
+     * back as integers, NULL stays NULL; text columns (timezone, slot, reason) stay strings. A
+     * missing table gives an empty list, as the other blocks do.
+     *
+     * @param list<string> $columns
+     * @return list<array<string, int|string|bool|null>>
+     */
+    private function exportRows(string $table, array $columns, string $userId, string $orderBy): array {
+        $text = ['timezone', 'slot', 'left_reason'];
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select(...$columns)
+                ->from($table)
+                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+                ->orderBy($orderBy, 'DESC');
+
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            $out = [];
+            foreach ($rows as $row) {
+                $item = [];
+                foreach ($columns as $column) {
+                    $value = $row[$column] ?? null;
+                    if ($value === null) {
+                        $item[$column] = null;
+                    } elseif ($column === 'direct') {
+                        $item[$column] = (bool)$value;
+                    } elseif (in_array($column, $text, true)) {
+                        $item[$column] = (string)$value;
+                    } else {
+                        $item[$column] = (int)$value;
+                    }
+                }
+                $out[] = $item;
+            }
+            return $out;
+        } catch (\Throwable $e) {
             return [];
         }
     }

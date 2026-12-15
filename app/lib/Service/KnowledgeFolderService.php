@@ -362,7 +362,7 @@ class KnowledgeFolderService {
             if (!$child instanceof File) {
                 continue; // direct children only, no recursion (same rule as the material folder)
             }
-            if (DocumentService::fileTypeFor($child->getName()) === null
+            if (DocumentService::fileTypeForName($child->getName()) === null
                 || $child->getSize() > self::MAX_FILE_BYTES
                 || !DocumentService::mayBeDownloaded($child)) {
                 $skipped++;
@@ -409,7 +409,7 @@ class KnowledgeFolderService {
         $rows = [];
         $indexedFiles = 0;
         foreach ($files as $file) {
-            $type = (string)DocumentService::fileTypeFor($file->getName());
+            $type = (string)DocumentService::fileTypeForName($file->getName());
             if ($type === 'pdf' && !$this->documents->isPdfTextExtractionAvailable()) {
                 $notice = $notice ?? 'pdf_unavailable';
                 $skipped++;

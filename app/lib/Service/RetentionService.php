@@ -51,6 +51,30 @@ class RetentionService {
     ) {}
 
     /**
+     * The retention cutoff as a timestamp: rows older than this are anonymised by
+     * anonymizeExpired() (audit events lose their user_id). Null when retention is disabled
+     * (retention_years <= 0). Calendar-exact (mirrors computeExpiry: modify(), never N*31536000).
+     * Also read by occ learning:notices:verify, which must know which audit events may have
+     * lost their user_id.
+     */
+    public function cutoff(): ?int {
+        $years = $this->retentionYears();
+        if ($years <= 0) {
+            return null;
+        }
+        return (new \DateTimeImmutable('@' . $this->timeFactory->getTime()))
+            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
+            ->modify('-' . $years . ' years')
+            ->getTimestamp();
+    }
+
+    private function retentionYears(): int {
+        return (int)$this->config->getAppValue(
+            self::APP_ID, 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT
+        );
+    }
+
+    /**
      * Anonymize all certs that have exceeded the retention window. Returns count of certs erased.
      *
      * DSGVO-03 correctness invariant:
@@ -66,17 +90,11 @@ class RetentionService {
      */
     public function anonymizeExpired(): int {
         $now = $this->timeFactory->getTime();
-        $years = (int)$this->config->getAppValue(
-            self::APP_ID, 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT
-        );
-        if ($years <= 0) {
+        $years = $this->retentionYears();
+        $cutoff = $this->cutoff();
+        if ($cutoff === null) {
             return 0; // retention disabled by explicit config — never mass-erase on a bad value
         }
-        // Calendar-exact cutoff (mirrors computeExpiry: modify(), never N*31536000).
-        $cutoff = (new \DateTimeImmutable('@' . $now))
-            ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
-            ->modify('-' . $years . ' years')
-            ->getTimestamp();
 
         // 1. Certs: null user_id + scrub credential_json + set the tombstone (per row, mapper
         //    update — keeps entity-level typing and lets tests capture the written state).
@@ -128,6 +146,10 @@ class RetentionService {
             ->where($qb3->expr()->lt('opened_at', $qb3->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
         $qb3->executeStatement();
 
+        // 5. Notices: a ledger row whose period ended before the cutoff goes, with the person's
+        //    deadlines and reminder slots of that notice. An open period stays whatever its age.
+        $this->deleteAgedNoticeRows($cutoff);
+
         if ($erased > 0) {
             $this->logger->info('anonymizeExpired: crypto-erased {count} certificate(s) past the {years}y retention window', [
                 'count' => $erased,
@@ -135,5 +157,67 @@ class RetentionService {
             ]);
         }
         return $erased;
+    }
+
+    /** Ledger rows handled per run; the rest follows on the next run. */
+    private const NOTICE_BATCH = 1000;
+
+    /**
+     * Step 5 of anonymizeExpired(). Best effort: a failure is logged and the certificate part
+     * above is not undone; the next run tries again.
+     */
+    private function deleteAgedNoticeRows(int $cutoff): void {
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id', 'course_id', 'user_id')
+                ->from('learning_notice_assign')
+                ->where($qb->expr()->isNotNull('left_at'))
+                ->andWhere($qb->expr()->lt('left_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)))
+                ->orderBy('id', 'ASC')
+                ->setMaxResults(self::NOTICE_BATCH);
+            $result = $qb->executeQuery();
+            $rows = $result->fetchAll();
+            $result->closeCursor();
+
+            foreach ($rows as $row) {
+                // One transaction per person (Codex review): the ledger row is the only way the
+                // next run finds this person again, so it must not go while their rounds or
+                // reminders stay behind after a failed delete.
+                $this->db->beginTransaction();
+                try {
+                    $this->deleteAgedNoticeRowsOf($row, $cutoff);
+                    $this->db->commit();
+                } catch (\Throwable $e) {
+                    $this->db->rollBack();
+                    throw $e;
+                }
+            }
+        } catch (\Throwable $e) {
+            $this->logger->warning('anonymizeExpired: aged notice rows not removed, retrying next run: {msg}', ['msg' => $e->getMessage()]);
+        }
+    }
+
+    /** @param array{id: int|string, course_id: int|string, user_id: string} $row */
+    private function deleteAgedNoticeRowsOf(array $row, int $cutoff): void {
+        // The ledger row first, and only while its period is still closed: a person who
+        // re-joined has an open period again and keeps everything.
+        $del = $this->db->getQueryBuilder();
+        $del->delete('learning_notice_assign')
+            ->where($del->expr()->eq('id', $del->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)))
+            ->andWhere($del->expr()->isNotNull('left_at'))
+            ->andWhere($del->expr()->lt('left_at', $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
+        if ($del->executeStatement() !== 1) {
+            return;
+        }
+        // Then the rounds and reminders of that person in that notice from before the
+        // cutoff; anything newer belongs to a later period.
+        foreach (['learning_notice_reminders' => 'sent_at', 'learning_notice_dues' => 'created_at'] as $table => $timeColumn) {
+            $del = $this->db->getQueryBuilder();
+            $del->delete($table)
+                ->where($del->expr()->eq('course_id', $del->createNamedParameter((int)$row['course_id'], IQueryBuilder::PARAM_INT)))
+                ->andWhere($del->expr()->eq('user_id', $del->createNamedParameter((string)$row['user_id'])))
+                ->andWhere($del->expr()->lt($timeColumn, $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
+            $del->executeStatement();
+        }
     }
 }

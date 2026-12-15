@@ -76,7 +76,7 @@
 				<p class="detail-archived__title">{{ t('learning', 'Dieser Kurs ist archiviert.') }}</p>
 				<!-- The reactivation menu of the course list (CourseList.vue) is only on the courses a
 					person created, and only in the instructor role; a co-instructor has none. -->
-				<CourseArchiveExplanation :can-reactivate="canReactivateCourse" :has-exam-date="!!course.exam_date" />
+				<CourseArchiveExplanation :can-reactivate="canReactivateCourse" :has-exam-date="!!course.exam_date" :is-notice="isNotice" />
 			</template>
 		</NcNoteCard>
 
@@ -127,7 +127,7 @@
 					</button>
 				</div>
 				<ExamReadiness
-					v-if="course.exam_date"
+					v-if="course.exam_date && !isNotice"
 					:course-id="courseId"
 					class="mega-tab-countdown" />
 			</div>
@@ -175,6 +175,7 @@
 				@tab-change="onLeafTabChange"
 				@error="actionError = $event"
 				@members-changed="fetchCourseDetail"
+				@members-reload="fetchCourseMembers"
 				@selectStudent="$emit('selectStudent', $event)" />
 
 			<!-- GitHub #36: the learners' completion area — summary with the certificate, then the recent sessions. -->
@@ -266,7 +267,7 @@ import { useOptionalVirtuProfStore } from '../stores/virtuProfStore.js'
 import { courseToolIds } from '../utils/toolCatalog.js'
 import { moveTablistFocus } from '../utils/tablistKeydown.js'
 import { isSummaryReleased } from '../utils/cert-report.js'
-import { abschlussTabIds, actsAsCourseInstructor, LEGACY_TAB_ALIASES, kommunikationTabIds, previewsCourseAsStudent, learnerHasProgressTab, lernraumTabIds, teilnehmerTabIds, wettbewerbTabIds } from '../utils/courseView.js'
+import { abschlussTabIds, actsAsCourseInstructor, isNoticeCourse, LEGACY_TAB_ALIASES, kommunikationTabIds, noticeMegaTabs, previewsCourseAsStudent, learnerHasProgressTab, lernraumTabIds, teilnehmerTabIds, wettbewerbTabIds } from '../utils/courseView.js'
 
 // Every leaf the Wettbewerb area can have; a deep link to one that is hidden for this viewer
 // falls back to the Lernraum (GitHub #36).
@@ -435,8 +436,15 @@ export default {
 			return kommunikationTabIds(this.course, { actsAsInstructor: this.isInstructor, aiEnabled: this.adminAiEnabled })
 		},
 		verwaltungLeafTabs() {
+			// A notice has no learning modes and no schedule; its own settings follow with the
+			// notice editor, until then the area stays hidden.
+			if (this.isNotice) return []
 			// GitHub #75: the required content moved into the learning materials (LEGACY_TAB_ALIASES).
 			return ['mode-config', 'schedule']
+		},
+		// Course type "notice" (Aushang): documents to read and confirm, nothing else.
+		isNotice() {
+			return isNoticeCourse(this.course)
 		},
 		// Same list as the Lernraum sub-navigation (one helper), so a disabled Training is not
 		// routed to and the required content (videos) has a leaf of its own.
@@ -471,6 +479,21 @@ export default {
 			return abschlussTabIds(this.course, { actsAsInstructor: this.isInstructor })
 		},
 		visibleMegaTabs() {
+			if (this.isNotice) {
+				const labels = {
+					lernraum: t('learning', 'Aushang'),
+					teilnehmer: t('learning', 'Zuweisung & Bericht'),
+					verwaltung: t('learning', 'Verwaltung'),
+				}
+				const leaves = {
+					lernraum: this.lernraumLeafTabs,
+					teilnehmer: this.teilnehmerLeafTabs,
+					verwaltung: this.verwaltungLeafTabs,
+				}
+				return noticeMegaTabs(this.isInstructor)
+					.filter((id) => (leaves[id] || []).length > 0)
+					.map((id) => ({ id, label: labels[id] }))
+			}
 			if (this.isInstructor) {
 				// GitHub #51/#53: Wettbewerb follows the same leaf list as for learners.
 				return [
@@ -590,7 +613,8 @@ export default {
 			this.emitVirtuProfContext()
 		},
 		presetDuelCode(newCode) {
-			if (newCode) {
+			// A notice has no Wettbewerb area; a duel link leaves it on the notice.
+			if (newCode && !this.isNotice) {
 				this.currentTab = 'arena'
 				this.activeMegaTab = 'wettbewerb'
 				this.arenaSubMode = 'duel'
@@ -1056,6 +1080,25 @@ export default {
 		retryCourseLoad() {
 			this._announceHiddenTab = true
 			this.fetchCourseDetail()
+		},
+
+		/**
+		 * Only the member list again (course type "notice": an assignment gave or took an access
+		 * row). No reload of the course, so the open tab stays mounted. A failure keeps the list
+		 * as it was; a late answer for another course is dropped.
+		 */
+		async fetchCourseMembers() {
+			const requestedId = this.courseId
+			try {
+				const url = generateUrl('/apps/learning/api/courses/{courseId}/members', { courseId: requestedId })
+				const response = await axios.get(url)
+				if (requestedId !== this.courseId || !Array.isArray(response?.data)) {
+					return
+				}
+				this.courseMembers = response.data
+			} catch (e) {
+				// the list stays as it was; the next load of the course reads it again
+			}
 		},
 
 		async fetchCourseDetail() {

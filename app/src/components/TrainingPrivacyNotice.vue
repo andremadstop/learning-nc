@@ -5,7 +5,7 @@
 		<div class="training-privacy__top">
 			<h4 id="training-privacy-heading" class="training-privacy__heading">
 				<span class="training-privacy__icon" aria-hidden="true">🔒</span>
-				{{ t('learning', 'Datenschutzhinweis zur Pflichtschulung') }}
+				{{ notice ? t('learning', 'Datenschutzhinweis zu diesem Aushang') : t('learning', 'Datenschutzhinweis zur Pflichtschulung') }}
 			</h4>
 			<!-- GitHub #75: after the first view a short line; the details on request. -->
 			<button
@@ -20,7 +20,26 @@
 			</button>
 		</div>
 
-		<dl v-show="expanded" id="training-privacy-details" class="training-privacy__list">
+		<!-- Course type "notice": what a notice stores about the person (MANUAL 4.1), no video sentence -->
+		<dl v-if="notice" v-show="expanded" id="training-privacy-details" class="training-privacy__list" data-test="training-privacy-notice">
+			<div class="training-privacy__row">
+				<dt>{{ t('learning', 'Welche Daten') }}</dt>
+				<dd>{{ t('learning', 'Gespeichert werden, seit wann und bis wann dir dieser Aushang zugewiesen ist (direkt oder über eine Gruppe, und warum die Zuweisung endete), dein Name, wie er bei der Zuweisung angezeigt wurde, je Dokument und Fassung deine Frist, wann du es geöffnet und wann du es bestätigt hast, und wann eine Erinnerung an dich verschickt wurde und ob sie zugestellt wurde.') }}</dd>
+			</div>
+			<div class="training-privacy__row">
+				<dt>{{ t('learning', 'Wer es sieht') }}</dt>
+				<dd>{{ t('learning', 'Die Lehrkräfte dieses Aushangs und die Administration sehen im Bericht, ob und wann du bestätigt hast, und können den Bericht exportieren. Ein Öffnen zeigt nur, dass du das Dokument geöffnet hast, nicht dass du es gelesen hast.') }}</dd>
+			</div>
+			<div class="training-privacy__row" data-test="training-privacy-retention">
+				<dt>{{ t('learning', 'Wie lange') }}</dt>
+				<dd>{{ t('learning', 'Zuweisung, Fristen und Erinnerungen werden gelöscht, wenn nach dem Ende deiner Zuweisung die Aufbewahrungsfrist abgelaufen ist, spätestens mit deinem Konto. Wann du ein Dokument geöffnet hast, wird nach Ablauf der Aufbewahrungsfrist gelöscht. Deine Bestätigungen bleiben als Nachweis, bis dein Konto gelöscht wird. Im Prüfprotokoll bleibt danach nur ein Pseudonym.') }}</dd>
+			</div>
+			<div class="training-privacy__row">
+				<dt>{{ t('learning', 'Zweck') }}</dt>
+				<dd>{{ t('learning', 'Nachweis, dass du die Dokumente dieses Aushangs zur Kenntnis genommen hast. Es werden nur die dafür nötigen Daten verarbeitet. Eine Kopie deiner Daten erhältst du über „Meine Daten exportieren“ in deinen persönlichen Learning-Einstellungen.') }}</dd>
+			</div>
+		</dl>
+		<dl v-else v-show="expanded" id="training-privacy-details" class="training-privacy__list">
 			<div class="training-privacy__row">
 				<dt>{{ t('learning', 'Welche Daten') }}</dt>
 				<dd v-if="documentOpens" data-test="training-privacy-data-opens">
@@ -72,20 +91,25 @@ import { getCurrentUser } from '@nextcloud/auth'
  * of data is shown, not hidden behind "Show details"). The base key stays as it was, so courses
  * without the option fold exactly as before.
  */
-function seenKey(documentOpens) {
-	return 'learning:training-privacy-seen:' + (getCurrentUser()?.uid || '') + (documentOpens ? ':opens' : '')
+function seenKey(documentOpens, notice = false) {
+	return 'learning:training-privacy-seen:' + (getCurrentUser()?.uid || '') + (notice ? ':notice' : (documentOpens ? ':opens' : ''))
 }
 
-function readSeen(documentOpens) {
+function readSeen(documentOpens, notice = false) {
 	try {
-		return window.localStorage.getItem(seenKey(documentOpens)) === '1'
+		return window.localStorage.getItem(seenKey(documentOpens, notice)) === '1'
 	} catch (e) {
 		return false
 	}
 }
 
-function writeSeen(documentOpens) {
+function writeSeen(documentOpens, notice = false) {
 	try {
+		if (notice) {
+			// a notice's text is a notice's own: it folds only after it was seen itself
+			window.localStorage.setItem(seenKey(false, true), '1')
+			return
+		}
 		window.localStorage.setItem(seenKey(false), '1')
 		if (documentOpens) {
 			// The longer notice contains the shorter one.
@@ -119,12 +143,18 @@ export default {
 			type: Boolean,
 			default: false,
 		},
+		// Course type "notice": its own heading and data list (assignment periods, deadlines,
+		// reminders, opens, confirmations and how long each is kept), its own "seen" key
+		notice: {
+			type: Boolean,
+			default: false,
+		},
 	},
 
 	emits: ['acknowledged'],
 
 	data() {
-		const seen = this.collapsible && readSeen(this.documentOpens)
+		const seen = this.collapsible && readSeen(this.documentOpens, this.notice)
 		return { expanded: !seen }
 	},
 
@@ -132,7 +162,7 @@ export default {
 		// GitHub #86 (review): the course switched the option on while the notice was shown
 		// (course data reloaded): the opens are new to a learner who only saw the shorter notice.
 		documentOpens(value) {
-			if (value && this.collapsible && !this.expanded && !readSeen(true)) {
+			if (value && !this.notice && this.collapsible && !this.expanded && !readSeen(true)) {
 				this.expanded = true
 				this.observe()
 			}
@@ -166,7 +196,7 @@ export default {
 
 		markSeen() {
 			if (this.collapsible) {
-				writeSeen(this.documentOpens)
+				writeSeen(this.documentOpens, this.notice)
 			}
 			this.observer?.disconnect()
 			this.observer = null

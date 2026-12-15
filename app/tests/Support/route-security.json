@@ -1152,6 +1152,100 @@
     60
    ]
   },
+  "NoticeController::addAssignees": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "NoticeController::assignees": {
+   "NoAdminRequired": true
+  },
+  "NoticeController::exportReportCsv": {
+   "NoAdminRequired": true,
+   "NoCSRFRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "NoticeController::exportReportPdf": {
+   "NoAdminRequired": true,
+   "NoCSRFRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "NoticeController::me": {
+   "NoAdminRequired": true
+  },
+  "NoticeController::publish": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "NoticeController::publishVersion": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "NoticeController::remind": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    5,
+    3600
+   ]
+  },
+  "NoticeController::removeAssignee": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "NoticeController::report": {
+   "NoAdminRequired": true
+  },
+  "NoticeController::show": {
+   "NoAdminRequired": true
+  },
+  "NoticeController::sync": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    10,
+    60
+   ]
+  },
+  "NoticeController::unlinkGroup": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "NoticeController::update": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    60,
+    60
+   ]
+  },
+  "NoticeController::uploadDocument": {
+   "NoAdminRequired": true,
+   "userRateLimit": [
+    30,
+    60
+   ]
+  },
+  "NoticeController::versions": {
+   "NoAdminRequired": true
+  },
   "PageController::impressum": {
    "NoCSRFRequired": true,
    "PublicPage": true

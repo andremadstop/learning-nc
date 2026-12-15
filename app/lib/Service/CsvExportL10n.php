@@ -131,6 +131,79 @@ class CsvExportL10n {
         return implode('; ', $labels);
     }
 
+    /**
+     * The report of a notice (NoticeReportCsv): one line per person and document. The readable
+     * times are followed by the same times as Unix seconds, for sorting and re-import.
+     *
+     * @return list<string>
+     */
+    public function noticeHeader(): array {
+        $unix = ' (Unix)';
+        return [
+            // The person's name: the generic 'Name' is a thing's name (ru "Название").
+            $this->t('Name (Person)'),
+            $this->t('Zugewiesen über'),
+            $this->t('Zugewiesen seit'),
+            $this->t('Ausgeschieden am'),
+            $this->t('Grund des Ausscheidens'),
+            $this->t('Dokument'),
+            $this->t('Aktuelle Version'),
+            $this->t('SHA256 (gekürzt)'),
+            $this->t('Fällig am'),
+            $this->t('Status'),
+            $this->t('Bestätigt am'),
+            $this->t('Bestätigte Version'),
+            $this->t('Tage verspätet'),
+            $this->t('Letzte Erinnerung'),
+            $this->t('Zugewiesen seit') . $unix,
+            $this->t('Ausgeschieden am') . $unix,
+            $this->t('Fällig am') . $unix,
+            $this->t('Bestätigt am') . $unix,
+            $this->t('Letzte Erinnerung') . $unix,
+        ];
+    }
+
+    /** One state of a person for a document (NoticeStatus); null = the notice is still a draft. */
+    public function noticeStatus(?string $status): string {
+        return match ($status) {
+            'on_time' => $this->t('Rechtzeitig bestätigt'),
+            'late' => $this->t('Verspätet bestätigt'),
+            'open' => $this->t('Offen'),
+            'overdue' => $this->t('Überfällig'),
+            'left' => $this->t('Ausgeschieden'),
+            null => $this->t('Noch nicht veröffentlicht'),
+            default => $status,
+        };
+    }
+
+    /** Why a person left a notice (NoticeAssignmentService::LEFT_*); empty for someone assigned now. */
+    public function noticeLeftReason(?string $reason): string {
+        return match ($reason) {
+            null, '' => '',
+            'removed' => $this->t('entfernt'),
+            'group_left' => $this->t('hat die Gruppe verlassen'),
+            'group_unlinked' => $this->t('Gruppe nicht mehr zugewiesen'),
+            'group_deleted' => $this->t('Gruppe gelöscht'),
+            'instructor' => $this->t('jetzt Lehrkraft des Aushangs'),
+            default => $reason,
+        };
+    }
+
+    /**
+     * How a person is assigned now: directly, through linked groups (their names), or both.
+     *
+     * @param list<string> $groupNames
+     */
+    public function noticeVia(bool $direct, array $groupNames): string {
+        if ($groupNames === []) {
+            return $direct ? $this->t('direkt zugewiesen') : '';
+        }
+        $groups = implode(', ', $groupNames);
+        return $direct
+            ? str_replace('{groups}', $groups, $this->t('direkt und über Gruppe {groups}'))
+            : str_replace('{groups}', $groups, $this->t('über Gruppe {groups}'));
+    }
+
     /** @return list<string> */
     public function classSummaryHeader(): array {
         return [

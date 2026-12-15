@@ -3,8 +3,8 @@
 		<div class="member-picker__row">
 			<NcSelect v-model="selected"
 				class="member-picker__select"
-				:input-label="t('learning', 'Personen oder Gruppen')"
-				:placeholder="t('learning', 'Name oder Gruppe suchen …')"
+				:input-label="instructorsOnly ? t('learning', 'Co-Lehrkräfte') : t('learning', 'Personen oder Gruppen')"
+				:placeholder="instructorsOnly ? t('learning', 'Name suchen …') : t('learning', 'Name oder Gruppe suchen …')"
 				:options="options"
 				:multiple="true"
 				:filterable="false"
@@ -20,7 +20,7 @@
 					</span>
 				</template>
 			</NcSelect>
-			<div class="member-picker__role">
+			<div v-if="!instructorsOnly" class="member-picker__role" data-test="member-picker-role">
 				<label :for="roleSelectId">{{ t('learning', 'Rolle') }}</label>
 				<select :id="roleSelectId" v-model="role" :disabled="adding">
 					<option value="student">
@@ -39,7 +39,7 @@
 				{{ adding ? t('learning', 'Wird hinzugefügt …') : t('learning', 'Hinzufügen') }}
 			</NcButton>
 		</div>
-		<p class="member-picker__help">
+		<p v-if="!instructorsOnly" class="member-picker__help" data-test="member-picker-group-help">
 			{{ t('learning', 'Eine Gruppe schreibt alle ein, die jetzt in der Gruppe sind. Wer später dazukommt, wird nicht automatisch hinzugefügt.') }}
 		</p>
 
@@ -54,7 +54,10 @@
 			<p v-if="result.already.length">
 				{{ t('learning', 'Schon im Kurs ({n}): {names}', { n: result.already.length, names: names(result.already) }) }}
 			</p>
-			<p v-if="result.roleUnchanged.length">
+			<p v-if="result.roleUnchanged.length && instructorsOnly">
+				{{ t('learning', 'Diesem Aushang schon zugewiesen, nicht als Co-Lehrkraft hinzugefügt ({n}): {names}', { n: result.roleUnchanged.length, names: names(result.roleUnchanged) }) }}
+			</p>
+			<p v-else-if="result.roleUnchanged.length">
 				{{ t('learning', 'Schon im Kurs mit einer anderen Rolle, Rolle nicht geändert ({n}): {names}. Die Rolle änderst du in der Liste unten.', { n: result.roleUnchanged.length, names: rolesText(result.roleUnchanged) }) }}
 			</p>
 			<p v-if="result.notFound.length">
@@ -107,6 +110,13 @@ export default {
 			type: [Number, String],
 			required: true,
 		},
+		// Course type "notice": people are assigned elsewhere (NoticeAssignment, groups synced
+		// continuously); here only co-instructors are added, one by one. No role choice, no
+		// groups (a group would be a one-off snapshot, against the synced groups above).
+		instructorsOnly: {
+			type: Boolean,
+			default: false,
+		},
 	},
 
 	emits: ['members-changed'],
@@ -120,7 +130,7 @@ export default {
 			searching: false,
 			searchTimer: null,
 			searchSeq: 0,
-			role: 'student',
+			role: this.instructorsOnly ? 'instructor' : 'student',
 			adding: false,
 			result: null,
 			error: '',
@@ -189,7 +199,8 @@ export default {
 				if (seq !== this.searchSeq) {
 					return // a newer search is on its way
 				}
-				this.options = toOptions(data)
+				const options = toOptions(data)
+				this.options = this.instructorsOnly ? options.filter((option) => option.type !== 'group') : options
 				this.error = ''
 			} catch (err) {
 				if (seq !== this.searchSeq) {
@@ -214,7 +225,7 @@ export default {
 			this.result = null
 			try {
 				const url = generateUrl('/apps/learning/api/courses/{courseId}/members/bulk', { courseId: this.courseId })
-				const { data } = await axios.post(url, buildBulkPayload(this.selected, this.role))
+				const { data } = await axios.post(url, buildBulkPayload(this.selected, this.instructorsOnly ? 'instructor' : this.role))
 				this.applyResult(data)
 			} catch (err) {
 				console.error('Failed to add members:', err)

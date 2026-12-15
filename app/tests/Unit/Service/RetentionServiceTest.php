@@ -125,6 +125,24 @@ class RetentionServiceTest extends TestCase {
     }
 
     /**
+     * occ learning:notices:verify reads the same cutoff the retention job uses: calendar-exact
+     * retention_years back from now, none when retention is disabled.
+     */
+    public function testTheCutoffIsTheRetentionJobsOwn(): void {
+        $now = 1750000000;
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn($now);
+        $service = function (string $years) use ($time): RetentionService {
+            $config = $this->createMock(IConfig::class);
+            $config->method('getAppValue')->willReturn($years);
+            return new RetentionService($this->createMock(CertificateMapper::class), new FakeDbConnection(), $config, $time, $this->createMock(LoggerInterface::class));
+        };
+        $expected = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('-3 years')->getTimestamp();
+        $this->assertSame($expected, $service('3')->cutoff());
+        $this->assertNull($service('0')->cutoff());
+    }
+
+    /**
      * GitHub #86: when a learner opened a required document follows the retention window: rows
      * older than the cutoff are deleted (no evidence, so not pseudonymised).
      */
@@ -144,5 +162,92 @@ class RetentionServiceTest extends TestCase {
         $deletes = array_values(array_filter($fakeDb->issuedBuilders, static fn($qb): bool => $qb->operation === 'delete' && $qb->table === 'learning_doc_opens'));
         $this->assertCount(1, $deletes, 'the opens are deleted');
         $this->assertSame(['type' => 'lt', 'left' => 'opened_at', 'right' => ['value' => $cutoff, 'type' => \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT]], $deletes[0]->whereCalls[0]);
+    }
+
+    /**
+     * Notices: a ledger row whose period ended before the cutoff is deleted, then that person's
+     * deadline rows and reminder slots of that notice from before the cutoff. A row whose delete
+     * hits nothing (the person was assigned again meanwhile, left_at is null) keeps everything.
+     */
+    public function testAgedNoticeRowsAgeOutButNotAfterAReassignment(): void {
+        $now = 1750000000;
+        $certMapper = $this->createMock(CertificateMapper::class);
+        $certMapper->method('findAnonymizableBefore')->willReturn([]);
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturn('3');
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn($now);
+        $select = new \OCA\Learning\Tests\Support\FakeQueryBuilder(\OCA\Learning\Tests\Support\FakeResult::fromFetchAll([
+            ['id' => 7, 'course_id' => 42, 'user_id' => 'lea'],
+            ['id' => 8, 'course_id' => 42, 'user_id' => 'max'],
+        ]));
+        $fakeDb = new FakeDbConnection([
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            $select,
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(null, 1), // lea: ledger row deleted
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(null, 0), // max: assigned again, nothing deleted
+        ]);
+
+        (new RetentionService($certMapper, $fakeDb, $config, $time, $this->createMock(LoggerInterface::class)))->anonymizeExpired();
+
+        $cutoff = (new \DateTimeImmutable('@' . $now))->setTimezone(new \DateTimeZone(date_default_timezone_get()))->modify('-3 years')->getTimestamp();
+        $this->assertSame('learning_notice_assign', $select->from['table']);
+        $this->assertSame(['type' => 'isNotNull', 'field' => 'left_at'], $select->whereCalls[0]);
+        $this->assertSame($cutoff, $select->andWhereCalls[0]['right']['value']);
+
+        $notice = array_values(array_filter($fakeDb->issuedBuilders, static fn ($qb): bool => $qb->operation === 'delete' && str_starts_with((string)$qb->table, 'learning_notice')));
+        $this->assertSame(
+            ['learning_notice_assign', 'learning_notice_reminders', 'learning_notice_dues', 'learning_notice_assign'],
+            array_map(static fn ($qb) => $qb->table, $notice),
+            'max was assigned again: no rounds or reminders of his are deleted',
+        );
+        // the ledger delete re-checks that the period is still closed
+        $this->assertSame(7, $notice[0]->whereCalls[0]['right']['value']);
+        $this->assertSame('isNotNull', $notice[0]->andWhereCalls[0]['type']);
+        // the rounds and reminders are those of that person in that notice, before the cutoff
+        $this->assertSame([42, 'lea', $cutoff], array_map(static fn ($p) => $p['value'], $notice[2]->namedParameters));
+        $this->assertSame('created_at', $notice[2]->andWhereCalls[1]['left']);
+        $this->assertSame('sent_at', $notice[1]->andWhereCalls[1]['left']);
+    }
+
+    /**
+     * Codex review: the ledger row is deleted, then the delete of that person's reminders fails.
+     * Both run in one transaction that is rolled back, so the ledger row survives and the next
+     * run finds the person again; the failure is only logged.
+     */
+    public function testAFailedNoticeCleanupKeepsTheLedgerRowForTheNextRun(): void {
+        $certMapper = $this->createMock(CertificateMapper::class);
+        $certMapper->method('findAnonymizableBefore')->willReturn([]);
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturn('3');
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn(1750000000);
+        $failing = new class extends \OCA\Learning\Tests\Support\FakeQueryBuilder {
+            public function executeStatement(): int {
+                throw new \RuntimeException('connection lost');
+            }
+        };
+        $fakeDb = new FakeDbConnection([
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(\OCA\Learning\Tests\Support\FakeResult::fromFetchAll([
+                ['id' => 7, 'course_id' => 42, 'user_id' => 'lea'],
+            ])),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(null, 1), // lea: ledger row deleted
+            $failing,                                                       // her reminders: fails
+        ]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects($this->once())->method('warning');
+
+        (new RetentionService($certMapper, $fakeDb, $config, $time, $logger))->anonymizeExpired();
+
+        $this->assertSame(1, $fakeDb->beginTransactionCalls);
+        $this->assertSame(0, $fakeDb->commitCalls, 'the ledger delete is not committed');
+        $this->assertSame(1, $fakeDb->rollBackCalls, 'it is rolled back with the failed delete');
     }
 }

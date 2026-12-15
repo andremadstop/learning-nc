@@ -11,6 +11,9 @@ use OCA\Learning\Db\CourseVideo;
 use OCA\Learning\Db\CourseVideoMapper;
 use OCA\Learning\Db\DocConfirmMapper;
 use OCA\Learning\Db\DocOpenMapper;
+use OCA\Learning\Db\NoticeVersion;
+use OCA\Learning\Db\NoticeVersionMapper;
+use OCA\Learning\Service\Notice\NoticePolicy;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IDBConnection;
 
@@ -50,6 +53,17 @@ use OCP\IDBConnection;
  * document#download (recordOpen(), learning_doc_opens). The open is a precondition of a NEW
  * confirmation only: evaluate() does not look at it, so every confirmation that counts today
  * keeps counting, and switching the option on locks no exam that is open now.
+ *
+ * Course type "notice" has its own rule, bound to the notice version (learning_notice_versions)
+ * instead of time and file token, which were ambiguous there (a confirmation in the second of a
+ * new version, the same bytes under a new token, a file swapped in Files and back):
+ *   - the download serves the evidence copy of the latest version and the open stores its number
+ *     (notice_version_no, recordOpen());
+ *   - confirm() needs a last open of the latest version and stores the open's number; a
+ *     confirmation of the latest version already there makes it a no-op;
+ *   - a confirmation counts exactly when it names the latest version (evaluateNotice()), whatever
+ *     its time, the cycle, confirm_after or the file in Files now.
+ * A regular course never writes or reads notice_version_no.
  */
 class RequiredDocumentService {
     public function __construct(
@@ -63,6 +77,8 @@ class RequiredDocumentService {
         private IDBConnection $db,
         private CourseDocumentMapper $documentMapper,
         private ?DocOpenMapper $openMapper = null,
+        // a mapper, not a notice service: NoticeReportService depends on this class
+        private ?NoticeVersionMapper $noticeVersions = null,
     ) {
     }
 
@@ -73,7 +89,7 @@ class RequiredDocumentService {
     /**
      * The validity rule (pure).
      *
-     * @param array{confirmed_at: int, doc_version: string|null}|null $latest newest confirmation
+     * @param array{confirmed_at: int, doc_version: string|null, notice_version_no?: int|null}|null $latest newest confirmation
      * @param int $validFrom confirmations before this no longer count
      * @param array{version: string, mtime: int}|null $file the file now, null = unknown
      * @param bool $legacyByMtime a confirmation without version (from before 5.14.0) is checked
@@ -99,6 +115,49 @@ class RequiredDocumentService {
             }
         }
         return ['confirmed' => $versionOk, 'updated' => !$versionOk, 'again' => false, 'confirmed_at' => $at];
+    }
+
+    /**
+     * The rule of a notice (pure, see the class comment): a confirmation counts exactly when it
+     * names the latest version of its document. Its time, the cycle, confirm_after and the file
+     * in Files play no part; a document without a registered version has nothing that counts.
+     *
+     * @param array{confirmed_at: int, doc_version: string|null, notice_version_no?: int|null}|null $latest newest confirmation
+     * @param int|null $latestVersionNo the latest version of the document, null = none registered
+     * @return array{confirmed: bool, updated: bool, again: bool, confirmed_at: int|null}
+     *         updated: confirmed for an older version ("Updated since you confirmed it")
+     */
+    public static function evaluateNotice(?array $latest, ?int $latestVersionNo): array {
+        if ($latest === null) {
+            return ['confirmed' => false, 'updated' => false, 'again' => false, 'confirmed_at' => null];
+        }
+        $confirmedNo = $latest['notice_version_no'] ?? null;
+        $ok = $latestVersionNo !== null && $confirmedNo !== null && (int)$confirmedNo === $latestVersionNo;
+        return ['confirmed' => $ok, 'updated' => !$ok, 'again' => false, 'confirmed_at' => (int)$latest['confirmed_at']];
+    }
+
+    /**
+     * The open rule of a notice (pure): the last open served the latest version.
+     *
+     * @param array{doc_version: string, opened_at: int, notice_version_no?: int|null}|null $open
+     * @param int|null $latestVersionNo the latest version of the document, null = none registered
+     */
+    public static function noticeOpenCounts(?array $open, ?int $latestVersionNo): bool {
+        $openedNo = $open['notice_version_no'] ?? null;
+        return $latestVersionNo !== null && $openedNo !== null && (int)$openedNo === $latestVersionNo;
+    }
+
+    /**
+     * The latest version number of every document of a notice course. Empty without the mapper,
+     * so nothing counts and nothing is opened (never the time rule as a fallback).
+     *
+     * @return array<int, int> document id => latest version_no
+     */
+    private function noticeVersionNos(int $courseId): array {
+        if ($this->noticeVersions === null) {
+            return [];
+        }
+        return array_map(static fn (NoticeVersion $v): int => (int)$v->getVersionNo(), $this->noticeVersions->latestByCourse($courseId));
     }
 
     /**
@@ -208,9 +267,19 @@ class RequiredDocumentService {
         if ($documents === []) {
             return [];
         }
-        $cycleStart = $this->cycleStart($course, $userId);
         $documentOf = self::documentMap($documents);
-        $latest = $this->confirmMapper->latestByUsers((int)$course->getId(), [$userId], $documentOf)[$userId] ?? [];
+        $notice = NoticePolicy::isNotice($course);
+        $latest = $this->confirmMapper->latestByUsers((int)$course->getId(), [$userId], $documentOf, $notice)[$userId] ?? [];
+        if ($notice) {
+            $versionNos = $this->noticeVersionNos((int)$course->getId());
+            $states = [];
+            foreach ($documents as $video) {
+                $id = (int)$video->getId();
+                $states[$id] = self::evaluateNotice($latest[$id] ?? null, $versionNos[$documentOf[$id] ?? -1] ?? null);
+            }
+            return $states;
+        }
+        $cycleStart = $this->cycleStart($course, $userId);
         $confirmAfter = $this->confirmAfterOf((int)$course->getId(), $documentOf);
         $states = [];
         foreach ($documents as $video) {
@@ -233,11 +302,25 @@ class RequiredDocumentService {
         if ($documents === [] || $userIds === []) {
             return [];
         }
+        $documentOf = self::documentMap($documents);
+        if (NoticePolicy::isNotice($course)) {
+            $latest = $this->confirmMapper->latestByUsers((int)$course->getId(), $userIds, $documentOf, true);
+            $versionNos = $this->noticeVersionNos((int)$course->getId());
+            $counts = [];
+            foreach ($userIds as $uid) {
+                foreach ($documents as $video) {
+                    $id = (int)$video->getId();
+                    if (self::evaluateNotice($latest[$uid][$id] ?? null, $versionNos[$documentOf[$id] ?? -1] ?? null)['confirmed']) {
+                        $counts[$uid] = ($counts[$uid] ?? 0) + 1;
+                    }
+                }
+            }
+            return $counts;
+        }
         $files = [];
         foreach ($documents as $video) {
             $files[(int)$video->getId()] = $this->fileInfo($course, $video);
         }
-        $documentOf = self::documentMap($documents);
         $latest = $this->confirmMapper->latestByUsers((int)$course->getId(), $userIds, $documentOf);
         $confirmAfter = $this->confirmAfterOf((int)$course->getId(), $documentOf);
         $cycleStarts = $this->cycleStarts($course, $userIds);
@@ -277,6 +360,9 @@ class RequiredDocumentService {
         if ($state['confirmed']) {
             return $state;
         }
+        if (NoticePolicy::isNotice($course)) {
+            return $this->confirmNotice($course, $video, $userId);
+        }
         $file = $this->fileInfo($course, $video);
         $documentId = self::documentIdOf($video);
         // GitHub #75 (review): only a file that can be read now is confirmed, with its version.
@@ -308,6 +394,54 @@ class RequiredDocumentService {
                 throw $e;
             }
             // A second click within the same second: the first one recorded it.
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+        return $this->statesForUser($course, [$video], $userId)[$id];
+    }
+
+    /**
+     * confirm() of a notice (see the class comment): only after an open of the latest version,
+     * stored with that open's version number and bytes (the sha256 of the evidence copy it served,
+     * which the chain names as document_version, so NoticeVerifier matches row and event). The
+     * file in Files is not read: what was opened is the evidence copy.
+     *
+     * @return array{confirmed: bool, updated: bool, again: bool, confirmed_at: int|null}
+     * @throws DocumentNotOpenedException no open of the latest version
+     */
+    private function confirmNotice(Course $course, CourseVideo $video, string $userId): array {
+        $courseId = (int)$course->getId();
+        $id = (int)$video->getId();
+        $documentId = self::documentIdOf($video);
+        $open = $documentId !== null && $this->openMapper !== null
+            ? ($this->openMapper->lastOpens($courseId, $userId, [$documentId], true)[$documentId] ?? null)
+            : null;
+        if ($open === null || $documentId === null || !self::noticeOpenCounts($open, $this->noticeVersionNos($courseId)[$documentId] ?? null)) {
+            throw new DocumentNotOpenedException('The latest version of the notice document has not been opened yet');
+        }
+        $versionNo = (int)$open['notice_version_no'];
+        $context = [
+            'course_id' => $courseId,
+            'content_id' => $id,
+            'document_id' => $documentId,
+            'document_version' => $open['doc_version'],
+            'notice_version_no' => $versionNo,
+        ];
+        $this->db->beginTransaction();
+        try {
+            $this->confirmMapper->insert($userId, $id, $courseId, $this->timeFactory->getTime(), $open['doc_version'], $documentId, $versionNo);
+            $this->auditService->logComplianceEvent(ComplianceEventTypes::VIDEO_COMPLETED, $userId, $context);
+            $this->db->commit();
+        } catch (\OCP\DB\Exception $e) {
+            $this->db->rollBack();
+            if ($e->getReason() !== \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
+                throw $e;
+            }
+            // A second click within the same second: the first one recorded it. Known limit
+            // (Codex review): the unique index is (user, content, second), so a confirmation of a
+            // new version in the very second of one of the previous version is not stored either;
+            // the person is asked again and confirms once more.
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
@@ -364,9 +498,19 @@ class RequiredDocumentService {
             return [];
         }
         $documentOf = self::documentMap($documents);
+        $notice = NoticePolicy::isNotice($course);
         $opens = $this->openMapper !== null
-            ? $this->openMapper->lastOpens((int)$course->getId(), $userId, array_values(array_filter($documentOf, static fn(?int $d): bool => $d !== null)))
+            ? $this->openMapper->lastOpens((int)$course->getId(), $userId, array_values(array_filter($documentOf, static fn(?int $d): bool => $d !== null)), $notice)
             : [];
+        if ($notice) {
+            $versionNos = $this->noticeVersionNos((int)$course->getId());
+            $opened = [];
+            foreach ($documents as $video) {
+                $documentId = $documentOf[(int)$video->getId()];
+                $opened[(int)$video->getId()] = $documentId !== null && self::noticeOpenCounts($opens[$documentId] ?? null, $versionNos[$documentId] ?? null);
+            }
+            return $opened;
+        }
         $confirmAfter = $this->confirmAfterOf((int)$course->getId(), $documentOf);
         $cycleStart = $this->cycleStart($course, $userId);
         $opened = [];
@@ -387,15 +531,26 @@ class RequiredDocumentService {
      * it matters: a course with open_before_confirm, a document that is required in it, and a
      * learner (the caller leaves out the instructors of the course, as VideoProgressController
      * does for the confirmation). Not in the compliance chain.
+     *
+     * A notice open names the version whose evidence copy was served ($noticeVersionNo, and its
+     * sha256 as $docVersion); without it nothing is stored. A regular course ignores it.
      */
-    public function recordOpen(Course $course, int $documentId, string $docVersion, string $userId): bool {
+    public function recordOpen(Course $course, int $documentId, string $docVersion, string $userId, ?int $noticeVersionNo = null): bool {
         if ($this->openMapper === null || !self::openRequired($course)) {
+            return false;
+        }
+        $notice = NoticePolicy::isNotice($course);
+        if ($notice && $noticeVersionNo === null) {
             return false;
         }
         if (!isset($this->videoMapper->findDocumentRowsByCourse((int)$course->getId())[$documentId])) {
             return false; // an optional file: nothing to confirm, nothing to store
         }
-        $this->openMapper->record($userId, (int)$course->getId(), $documentId, $docVersion, $this->timeFactory->getTime());
+        if ($notice) {
+            $this->openMapper->record($userId, (int)$course->getId(), $documentId, $docVersion, $this->timeFactory->getTime(), $noticeVersionNo);
+        } else {
+            $this->openMapper->record($userId, (int)$course->getId(), $documentId, $docVersion, $this->timeFactory->getTime());
+        }
         return true;
     }
 

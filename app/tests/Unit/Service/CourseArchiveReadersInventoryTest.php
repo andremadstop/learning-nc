@@ -17,6 +17,12 @@ use PHPUnit\Framework\TestCase;
  *   - CourseService::create                  writes 'active' for a new course
  *   - CourseService::update                  writes it (the "Archive"/"Activate" menu)
  *   - CourseArchiveService::markArchived     writes it (POST /archive, occ, course merge)
+ *   - NoticeMapper::findSyncableCourseIds    the notice sync job skips archived notices: their
+ *                                            linked groups and documents are no longer followed
+ *   - NoticeDueMapper::findDueBetween        the automatic notice reminders skip archived notices
+ *                                            (the manual reminder refuses them: 409 archived)
+ *   - NoticeReportService::build             the report offers no manual reminder for an
+ *                                            archived notice (remind.open 0, remind.archived)
  * Nothing else: training, Leitner, exams (counting and practice), certificate issuance, renewal,
  * recertification reminders, materials, enrolment, the calendar feed, activities and every
  * instructor tab ignore the status. app/tests/Integration/CourseArchiveEffects99Test.php checks
@@ -33,6 +39,9 @@ final class CourseArchiveReadersInventoryTest extends TestCase {
         'Service/CourseService.php::create',
         'Service/CourseService.php::update',
         'Service/CourseArchiveService.php::markArchived',
+        'Db/NoticeMapper.php::findSyncableCourseIds',
+        'Db/NoticeDueMapper.php::findDueBetween',
+        'Service/Notice/NoticeReportService.php::build',
     ];
 
     public function testEveryReaderOfTheCourseStatusIsKnown(): void {
