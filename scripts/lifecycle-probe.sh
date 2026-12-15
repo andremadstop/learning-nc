@@ -2,7 +2,7 @@
 # lifecycle-probe.sh — fresh install and 5.5.1 -> working-state upgrade in throwaway containers.
 #
 # Usage: ENGINE=pgsql|mysql [PROBE_REF=<git-ref>] [PROBE_FAIL_AFTER=key_write] [LIFECYCLE_NC_IMAGE=<image>]
-#        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
+#        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
 #          scripts/lifecycle-probe.sh
 #
 # Per engine, three scenarios, each on its own Nextcloud + database pair. Nextcloud is 33 (pinned
@@ -89,11 +89,12 @@ declare -A RECENT_SHA256=(
 	[5.20.0]=ed3d36df6e91aa70de1d9eedab5375839c76ff6c815b84cf9f4e1c06e53c301f
 	[5.20.1]=80605a1487808995ee7e7b52930018133eda2cf2f84bfe4bcc326edb26455d7a
 	[5.20.2]=d5e208c208985a3baa2bd4f6e221b936ac94f6588837b3917091536504baa097
+	[5.21.0]=5442cfe8425538cee28e0b5c875cb765cf9e7f13d9d68224f7b257b6f9a48557
 )
 # Default bases: add a release only in the commit that raises info.xml past it; while info.xml
 # still holds that version, recent_<v>_version_jump fails (see TESTING.md, "Before every release").
 # A pinned release that is not yet a default base runs with RECENT_BASES="… <v>" PROBE_BUMP_VERSION=<next>.
-RECENT_BASES="${RECENT_BASES-5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2}"
+RECENT_BASES="${RECENT_BASES-5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0}"
 RECENT_TARBALL_DIR="${RECENT_TARBALL_DIR:-}"
 PROBE_BUMP_VERSION="${PROBE_BUMP_VERSION:-}"
 for v in $RECENT_BASES; do
