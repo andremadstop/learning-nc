@@ -100,6 +100,7 @@ declare -A RECENT_SHA256=(
 	[5.20.1]=80605a1487808995ee7e7b52930018133eda2cf2f84bfe4bcc326edb26455d7a
 	[5.20.2]=d5e208c208985a3baa2bd4f6e221b936ac94f6588837b3917091536504baa097
 	[5.21.0]=5442cfe8425538cee28e0b5c875cb765cf9e7f13d9d68224f7b257b6f9a48557
+	[5.22.0]=331eb915cd74c987eef613d64e36b6da804e56b5e15ddf76e04eb3b804035cc7
 )
 # Default bases: add a release only in the commit that raises info.xml past it; while info.xml
 # still holds that version, recent_<v>_version_jump fails (see TESTING.md, "Before every release").
