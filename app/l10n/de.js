@@ -4403,5 +4403,6 @@ OC.L10N.register(
     "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "Deine Antworten konnten nicht übermittelt werden. Sie bleiben in diesem Tab erhalten, und die Prüfung ist noch nicht beendet. Bitte versuche es erneut.",
     "Try again" : "Erneut versuchen",
     "Submit without these answers" : "Ohne diese Antworten abgeben",
+    "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "Deine nicht gesendeten Antworten konnten in diesem Browser nicht gesichert werden. Wenn du jetzt zurückgehst, sind sie verloren.",
 },
 "nplurals=2; plural=(n != 1);");

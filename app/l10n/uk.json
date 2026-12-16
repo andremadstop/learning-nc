@@ -4466,6 +4466,7 @@
         "The exam is finished, but its result could not be loaded. Please try again.": "Іспит завершено, але його результат не вдалося завантажити. Будь ласка, спробуйте ще раз.",
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Не вдалося надіслати ваші відповіді. Вони збережені в цій вкладці, а іспит ще не завершено. Будь ласка, спробуйте ще раз.",
         "Try again": "Спробувати ще раз",
-        "Submit without these answers": "Надіслати без цих відповідей"
+        "Submit without these answers": "Надіслати без цих відповідей",
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Ваші невідправлені відповіді не вдалося зберегти в цьому браузері. Якщо ви зараз повернетеся назад, їх буде втрачено."
     }
 }

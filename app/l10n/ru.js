@@ -4403,5 +4403,6 @@ OC.L10N.register(
     "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "Не удалось отправить ваши ответы. Они сохранены в этой вкладке, и экзамен ещё не завершён. Пожалуйста, попробуйте ещё раз.",
     "Try again" : "Попробовать ещё раз",
     "Submit without these answers" : "Отправить без этих ответов",
+    "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "Неотправленные ответы не удалось сохранить в этом браузере. Если вы сейчас вернётесь назад, они будут потеряны.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

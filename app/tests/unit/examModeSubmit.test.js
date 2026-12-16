@@ -465,6 +465,35 @@ describe('ExamMode — submitting the answers', () => {
 		expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toEqual([])
 	})
 
+	it('when the browser cannot keep the unsent answers, the error screen says that "Back" loses them', async () => {
+		const vm = await mountAndStart([singleChoice(1)])
+		vm.userAnswers[1] = 10
+		const setItem = localStorage.setItem.bind(localStorage)
+		const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+			if (String(key).startsWith('learning_exam_pending_')) throw new Error('QuotaExceededError')
+			return setItem(key, value)
+		})
+		try {
+			failBatch()
+			await vm.finishExam()
+			await nextTick()
+		} finally {
+			spy.mockRestore()
+		}
+		expect(vm.screen).toBe('submit-error')
+		expect(host.textContent).toContain('could not be kept in this browser')
+	})
+
+	it('when the unsent answers are kept, the error screen does not warn that "Back" loses them', async () => {
+		const vm = await mountAndStart([singleChoice(1)])
+		vm.userAnswers[1] = 10
+		failBatch()
+		await vm.finishExam()
+		await nextTick()
+		expect(vm.screen).toBe('submit-error')
+		expect(host.textContent).not.toContain('could not be kept in this browser')
+	})
+
 	it('a restored answer does not replace the one the server stored', async () => {
 		const vm = await mountAndStart([singleChoice(1), singleChoice(2)])
 		vm.userAnswers[1] = 10

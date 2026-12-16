@@ -398,6 +398,9 @@
         </p>
         <p v-else>{{ t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.') }}</p>
       </NcNoteCard>
+      <NcNoteCard v-if="pendingSaveFailed && !resultFetchFailed" type="warning">
+        <p>{{ t('learning', 'Your unsent answers could not be kept in this browser. If you go back now, they are lost.') }}</p>
+      </NcNoteCard>
       <div class="start-actions">
         <NcButton variant="primary" :disabled="isLoading" @click="retrySubmission">{{ t('learning', 'Try again') }}</NcButton>
         <NcButton v-if="submitRejectedNumbers.length && !resultFetchFailed" variant="secondary" :disabled="isLoading" @click="submitWithoutRejected">{{ t('learning', 'Submit without these answers') }}</NcButton>
@@ -529,6 +532,8 @@ export default {
       lockedAtDeadline: false,
       // The session is completed on the server, only fetching its result failed: the retry fetches it.
       resultFetchFailed: false,
+      // The unsent answers could not be kept in localStorage: leaving the error screen loses them.
+      pendingSaveFailed: false,
       tabLockId: null,
       lockHeartbeat: null,
       statusPollTimer: null,
@@ -1382,7 +1387,10 @@ export default {
     // error screen does not lose them; the same session, resumed, takes them back.
     savePendingAnswers() {
       const key = this.pendingKey();
-      if (!key) return;
+      if (!key) {
+        this.pendingSaveFailed = true;
+        return;
+      }
       const pending = { userAnswers: {}, multiSelections: {}, openAnswerTexts: {}, pbqAnswers: {} };
       for (const q of this.questions) {
         // Answers the learner chose to leave out after a refusal are not taken back later.
@@ -1395,7 +1403,11 @@ export default {
       }
       try {
         localStorage.setItem(key, JSON.stringify(pending));
-      } catch (_e) { /* storage full or blocked: the answers stay in this tab only */ }
+        this.pendingSaveFailed = false;
+      } catch (_e) {
+        // Storage full or blocked: the answers stay in this tab only, and the error screen says so.
+        this.pendingSaveFailed = true;
+      }
     },
     clearPendingAnswers() {
       const key = this.pendingKey();

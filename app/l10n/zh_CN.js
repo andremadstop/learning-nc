@@ -4403,5 +4403,6 @@ OC.L10N.register(
     "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "无法提交你的答案。答案仍保留在此标签页中，考试尚未结束。请重试。",
     "Try again" : "重试",
     "Submit without these answers" : "不含这些答案直接提交",
+    "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "您尚未发送的答案无法保存在此浏览器中。如果现在返回，这些答案将会丢失。",
 },
 "nplurals=1; plural=0;");

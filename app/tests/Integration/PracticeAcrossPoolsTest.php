@@ -159,6 +159,47 @@ final class PracticeAcrossPoolsTest extends TestCase {
 		$this->assertTrue($result['review_withheld']);
 	}
 
+	// ─── an earlier graded exam: its review, not its score ─────────────────────
+
+	public function testTheReviewOfAnEarlierGradedExamIsWithheldWhileAnotherRunsOnItsPool(): void {
+		$earlier = $this->completedGradedExam($this->anchorPool);
+		$this->assertNotSame([], $this->training->completeSession($earlier, self::LEARNER)['review']);
+		$this->openGradedExam($this->anchorPool);
+
+		$result = $this->training->completeSession($earlier, self::LEARNER);
+
+		$this->assertSame([], $result['review'], 'the review holds the answer key of the running exam');
+		$this->assertTrue($result['review_withheld']);
+		// The learner's own result of the earlier exam stays readable.
+		$this->assertSame(1, $result['correct_answers']);
+	}
+
+	public function testTheReviewOfAnEarlierGradedExamIsWithheldOnceItsPoolIsOutOfReach(): void {
+		$earlier = $this->completedGradedExam($this->anchorPool);
+		$this->removeMembership();
+
+		$result = $this->training->completeSession($earlier, self::LEARNER);
+
+		$this->assertSame([], $result['review']);
+		$this->assertTrue($result['review_withheld']);
+		$this->assertSame(1, $result['correct_answers']);
+	}
+
+	// ─── the wrong-answer counter follows the question's pool ─────────────────
+
+	public function testWrongAnswersOfAPracticeAttemptCountForTheirQuestionsPoolNotTheAnchor(): void {
+		$sessionId = $this->startPracticeWithBothQuestions();
+		$questionId = $this->questionOfPool[$this->otherPool];
+		$this->training->submitBatch($sessionId, [[
+			'questionId' => $questionId,
+			'answerId' => $this->answers[$questionId]['wrong'],
+		]], self::LEARNER);
+
+		$count = new \ReflectionMethod(TrainingService::class, 'countRecentWrongAnswersOnPool');
+		$this->assertSame(0, $count->invoke($this->training, self::LEARNER, $this->anchorPool));
+		$this->assertSame(1, $count->invoke($this->training, self::LEARNER, $this->otherPool));
+	}
+
 	// ─── a pool of the open attempt leaves the course ─────────────────────────
 
 	public function testAnOpenAttemptWithAPoolThatLeftTheCourseIsReplacedByANewDraw(): void {
@@ -325,6 +366,20 @@ final class PracticeAcrossPoolsTest extends TestCase {
 			'pool_id' => $poolId, 'user_id' => self::LEARNER, 'mode' => 'exam',
 			'started_at' => time(), 'total_questions' => 1, 'correct_answers' => 0,
 		]);
+	}
+
+	/** A graded course exam on the pool, completed with one right answer. */
+	private function completedGradedExam(int $poolId): int {
+		$sessionId = $this->insert('learning_sessions', [
+			'pool_id' => $poolId, 'user_id' => self::LEARNER, 'mode' => 'exam', 'course_id' => $this->courseId,
+			'started_at' => time() - 600, 'completed_at' => time() - 60, 'total_questions' => 1, 'correct_answers' => 1,
+		]);
+		$questionId = $this->questionOfPool[$poolId];
+		$this->insert('learning_user_answers', [
+			'session_id' => $sessionId, 'question_id' => $questionId, 'answer_id' => $this->answers[$questionId]['right'],
+			'is_correct' => true, 'answered_at' => time() - 300,
+		]);
+		return $sessionId;
 	}
 
 	private function removeMembership(): void {

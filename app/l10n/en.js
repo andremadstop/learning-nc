@@ -4403,5 +4403,6 @@ OC.L10N.register(
     "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.",
     "Try again" : "Try again",
     "Submit without these answers" : "Submit without these answers",
+    "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "Your unsent answers could not be kept in this browser. If you go back now, they are lost.",
 },
 "nplurals=2; plural=(n != 1);");

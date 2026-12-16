@@ -1731,7 +1731,8 @@ class TrainingService {
     /**
      * TRIG-02: Count wrong answers for this user on this pool in the last 30 days.
      *
-     * Used to detect the "5 wrong answers on same topic" threshold.
+     * Used to detect the "5 wrong answers on same topic" threshold. Counted by the question's own
+     * pool: a practice attempt is stored on one anchor pool but answers questions of several.
      * Never throws — returns 0 on error.
      */
     private function countRecentWrongAnswersOnPool(string $userId, int $poolId): int {
@@ -1742,8 +1743,9 @@ class TrainingService {
             $qb->select($qb->createFunction('COUNT(ua.id) AS cnt'))
                ->from('learning_user_answers', 'ua')
                ->innerJoin('ua', 'learning_sessions', 's', $expr->eq('ua.session_id', 's.id'))
+               ->innerJoin('ua', 'learning_questions', 'q', $expr->eq('ua.question_id', 'q.id'))
                ->where($expr->eq('s.user_id', $qb->createNamedParameter($userId)))
-               ->andWhere($expr->eq('s.pool_id', $qb->createNamedParameter($poolId)))
+               ->andWhere($expr->eq('q.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)))
                ->andWhere($expr->eq('ua.is_correct', $qb->createNamedParameter(false, \PDO::PARAM_BOOL)))
                ->andWhere($expr->gte('ua.answered_at', $qb->createNamedParameter($cutoff)));
             $result = $qb->executeQuery();
@@ -2582,6 +2584,14 @@ class TrainingService {
             $level = $this->examReviewLevel($session);
             $response['review_level'] = $level;
             if ($level === ExamReviewLevel::SCORE) {
+                $response['review'] = [];
+                $response['review_withheld'] = true;
+                return $response;
+            }
+            // Calling complete on an earlier graded exam must not hand out the answer key while
+            // another exam runs on its pool, nor once the pool is out of reach. The learner's own
+            // result of that exam stays readable.
+            if ($this->hasActiveExamOnSessionPools($session, $userId) || !$this->hasAccessToSessionPools($session, $userId)) {
                 $response['review'] = [];
                 $response['review_withheld'] = true;
                 return $response;

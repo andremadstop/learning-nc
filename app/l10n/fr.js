@@ -4403,5 +4403,6 @@ OC.L10N.register(
     "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "Vos réponses n’ont pas pu être envoyées. Elles sont conservées dans cet onglet et l’examen n’est pas encore terminé. Veuillez réessayer.",
     "Try again" : "Réessayer",
     "Submit without these answers" : "Soumettre sans ces réponses",
+    "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "Vos réponses non envoyées n’ont pas pu être conservées dans ce navigateur. Si vous revenez en arrière maintenant, elles seront perdues.",
 },
 "nplurals=2; plural=(n > 1);");
