@@ -189,3 +189,24 @@ describe('Heute: the timeline shows the learner\'s enrolled courses', () => {
 		expect(timeline()).toBeNull()
 	})
 })
+
+describe('the timeline gets the exam date from the course list', () => {
+	// The timeline used to ask GET /api/readiness/{id} for the date, which answers 400 for a
+	// course without one; the enrolled course already carries exam_date.
+	it('passes the selected course\'s exam date, and nothing for a course without one', async () => {
+		api.courses = { own: [], enrolled: [
+			{ id: 1, title: 'A', member_role: 'student', exam_date: '2027-01-15', mode_config: {}, enabled_tools: null },
+			{ id: 2, title: 'B', member_role: 'student', exam_date: null, mode_config: {}, enabled_tools: null },
+		] }
+		await render()
+		const timeline = () => host.querySelector('[course-id]')
+		expect(timeline().getAttribute('course-id')).toBe('1')
+		expect(timeline().getAttribute('exam-date')).toBe('2027-01-15')
+
+		host.querySelector('select').value = '2'
+		host.querySelector('select').dispatchEvent(new Event('change'))
+		await flush()
+		expect(timeline().getAttribute('course-id')).toBe('2')
+		expect(timeline().getAttribute('exam-date') ?? '').toBe('')
+	})
+})

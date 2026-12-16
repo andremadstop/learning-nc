@@ -174,7 +174,7 @@
               {{ enrolledCourses[0].title }}
             </span>
           </div>
-          <CourseTimeline v-if="timelineCourseId" :course-id="timelineCourseId" />
+          <CourseTimeline v-if="timelineCourseId" :course-id="timelineCourseId" :exam-date="timelineExamDate" />
         </div>
       </div>
 
@@ -274,6 +274,10 @@ export default {
     timelineCourseId() {
       if (this.selectedTimelineCourse) return this.selectedTimelineCourse
       return this.enrolledCourses.length > 0 ? this.enrolledCourses[0].id : null
+    },
+    timelineExamDate() {
+      const course = this.enrolledCourses.find((c) => c.id === this.timelineCourseId)
+      return course?.exam_date || ''
     },
     showTimeline() {
       return this.enrolledCourses.length > 0

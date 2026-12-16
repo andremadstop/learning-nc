@@ -45,10 +45,10 @@ async function flush() {
 describe('CourseTimeline (GitHub #35)', () => {
 	let host, app
 
-	async function mountTimeline() {
+	async function mountTimeline(props = {}) {
 		host = document.createElement('div')
 		document.body.appendChild(host)
-		app = createApp({ render: () => h(CourseTimeline, { courseId: 5 }) })
+		app = createApp({ render: () => h(CourseTimeline, { courseId: 5, ...props }) })
 		app.config.globalProperties.t = globalThis.t
 		app.config.warnHandler = () => {}
 		app.mount(host)
@@ -71,6 +71,24 @@ describe('CourseTimeline (GitHub #35)', () => {
 
 		expect(host.querySelector('.station-title').textContent).toBe('Basics')
 		expect(host.querySelector('[data-test="timeline-error"]')).toBeNull()
+	})
+
+	// The readiness endpoint answers 400 for a course without an exam date; the timeline only
+	// needs the date, which the course list already carries.
+	it('takes the exam date from the course, without asking the readiness endpoint', async () => {
+		api.schedule = () => Promise.resolve({ data: { schedule: [{ id: 1, chapter_ref: 'chapter-01', chapter_title: 'Basics', target_date: '2026-12-01' }] } })
+		await mountTimeline({ examDate: '2027-01-15' })
+
+		expect(axios.get.mock.calls.map(([url]) => url)).not.toContain('/apps/learning/api/readiness/{courseId}')
+		expect(host.querySelector('.station-exam')).not.toBeNull()
+	})
+
+	it('a course without an exam date shows no exam station and asks no readiness', async () => {
+		api.schedule = () => Promise.resolve({ data: { schedule: [{ id: 1, chapter_ref: 'chapter-01', chapter_title: 'Basics', target_date: '2026-12-01' }] } })
+		await mountTimeline()
+
+		expect(axios.get.mock.calls.map(([url]) => url)).not.toContain('/apps/learning/api/readiness/{courseId}')
+		expect(host.querySelector('.station-exam')).toBeNull()
 	})
 
 	it('a server error is shown as an error with a retry, not as "no schedule"', async () => {
