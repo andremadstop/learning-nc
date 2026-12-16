@@ -3,6 +3,7 @@ namespace OCA\Learning\Db;
 
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Db\QBMapper;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /** @extends QBMapper<CourseDocument> */
@@ -10,6 +11,25 @@ class CourseDocumentMapper extends QBMapper {
 
     public function __construct(IDBConnection $db) {
         parent::__construct($db, 'learning_course_documents', CourseDocument::class);
+    }
+
+    /**
+     * @param list<int> $courseIds
+     * @return list<CourseDocument>
+     */
+    public function findByCourseIds(array $courseIds): array {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($courseIds)), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->orderBy('created_at', 'DESC');
+            foreach ($this->findEntities($qb) as $row) {
+                $out[] = $row;
+            }
+        }
+        return $out;
     }
 
     /**

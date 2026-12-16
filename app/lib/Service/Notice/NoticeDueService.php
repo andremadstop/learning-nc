@@ -61,6 +61,28 @@ class NoticeDueService {
     }
 
     /**
+     * Batch equivalent of currentVersions(), with the same listed-document filter.
+     *
+     * @param list<int> $courseIds
+     * @return array<int, array<int, NoticeVersion>> course id => document id => newest version
+     */
+    public function currentVersionsByCourses(array $courseIds): array {
+        $listed = [];
+        foreach ($this->documentMapper->findByCourseIds($courseIds) as $doc) {
+            $listed[(int)$doc->getCourseId()][(int)$doc->getId()] = true;
+        }
+        $out = [];
+        foreach ($this->versionMapper->latestByCourses($courseIds) as $courseId => $versions) {
+            $out[$courseId] = array_filter(
+                $versions,
+                static fn (int $documentId): bool => isset($listed[$courseId][$documentId]),
+                ARRAY_FILTER_USE_KEY,
+            );
+        }
+        return $out;
+    }
+
+    /**
      * Creates the missing rounds of the given open assignment periods for the given versions.
      * Nothing while the notice is a draft.
      *

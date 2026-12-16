@@ -265,8 +265,8 @@ class NoticeReportService {
      * read is left out and logged.
      *
      * Same states as forLearner() (states() and NoticeStatus), but cheaper, because it runs on
-     * every load of the course list: the open periods of the person come from one query for all
-     * courses, the caller has already checked the access rows, and no file is read — neither the
+     * every load of the course list: all reads are batched (bounded IN lists), the caller has
+     * already checked the access rows, and no file is read — neither the
      * current file of a document nor the opens. The states need no file: a confirmation counts by
      * the version it names alone; only the 'unavailable' marker is left out here.
      *
@@ -293,8 +293,28 @@ class NoticeReportService {
             $this->logger->warning('Notice states for the course list failed: {msg}', ['app' => 'learning', 'msg' => $e->getMessage()]);
             return [];
         }
+        $courseIds = array_values(array_filter(array_keys($wanted), static fn (int $id): bool => isset($open[$id])));
+        if ($courseIds === []) {
+            return [];
+        }
+        try {
+            return $this->learnerSummariesBatched($uid, $courseIds, $open);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Notice states batch for the course list failed; retrying individually: {msg}', ['app' => 'learning', 'msg' => $e->getMessage()]);
+            return $this->learnerSummariesIndividually($uid, $courseIds, $open);
+        }
+    }
+
+    /**
+     * Original per-course reader, retained for failure isolation when a batch cannot be read.
+     *
+     * @param list<int> $courseIds
+     * @param array<int, NoticeAssignment> $open
+     * @return array<int, array{notice_state: string, next_due_at: int|null, timezone: string}>
+     */
+    private function learnerSummariesIndividually(string $uid, array $courseIds, array $open): array {
         $out = [];
-        foreach (array_keys($wanted) as $courseId) {
+        foreach ($courseIds as $courseId) {
             $assignment = $open[$courseId] ?? null;
             if ($assignment === null) {
                 continue;
@@ -312,12 +332,104 @@ class NoticeReportService {
                 $this->logger->warning('Notice state for the course list failed: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
                 continue;
             }
-            $overall = NoticeStatus::overall(array_column($cells, 'status'));
-            $out[$courseId] = [
-                'notice_state' => in_array($overall, [NoticeStatus::OVERDUE, NoticeStatus::OPEN], true) ? $overall : 'confirmed',
-                'next_due_at' => self::nextDue($cells),
-                'timezone' => (string)$notice->getTimezone(),
-            ];
+            $out[$courseId] = self::learnerSummary($notice, $cells);
+        }
+        return $out;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $cells
+     * @return array{notice_state: string, next_due_at: int|null, timezone: string}
+     */
+    private static function learnerSummary(Notice $notice, array $cells): array {
+        $overall = NoticeStatus::overall(array_column($cells, 'status'));
+        return [
+            'notice_state' => in_array($overall, [NoticeStatus::OVERDUE, NoticeStatus::OPEN], true) ? $overall : 'confirmed',
+            'next_due_at' => self::nextDue($cells),
+            'timezone' => (string)$notice->getTimezone(),
+        ];
+    }
+
+    /**
+     * @param list<int> $courseIds
+     * @param array<int, NoticeAssignment> $open
+     * @return array<int, array{notice_state: string, next_due_at: int|null, timezone: string}>
+     */
+    private function learnerSummariesBatched(string $uid, array $courseIds, array $open): array {
+        $notices = [];
+        foreach ($this->noticeMapper->findByCourses($courseIds) as $notice) {
+            if ($notice->getPublishedAt() !== null) {
+                $notices[(int)$notice->getCourseId()] = $notice;
+            }
+        }
+        if ($notices === []) {
+            return [];
+        }
+        $docs = $this->documentsByCourses(array_keys($notices));
+        $documentOf = [];
+        $withDocuments = [];
+        foreach ($docs as $courseId => $documents) {
+            if ($documents !== []) {
+                $withDocuments[] = $courseId;
+            }
+            foreach ($documents as $doc) {
+                if ($doc['content_id'] !== null) {
+                    $documentOf[$courseId][$doc['content_id']] = $doc['document_id'];
+                }
+            }
+        }
+        $latest = $this->confirmMapper->latestNoticeByCoursesForUser($uid, $documentOf);
+        $dues = [];
+        foreach ($this->dueMapper->findByCoursesAndUser($withDocuments, $uid) as $due) {
+            $dues[(int)$due->getCourseId()][(string)$due->getUserId()][(int)$due->getDocumentId()][] = $due;
+        }
+        $out = [];
+        // Preserve the caller's ordering, including when a single course needs the fallback.
+        foreach ($courseIds as $courseId) {
+            if (!isset($notices[$courseId])) {
+                continue;
+            }
+            try {
+                $cells = $this->statesFromData($notices[$courseId], $docs[$courseId] ?? [], [$open[$courseId]], [$uid => $latest[$courseId] ?? []], $dues[$courseId] ?? []);
+                $out[$courseId] = self::learnerSummary($notices[$courseId], array_values($cells[$uid] ?? []));
+            } catch (\Throwable $e) {
+                $out += $this->learnerSummariesIndividually($uid, [$courseId], $open);
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * File-free batch equivalent of documents($courseId, null). Shared readers keep their
+     * signatures and file behaviour; this path is only for the learner's course list.
+     *
+     * @param list<int> $courseIds
+     * @return array<int, list<Doc>>
+     */
+    private function documentsByCourses(array $courseIds): array {
+        $current = array_filter($this->dues->currentVersionsByCourses($courseIds));
+        if ($current === []) {
+            return [];
+        }
+        $names = [];
+        foreach ($this->documentMapper->findByCourseIds(array_keys($current)) as $doc) {
+            $names[(int)$doc->getCourseId()][(int)$doc->getId()] = (string)$doc->getFileName();
+        }
+        $videos = $this->videoMapper->findDocumentRowsByCourses(array_keys($current));
+        $out = [];
+        foreach ($current as $courseId => $versions) {
+            ksort($versions);
+            foreach ($versions as $documentId => $version) {
+                $video = $videos[$courseId][$documentId] ?? null;
+                $out[$courseId][] = [
+                    'document_id' => (int)$documentId,
+                    'content_id' => $video !== null ? (int)$video->getId() : null,
+                    'title' => $video !== null && $video->getTitle() !== null && $video->getTitle() !== '' ? (string)$video->getTitle() : ($names[$courseId][$documentId] ?? ''),
+                    'version' => $version,
+                    'file' => null,
+                    'video' => $video,
+                ];
+            }
         }
         return $out;
     }
@@ -456,6 +568,22 @@ class NoticeReportService {
         $dues = [];
         foreach ($this->dueMapper->findByCourseAndUsers($courseId, $uids) as $due) {
             $dues[(string)$due->getUserId()][(int)$due->getDocumentId()][] = $due;
+        }
+        return $this->statesFromData($notice, $docs, $assignments, $latest, $dues);
+    }
+
+    /**
+     * Same state computation for the individual readers and the preloaded course-list batch.
+     *
+     * @param list<Doc> $docs
+     * @param list<NoticeAssignment> $assignments
+     * @param array<string, array<int, array<string, mixed>>> $latest
+     * @param array<string, array<int, list<NoticeDue>>> $dues
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    private function statesFromData(Notice $notice, array $docs, array $assignments, array $latest, array $dues): array {
+        if ($docs === [] || $assignments === []) {
+            return [];
         }
         $published = $notice->getPublishedAt() !== null;
         $now = $this->timeFactory->getTime();
