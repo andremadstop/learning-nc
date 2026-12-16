@@ -7,6 +7,8 @@
  * - Answers the server refuses in the batch (other than "Already answered") must not be dropped
  *   silently: the exam is not completed until the learner decides.
  * - A resumed exam restores a stored PBQ answer as a PBQ answer.
+ * - Answers a failed submission could not send survive leaving the error screen: they are kept per
+ *   user and session on this device and the resumed session takes them back.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
@@ -18,6 +20,8 @@ vi.hoisted(() => {
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: vi.fn((url) => url) }))
 vi.mock('@nextcloud/dialogs', () => ({ showError: vi.fn() }))
+const currentUser = vi.hoisted(() => ({ value: { uid: 'alice' } }))
+vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => currentUser.value }))
 vi.mock('../../src/confetti.js', () => ({ celebratePerfectSession: vi.fn() }))
 vi.mock('../../src/countUp.js', () => ({ countUp: vi.fn() }))
 vi.mock('../../src/stores/virtuProfStore.js', () => ({ useOptionalVirtuProfStore: () => null }))
@@ -49,10 +53,10 @@ function singleChoice(id) {
 	return { id, text: `Question ${id}`, question_type: 'single', answers: [{ id: id * 10, text: 'A' }, { id: id * 10 + 1, text: 'B' }] }
 }
 
-function startPayload(questions, answered = undefined) {
+function startPayload(questions, answered = undefined, sessionId = 77) {
 	const now = Math.floor(Date.now() / 1000)
 	return {
-		session_id: 77,
+		session_id: sessionId,
 		questions,
 		resumed: answered !== undefined,
 		time_limit_seconds: 3600,
@@ -69,7 +73,7 @@ const completeResult = { total_questions: 2, correct_answers: 2, score_percentag
 describe('ExamMode — submitting the answers', () => {
 	let host, app, exam
 
-	async function mountAndStart(questions, answered = undefined, props = {}) {
+	async function mountAndStart(questions, answered = undefined, props = {}, sessionId = 77) {
 		axios.get.mockResolvedValue({ data: {} })
 		host = document.createElement('div')
 		document.body.appendChild(host)
@@ -79,7 +83,7 @@ describe('ExamMode — submitting the answers', () => {
 		app.config.warnHandler = () => {}
 		app.mount(host)
 		await nextTick()
-		routePost({ [START]: () => ({ data: startPayload(questions, answered) }) })
+		routePost({ [START]: () => ({ data: startPayload(questions, answered, sessionId) }) })
 		await exam.value.startExam({ kind: 'exam', questionCount: 0, timeLimitSeconds: 3600 })
 		await nextTick()
 		expect(exam.value.screen).toBe('exam')
@@ -105,6 +109,7 @@ describe('ExamMode — submitting the answers', () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		localStorage.clear()
+		currentUser.value = { uid: 'alice' }
 	})
 
 	afterEach(() => {
@@ -394,5 +399,160 @@ describe('ExamMode — submitting the answers', () => {
 
 		const [[, body]] = callsTo(BATCH)
 		expect(body.answers).toEqual([{ questionId: 5, pbqAnswers: { a: 'x' } }])
+	})
+	function failBatch() {
+		routePost({
+			[BATCH]: () => {
+				const err = new Error('Request failed with status code 500')
+				err.response = { status: 500, data: {} }
+				throw err
+			},
+		})
+	}
+
+	function multiChoice(id) {
+		return { id, text: `Question ${id}`, question_type: 'multi', answers: [{ id: id * 10, text: 'A' }, { id: id * 10 + 1, text: 'B' }] }
+	}
+
+	function openQuestion(id) {
+		return { id, text: `Question ${id}`, question_type: 'open', answers: [] }
+	}
+
+	it('answers that could not be sent survive "Back": the same exam, opened again, has them back', async () => {
+		const pbq = { id: 5, text: 'Order the steps', question_type: 'pbq', pbq_subtype: 'ranking', answers: [] }
+		const questions = [pbq, singleChoice(1), multiChoice(2), openQuestion(3)]
+		const vm = await mountAndStart(questions)
+		vm.pbqAnswers[5] = { a: 'x' }
+		vm.userAnswers[5] = 'pbq_submitted'
+		vm.userAnswers[1] = 10
+		vm.multiSelections[2] = [20, 21]
+		vm.userAnswers[2] = [20, 21]
+		vm.openAnswerTexts[3] = 'my text'
+		vm.userAnswers[3] = { answerText: 'my text' }
+		failBatch()
+		await vm.finishExam()
+		await nextTick()
+		expect(vm.screen).toBe('submit-error')
+
+		buttonLabelled('Back').click()
+		app.unmount()
+		host.remove()
+		app = null
+
+		// The learner opens the exam again; the server resumes the session, which stored nothing.
+		const again = await mountAndStart(questions, {})
+		expect(again.userAnswers).toEqual({ 5: 'pbq_submitted', 1: 10, 2: [20, 21], 3: { answerText: 'my text' } })
+		expect(again.multiSelections).toEqual({ 2: [20, 21] })
+		expect(again.openAnswerTexts).toEqual({ 3: 'my text' })
+		expect(again.pbqAnswers).toEqual({ 5: { a: 'x' } })
+		// Restored once, then held in the component only.
+		expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toEqual([])
+
+		routePost({
+			[BATCH]: (body) => ({ data: body.answers.map((a) => ({ questionId: a.questionId, recorded: true, suppressed: true })) }),
+			[COMPLETE]: () => ({ data: completeResult }),
+		})
+		await again.finishExam()
+		const [[, body]] = callsTo(BATCH)
+		expect(body.answers).toEqual([
+			{ questionId: 5, pbqAnswers: { a: 'x' } },
+			{ questionId: 1, answerId: 10 },
+			{ questionId: 2, answerIds: [20, 21] },
+			{ questionId: 3, answerText: 'my text' },
+		])
+		expect(again.screen).toBe('results')
+	})
+
+	it('a restored answer does not replace the one the server stored', async () => {
+		const vm = await mountAndStart([singleChoice(1), singleChoice(2)])
+		vm.userAnswers[1] = 10
+		vm.userAnswers[2] = 21
+		failBatch()
+		await vm.finishExam()
+		app.unmount()
+		host.remove()
+		app = null
+
+		const again = await mountAndStart([singleChoice(1), singleChoice(2)], { 1: 11 })
+		expect(again.userAnswers).toEqual({ 1: 11, 2: 21 })
+	})
+
+	it('kept answers belong to one user and one session', async () => {
+		const vm = await mountAndStart([singleChoice(1)])
+		vm.userAnswers[1] = 10
+		failBatch()
+		await vm.finishExam()
+		app.unmount()
+		host.remove()
+		app = null
+
+		// Another account in the same browser resumes its own session 77: nothing carries over.
+		currentUser.value = { uid: 'bob' }
+		const other = await mountAndStart([singleChoice(1)], {})
+		expect(other.userAnswers).toEqual({})
+	})
+
+	it('kept answers are removed once the exam is completed or aborted', async () => {
+		const vm = await mountAndStart([singleChoice(1)])
+		vm.userAnswers[1] = 10
+		failBatch()
+		await vm.finishExam()
+		const pending = () => Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))
+		expect(pending().length).toBe(1)
+
+		routePost({
+			[BATCH]: (body) => ({ data: body.answers.map((a) => ({ questionId: a.questionId, recorded: true, suppressed: true })) }),
+			[COMPLETE]: () => ({ data: completeResult }),
+		})
+		await vm.retrySubmission()
+		expect(vm.screen).toBe('results')
+		expect(pending()).toEqual([])
+
+		app.unmount()
+		host.remove()
+		const vm2 = await mountAndStart([singleChoice(1)])
+		vm2.userAnswers[1] = 10
+		failBatch()
+		await vm2.finishExam()
+		expect(pending().length).toBe(1)
+		routePost({ '/apps/learning/api/training/abort': () => ({ data: {} }) })
+		await vm2.abortExam()
+		expect(pending()).toEqual([])
+	})
+	it('a read-only tab of the same exam leaves the kept answers alone', async () => {
+		const vm = await mountAndStart([singleChoice(1)])
+		vm.userAnswers[1] = 10
+		failBatch()
+		await vm.finishExam()
+		const pending = () => Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))
+		expect(pending().length).toBe(1)
+
+		// A second tab opens the same exam while the first still holds it.
+		const first = { app, host }
+		const second = await mountAndStart([singleChoice(1)], {})
+		expect(second.lockDenied).toBe(true)
+		expect(second.userAnswers).toEqual({})
+		expect(pending().length).toBe(1)
+		first.app.unmount()
+		first.host.remove()
+	})
+	it('starting another exam in between does not drop the answers kept for the first one', async () => {
+		const vm = await mountAndStart([singleChoice(1)])
+		vm.userAnswers[1] = 10
+		failBatch()
+		await vm.finishExam()
+		buttonLabelled('Back').click()
+		app.unmount()
+		host.remove()
+
+		// Another exam (another pool, another session) is started meanwhile.
+		const other = await mountAndStart([singleChoice(2)], undefined, {}, 78)
+		expect(other.userAnswers).toEqual({})
+		app.unmount()
+		host.remove()
+		app = null
+
+		const again = await mountAndStart([singleChoice(1)], {})
+		expect(again.userAnswers).toEqual({ 1: 10 })
 	})
 })

@@ -53,8 +53,7 @@ class LeitnerService {
      * behind outstanding required pools. A pool reachable only through courses keeps that lock.
      */
     private function assertNotLockedWithoutCourse(?int $courseId, int $poolId, string $userId): void {
-        if ($courseId === null && !$this->hasDirectPoolAccess($poolId, $userId)
-            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+        if ($courseId === null && $this->isLockedByRequiredPoolsWithoutCourse($poolId, $userId)) {
             throw new \Exception('Required pools must be completed first');
         }
     }
@@ -406,7 +405,8 @@ class LeitnerService {
 
     /**
      * Leitner cards stay behind when a course membership or a share is withdrawn. The queues and
-     * their counts serve only cards of pools the user can still reach (owner, share, course).
+     * their counts serve only cards of pools the user can still reach (owner, share, course) and
+     * that no outstanding required pool locks (isLockedByRequiredPoolsWithoutCourse()).
      *
      * @param list<array<string, mixed>> $rows rows with pool_id
      * @return list<array<string, mixed>>
@@ -414,8 +414,21 @@ class LeitnerService {
     private function withoutUnreachablePools(array $rows, string $userId): array {
         return array_values(array_filter($rows, function (array $row) use ($userId): bool {
             $poolId = (int)($row['pool_id'] ?? 0);
-            return $this->poolReachable[$userId . "\n" . $poolId] ??= $this->hasPoolAccess($poolId, $userId);
+            return $this->poolReachable[$userId . "\n" . $poolId] ??= $this->hasPoolAccess($poolId, $userId)
+                && !$this->isLockedByRequiredPoolsWithoutCourse($poolId, $userId);
         }));
+    }
+
+    /**
+     * Cards made before a course's required pools became outstanding stay behind. Like the due
+     * queue without a course id (assertNotLockedWithoutCourse()), the cross-pool queues, their
+     * counts and the answers leave out a pool the user reaches only through courses that lock it
+     * behind outstanding required pools. Owners, share recipients and the course's instructors
+     * keep it.
+     */
+    private function isLockedByRequiredPoolsWithoutCourse(int $poolId, string $userId): bool {
+        return !$this->hasDirectPoolAccess($poolId, $userId)
+            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId);
     }
 
     public function getDueQuestions(int $poolId, string $userId, int $limit = 10, ?string $lang = null, ?int $courseId = null): array {
@@ -491,6 +504,8 @@ class LeitnerService {
         }
         // GitHub #39: the answer reveals the solution, so a closed Leitner mode takes none.
         $this->assertLeitnerOpen((int)$item['pool_id'], $userId);
+        // Nor does a pool behind outstanding required pools (a preview included).
+        $this->assertNotLockedWithoutCourse(null, (int)$item['pool_id'], $userId);
         // No grading at all while a counting exam runs on the pool: withholding only the correct
         // ids still left `correct` as a yes/no oracle, and a preview answer writes nothing.
         if ($this->hasActiveExamOnPool((int)$item['pool_id'], $userId)) {

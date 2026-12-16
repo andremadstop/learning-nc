@@ -234,4 +234,97 @@ final class LeitnerAnswerGuardsTest extends TestCase {
 
         $this->assertSame([], $this->service($db, [42], $courses)->getDueQuestions(42, 'alice', 10));
     }
+    /** @return CourseService the required-pool lock holds for pool 5 only */
+    private function requiredPoolLockOnPoolFive(): CourseService {
+        $courses = $this->createMock(CourseService::class);
+        $courses->method('isPoolLockedByRequiredPools')->willReturnCallback(static fn(int $poolId): bool => $poolId === 5);
+        return $courses;
+    }
+
+    /**
+     * Cards that exist from before stay behind when a required pool of the course becomes
+     * outstanding (a pool was marked required, or a new required pool was added). The Smart Queue
+     * leaves them out like the due queue of that pool: pool 5 is reachable only through the
+     * course, pool 6 is owned.
+     */
+    public function testTheSmartQueueLeavesOutExistingCardsOfAPoolBehindOutstandingRequiredPools(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetchAll($this->cardsOfARevokedAndAnOwnedPool())),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1])), // pool 5: course access
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),       // no running exam
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+
+        $items = $this->service($db, [6], $this->requiredPoolLockOnPoolFive())->getSmartQueue('alice', 10);
+
+        $this->assertSame([2], array_column($items, 'id'));
+    }
+
+    public function testTheRemediationQueueLeavesOutExistingCardsOfAPoolBehindOutstandingRequiredPools(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetchAll($this->cardsOfARevokedAndAnOwnedPool())),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+
+        $items = $this->service($db, [6], $this->requiredPoolLockOnPoolFive())->getRemediationQueue('alice', 10);
+
+        $this->assertSame([2], array_column($items, 'id'));
+    }
+
+    public function testTheQueueCountLeavesOutExistingCardsOfAPoolBehindOutstandingRequiredPools(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(new FakeResult([['cnt' => 5]], [['pool_id' => 5, 'cnt' => 2], ['pool_id' => 6, 'cnt' => 3]])),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+
+        $this->assertSame(3, $this->service($db, [6], $this->requiredPoolLockOnPoolFive())->getQueueCount('alice'));
+    }
+
+    public function testTheRemediationCountLeavesOutExistingCardsOfAPoolBehindOutstandingRequiredPools(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(new FakeResult([
+                ['pool_id' => 5, 'correct_count' => 0, 'incorrect_count' => 3],
+                ['pool_id' => 6, 'correct_count' => 0, 'incorrect_count' => 3],
+            ])),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+
+        $this->assertSame(1, $this->service($db, [6], $this->requiredPoolLockOnPoolFive())->getRemediationCount('alice'));
+    }
+
+    /** An existing card of a pool behind outstanding required pools takes no answer, a preview included. */
+    public function testAnExistingCardOfAPoolBehindOutstandingRequiredPoolsTakesNoAnswer(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->item())),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1])),                    // course access
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),                          // no running exam
+            new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),
+            new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => true])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 11, 'text' => 'A']])),
+        ]);
+
+        $this->expectExceptionMessage('Required pools must be completed first');
+        $this->service($db, [], $this->requiredPoolLockOnPoolFive())->answerQuestion(77, 11, 'alice', null, null, null, null, true);
+    }
+
+    /** The owner keeps the cards of an own pool that a course puts behind required pools. */
+    public function testTheOwnerKeepsTheCardsOfAPoolBehindOutstandingRequiredPools(): void {
+        $courses = $this->createMock(CourseService::class);
+        $courses->expects($this->never())->method('isPoolLockedByRequiredPools');
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetchAll($this->cardsOfARevokedAndAnOwnedPool())),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+
+        $items = $this->service($db, [5, 6], $courses)->getSmartQueue('alice', 10);
+
+        $this->assertSame([1, 2], array_column($items, 'id'));
+    }
 }

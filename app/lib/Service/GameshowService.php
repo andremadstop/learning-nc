@@ -108,15 +108,7 @@ class GameshowService {
         // Same gap as DuelService::createDuel had: the pool check only ran when a courseId was
         // given, and this endpoint accepts none. Without it any pool id could be turned into a
         // gameshow and read out question by question.
-        if (!$this->questionService->hasPoolAccess($poolId, $userId)) {
-            throw new \RuntimeException('Pool not found or no access');
-        }
-        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
-        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
-        if ($courseId === null && !$this->questionService->hasDirectPoolAccess($poolId, $userId)
-            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
-            throw new \RuntimeException('Required pools must be completed first');
-        }
+        $this->assertMayPlayPool($poolId, $userId, $courseId);
 
         $questionIds = $this->selectQuestions($poolId, 15, $userId, $courseId);
         $code = $this->generateCode();
@@ -166,6 +158,8 @@ class GameshowService {
         if ($session->getStatus() !== 'waiting') {
             throw new \RuntimeException('Session is no longer open for joining');
         }
+        // Joining by code checked nothing about the pool: anyone who got the code played it.
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
 
         // Check not already joined
         try {
@@ -221,6 +215,7 @@ class GameshowService {
         if ($session->getStatus() !== 'waiting') {
             throw new \RuntimeException('Session is not in waiting state');
         }
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
 
         $player = $this->playerMapper->findBySessionAndUser($session->getId(), $userId);
         $player->setIsReady(true);
@@ -297,19 +292,25 @@ class GameshowService {
         // expired-session early return ran first and leaked buildState() (player ids, display
         // names, scores) to non-participants — and let an outsider force-expire a stale session.
         // Mirror DuelService::getState, which asserts participation first.
-        $isParticipant = false;
+        $me = null;
         foreach ($players as $p) {
             if ($p->getUserId() === $userId) {
-                $isParticipant = true;
-                // Update lastPoll for the current user (also keeps the session alive).
-                $p->setLastPoll(time());
-                $this->playerMapper->update($p);
+                $me = $p;
                 break;
             }
         }
-        if (!$isParticipant) {
+        if ($me === null) {
             throw new \RuntimeException('You are not a participant in this session');
         }
+        // An active game serves the current question. Refused before the poll is recorded, so a
+        // player who may not play on (exam, lost access) times out and is removed by the others'
+        // polls. A finished game stays readable.
+        if ($session->getStatus() === 'active') {
+            $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
+        }
+        // Update lastPoll for the current user (also keeps the session alive).
+        $me->setLastPoll(time());
+        $this->playerMapper->update($me);
 
         // Check for completely abandoned session (all players inactive for 5+ minutes)
         $session = $this->checkStaleSession($session, $players);
@@ -351,6 +352,9 @@ class GameshowService {
         if ($session->getMode() === 'elimination' && $player->getLives() <= 0) {
             throw new \RuntimeException('You have been eliminated from this session');
         }
+        // The reply carries the correct answer id and the score (also past the deadline); checked
+        // on every answer, as the exam or the loss of access can come after the game started.
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
 
         // Sessions left over from the removed board-game modes cannot be played any more.
         if (!$this->isTimedQuestionMode($session)) {
@@ -956,6 +960,38 @@ class GameshowService {
         }
     }
 
+    /**
+     * Whether $userId may play on $poolId now: access to the pool, the lock of pools behind
+     * outstanding required pools (as on a start without course id; a course game was checked by
+     * resolveCoursePoolContext() when it was drawn), and no running graded exam on the pool.
+     *
+     * A live game is an answer key: every answer comes back with the correct answer id, and the
+     * score moves with each correct answer. Hiding only the answer id would leave the score, so a
+     * player with a running exam on the pool does not play there until the exam is over; the bot
+     * modes' checkAnswer() refuses the same way.
+     *
+     * The required-pool lock is checked where a player enters a game (start, join, invite,
+     * rematch). $withRequiredPools is false once the game runs (ready, state poll, answer): a
+     * league duel is started for the players, and the poll runs every second or two.
+     */
+    private function assertMayPlayPool(?int $poolId, string $userId, ?int $courseId, bool $withRequiredPools = true): void {
+        if ($poolId === null) {
+            return;
+        }
+        if (!$this->questionService->hasPoolAccess($poolId, $userId)) {
+            throw new \RuntimeException('Pool not found or no access');
+        }
+        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
+        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
+        if ($withRequiredPools && $courseId === null && !$this->questionService->hasDirectPoolAccess($poolId, $userId)
+            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+            throw new \RuntimeException('Required pools must be completed first');
+        }
+        if ($this->questionService->isExamActiveOnPool($poolId, $userId)) {
+            throw new \RuntimeException('Not available during active exam');
+        }
+    }
+
     private function resolveDisplayName(string $userId): string {
         $user = $this->userManager->get($userId);
         return $user !== null ? $user->getDisplayName() : $userId;
@@ -994,8 +1030,10 @@ class GameshowService {
             }
         }
 
-        // Only questions with exactly one correct answer option: a game takes one click per
-        // question and grades it exactly (multi-select, PBQ, CLI and open questions stay out).
+        // Only single-choice questions with exactly one correct answer option: a game takes one
+        // click per question and grades it exactly (multi-select, PBQ, CLI and open questions stay
+        // out). The type condition is needed as well: an open question has exactly one correct
+        // answer row too, its model answer, which would be shown as the only answer button.
         $qb = $this->db->getQueryBuilder();
         $qb->select('q.id')
            ->from('learning_questions', 'q')
@@ -1008,6 +1046,11 @@ class GameshowService {
         if (is_array($allowedQuestionIds)) {
             $qb->andWhere($qb->expr()->in('q.id', $qb->createNamedParameter($allowedQuestionIds, IQueryBuilder::PARAM_INT_ARRAY)));
         }
+        // 'true_false' is the old name of 'single' (QuestionService::TYPE_ALIASES); NULL counts as single.
+        $qb->andWhere($qb->expr()->orX(
+            $qb->expr()->in('q.question_type', $qb->createNamedParameter(['single', 'true_false'], IQueryBuilder::PARAM_STR_ARRAY)),
+            $qb->expr()->isNull('q.question_type'),
+        ));
 
         $qb->groupBy('q.id')
            ->having($qb->expr()->eq($qb->func()->count('a.id'), $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));

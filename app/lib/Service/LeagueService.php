@@ -886,11 +886,25 @@ class LeagueService {
     }
 
     private function selectQuestions(int $poolId, int $numQuestions): array {
+        // League duels are played through DuelService: the same draw as there, single-choice
+        // questions with exactly one correct option ('true_false' is the old name of 'single',
+        // NULL counts as single). Any question with answer rows let in multi-select questions,
+        // which a single click can never get right, and open questions, whose model answer was
+        // shown as the only answer button.
         $qb = $this->db->getQueryBuilder();
-        $qb->selectDistinct('q.id')
+        $qb->select('q.id')
             ->from('learning_questions', 'q')
-            ->innerJoin('q', 'learning_answers', 'a', $qb->expr()->eq('a.question_id', 'q.id'))
-            ->where($qb->expr()->eq('q.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)));
+            ->innerJoin('q', 'learning_answers', 'a', $qb->expr()->andX(
+                $qb->expr()->eq('a.question_id', 'q.id'),
+                $qb->expr()->eq('a.is_correct', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+            ))
+            ->where($qb->expr()->eq('q.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->orX(
+                $qb->expr()->in('q.question_type', $qb->createNamedParameter(['single', 'true_false'], IQueryBuilder::PARAM_STR_ARRAY)),
+                $qb->expr()->isNull('q.question_type'),
+            ))
+            ->groupBy('q.id')
+            ->having($qb->expr()->eq($qb->func()->count('a.id'), $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
         $questionIds = [];
         while ($row = $result->fetch()) {

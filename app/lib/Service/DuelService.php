@@ -66,15 +66,7 @@ class DuelService {
         // courseId = null. Two cooperating users could therefore start a duel on any pool id and
         // read its questions, answer options and — after answering — the correct answer id.
         // TrainingService has always gated its equivalent path this way.
-        if (!$this->questionService->hasPoolAccess($poolId, $userId)) {
-            throw new \RuntimeException('Pool not found or no access');
-        }
-        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
-        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
-        if ($courseId === null && !$this->questionService->hasDirectPoolAccess($poolId, $userId)
-            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
-            throw new \RuntimeException('Required pools must be completed first');
-        }
+        $this->assertMayPlayPool($poolId, $userId, $courseId);
 
         $questionIds = $this->selectQuestions($poolId, $numQuestions, $userId, $courseId);
         if (empty($questionIds)) {
@@ -126,6 +118,7 @@ class DuelService {
             }
             $poolId = (int)$row['pool_id'];
         }
+        $this->assertNoRunningExam($poolId, $userId);
 
         $questionIds = $this->selectQuestions($poolId, $numQuestions, $userId, $courseId);
         $code = $this->generateCode();
@@ -181,6 +174,8 @@ class DuelService {
         if ($session->getOpponentUid() !== null) {
             throw new \RuntimeException('Duel already has an opponent');
         }
+        // Joining by code checked nothing about the pool: anyone who got the code played it.
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
 
         $session->setOpponentUid($userId);
         $session->setCreatorReady(true);
@@ -200,6 +195,7 @@ class DuelService {
         if (!in_array($session->getStatus(), ['ready', 'active'], true)) {
             throw new \RuntimeException('Duel is not ready yet');
         }
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
 
         if ($session->getCreatorUid() === $userId) {
             $session->setCreatorReady(true);
@@ -219,6 +215,12 @@ class DuelService {
     public function getState(string $code, string $userId, ?string $lang = null): array {
         $session = $this->sessionMapper->findByCode($code);
         $this->assertParticipant($session, $userId);
+        // An active duel serves the current question. Refused before the poll is recorded, so a
+        // player who may not play on (exam, lost access) forfeits after the timeout instead of
+        // leaving the opponent waiting. A finished duel stays readable.
+        if ($session->getStatus() === 'active') {
+            $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
+        }
         $contentLanguage = $this->resolveContentLanguage($lang, $userId);
 
         // Check for completely abandoned session (both players inactive for 5+ minutes)
@@ -277,6 +279,9 @@ class DuelService {
         if ($session->getStatus() !== 'active') {
             throw new \RuntimeException('Duel is not active');
         }
+        // The reply carries the correct answer id and the score; checked on every answer, as the
+        // exam or the loss of access can come after the duel started.
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
 
         $questionIndex = $session->getCurrentQuestionIndex();
         $questionIds = json_decode($session->getQuestionIds(), true) ?? [];
@@ -335,6 +340,9 @@ class DuelService {
         if (!in_array($session->getStatus(), ['finished', 'expired'], true)) {
             throw new \RuntimeException('Duel must be finished or expired to request a rematch');
         }
+        // A rematch draws new questions from the pool and starts at once: the same checks as a
+        // new duel, for the player asking now (the pool may be closed to them since the last one).
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
 
         // If a rematch already exists (other player requested first), return it
         $existingCode = $this->findPendingRematch($session);
@@ -403,6 +411,7 @@ class DuelService {
         }
 
         $session = $this->sessionMapper->findById((int)$invite->getDuelSessionId());
+        $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
         if ($session->getStatus() === 'invited') {
             $session->setCreatorReady(true);
             $session->setOpponentReady(true);
@@ -496,6 +505,42 @@ class DuelService {
 
     // ---------- Private helpers ----------
 
+    /**
+     * Whether $userId may play on $poolId now: access to the pool, the lock of pools behind
+     * outstanding required pools (as on a start without course id; a course duel was checked by
+     * resolveCoursePoolContext() when it was drawn), and no running graded exam on the pool.
+     *
+     * A live game is an answer key: every answer comes back with the correct answer id, and the
+     * score moves with each correct answer. Hiding only the answer id would leave the score, so a
+     * player with a running exam on the pool does not play there until the exam is over; the bot
+     * modes' checkAnswer() refuses the same way.
+     *
+     * The required-pool lock is checked where a player enters a game (start, join, invite,
+     * rematch). $withRequiredPools is false once the game runs (ready, state poll, answer): a
+     * league duel is started for the players, and the poll runs every second or two.
+     */
+    private function assertMayPlayPool(?int $poolId, string $userId, ?int $courseId, bool $withRequiredPools = true): void {
+        if ($poolId === null) {
+            return;
+        }
+        if (!$this->questionService->hasPoolAccess($poolId, $userId)) {
+            throw new \RuntimeException('Pool not found or no access');
+        }
+        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
+        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
+        if ($withRequiredPools && $courseId === null && !$this->questionService->hasDirectPoolAccess($poolId, $userId)
+            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+            throw new \RuntimeException('Required pools must be completed first');
+        }
+        $this->assertNoRunningExam($poolId, $userId);
+    }
+
+    private function assertNoRunningExam(int $poolId, string $userId): void {
+        if ($this->questionService->isExamActiveOnPool($poolId, $userId)) {
+            throw new \RuntimeException('Not available during active exam');
+        }
+    }
+
     private function assertParticipant(DuelSession $session, string $userId): void {
         if ($session->getCreatorUid() !== $userId && $session->getOpponentUid() !== $userId) {
             throw new \RuntimeException('You are not a participant in this duel');
@@ -563,8 +608,10 @@ class DuelService {
             }
         }
 
-        // Only questions with exactly one correct answer option: a game takes one click per
-        // question and grades it exactly (multi-select, PBQ, CLI and open questions stay out).
+        // Only single-choice questions with exactly one correct answer option: a game takes one
+        // click per question and grades it exactly (multi-select, PBQ, CLI and open questions stay
+        // out). The type condition is needed as well: an open question has exactly one correct
+        // answer row too, its model answer, which would be shown as the only answer button.
         $qb = $this->db->getQueryBuilder();
         $qb->select('q.id')
            ->from('learning_questions', 'q')
@@ -595,6 +642,11 @@ class DuelService {
         if (is_array($allowedQuestionIds)) {
             $qb->andWhere($qb->expr()->in('q.id', $qb->createNamedParameter($allowedQuestionIds, IQueryBuilder::PARAM_INT_ARRAY)));
         }
+        // 'true_false' is the old name of 'single' (QuestionService::TYPE_ALIASES); NULL counts as single.
+        $qb->andWhere($qb->expr()->orX(
+            $qb->expr()->in('q.question_type', $qb->createNamedParameter(['single', 'true_false'], IQueryBuilder::PARAM_STR_ARRAY)),
+            $qb->expr()->isNull('q.question_type'),
+        ));
         $qb->groupBy('q.id')
            ->having($qb->expr()->eq($qb->func()->count('a.id'), $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();

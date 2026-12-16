@@ -351,6 +351,33 @@ class TrainingService {
     }
 
     /**
+     * The pools a session touches. A practice exam is stored on one anchor pool (the lowest pool
+     * id of its questions) but spans the pools of its drawn question list; every other session
+     * has its one pool.
+     *
+     * @return list<int>
+     */
+    private function sessionPoolIds(array $session): array {
+        $poolIds = [(int)$session['pool_id'] => true];
+        if ($this->isPracticeSession($session)) {
+            foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($session)) as $q) {
+                $poolIds[(int)$q->getPoolId()] = true;
+            }
+        }
+        return array_keys($poolIds);
+    }
+
+    /** Whether a counting exam runs on any pool the session touches (see sessionPoolIds()). */
+    private function hasActiveExamOnSessionPools(array $session, string $userId): bool {
+        foreach ($this->sessionPoolIds($session) as $poolId) {
+            if ($this->hasActiveExamOnPool($poolId, $userId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether a question may be answered in this session. Ordinary sessions: it must belong to the
      * session's pool. A practice exam spans several pools, so its own server-drawn question list is
      * the authority — and an empty list is refused rather than read as "anything goes".
@@ -722,13 +749,26 @@ class TrainingService {
     /**
      * Owning a session is not enough to answer it or to load its live questions: the pool access
      * it was started with can be withdrawn (course membership or share removed) while the session
-     * is still open. Same rule as startSession(): owner, share recipient or course member.
+     * is still open. Same rule as startSession(): owner, share recipient or course member — for
+     * every pool the session touches, so a practice exam is not kept open by its anchor pool alone.
      */
     private function assertSessionPoolAccess(array $session, string $userId): void {
-        $poolId = (int)$session['pool_id'];
-        if (!$this->hasDirectPoolAccess($poolId, $userId) && !$this->hasCoursePoolAccess($poolId, $userId)) {
+        if (!$this->hasAccessToSessionPools($session, $userId)) {
             throw new \Exception('Pool not found or no access');
         }
+    }
+
+    private function hasAccessToSessionPools(array $session, string $userId): bool {
+        foreach ($this->sessionPoolIds($session) as $poolId) {
+            if (!$this->hasSessionPoolAccess($poolId, $userId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function hasSessionPoolAccess(int $poolId, string $userId): bool {
+        return $this->hasDirectPoolAccess($poolId, $userId) || $this->hasCoursePoolAccess($poolId, $userId);
     }
 
     public function startSession(
@@ -2377,31 +2417,54 @@ class TrainingService {
         // The note is built from the wrong answers and their solutions, so a course that withholds
         // the correct answers after a graded exam (ExamReviewLevel) gets none: it would hand them
         // out through the learner's files instead of the review.
-        if ($mode === 'exam' && $response['score_percentage'] < self::EXAM_LOW_SCORE_THRESHOLD
+        // Nor does a practice attempt whose score is withheld while a counting exam runs on one of
+        // its pools: the note would tell the score was low and write out the solutions.
+        $scoreWithheld = $this->isScoreWithheldDuringExam($session, $userId);
+        if ($mode === 'exam' && !$scoreWithheld && $response['score_percentage'] < self::EXAM_LOW_SCORE_THRESHOLD
             && $this->examReviewLevel($session) === ExamReviewLevel::FULL) {
             $response['auto_note'] = $this->tryAutoGenerateExamNote($userId, $poolId);
         }
 
-        return $this->withScoreWithheldDuringExam($response, $session, $userId);
+        return $scoreWithheld ? $this->withoutScore($response) : $response;
     }
 
     /**
-     * The completion result of a session other than an exam, while a counting exam runs on its
-     * pool: its score holds the answers taken during the exam, so the score and everything
-     * derived from it stay on the server (see getSessionStatus()). Only the response changes;
-     * the session, XP, badges and the audit log keep the real values.
+     * The completion result of a session other than a counting exam — a training or a practice
+     * attempt — while a counting exam runs on a pool it touches: its score holds the answers taken
+     * during the exam, so the score and everything derived from it (the practice verdict
+     * included) stay on the server (see getSessionStatus()). Only the response changes; the
+     * session, XP, badges and the audit log keep the real values.
      *
      * @param array<string, mixed> $response
      * @param array<string, mixed> $session
      * @return array<string, mixed>
      */
     private function withScoreWithheldDuringExam(array $response, array $session, string $userId): array {
-        if (($session['mode'] ?? 'training') === 'exam'
-            || !$this->hasActiveExamOnPool((int)$session['pool_id'], $userId)) {
-            return $response;
+        return $this->isScoreWithheldDuringExam($session, $userId) ? $this->withoutScore($response) : $response;
+    }
+
+    /** See withScoreWithheldDuringExam(); a counting exam itself never qualifies. */
+    private function isScoreWithheldDuringExam(array $session, string $userId): bool {
+        if (($session['mode'] ?? 'training') === 'exam' && !$this->isPracticeSession($session)) {
+            return false;
         }
+        return $this->hasActiveExamOnSessionPools($session, $userId);
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     * @return array<string, mixed>
+     */
+    private function withoutScore(array $response): array {
         $response['correct_answers'] = null;
         $response['score_percentage'] = null;
+        if (array_key_exists('passed', $response)) {
+            $response['passed'] = null;
+        }
+        // Session XP is counted from the correct answers (XpService::calculateSessionXp()).
+        if (array_key_exists('xp_earned', $response)) {
+            $response['xp_earned'] = null;
+        }
         if (array_key_exists('average_accuracy', $response)) {
             $response['average_accuracy'] = null;
             $response['is_personal_best'] = false;
@@ -2515,16 +2578,12 @@ class TrainingService {
         // Integer comparison: the rounded score_percentage would pass 74.6 % against 75 %.
         $response['passed'] = $total > 0 && $correct * 100 >= $passPercent * $total;
 
-        $involvedPools = [];
-        foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($session)) as $q) {
-            $involvedPools[(int)$q->getPoolId()] = true;
-        }
-        foreach (array_keys($involvedPools) as $poolId) {
-            if ($this->hasActiveExamOnPool($poolId, $userId)) {
-                $response['review'] = [];
-                $response['review_withheld'] = true;
-                return $response;
-            }
+        // Nor is it handed out for a pool the user can no longer reach (membership or share
+        // withdrawn): the review holds that pool's correct answers and explanations.
+        if ($this->hasActiveExamOnSessionPools($session, $userId) || !$this->hasAccessToSessionPools($session, $userId)) {
+            $response['review'] = [];
+            $response['review_withheld'] = true;
+            return $response;
         }
         $response['review'] = $this->getSessionReview($sessionId, $lang, true);
         $response['review_withheld'] = false;
@@ -2563,7 +2622,7 @@ class TrainingService {
         // whether it was right. The result of an exam comes with completeSession().
         $isExam = ($session['mode'] ?? 'training') === 'exam';
         $withholdScore = ($isExam && empty($session['completed_at']))
-            || (!$isExam && $this->hasActiveExamOnPool((int)$session['pool_id'], $userId));
+            || $this->isScoreWithheldDuringExam($session, $userId);
 
         $deadlineAt = $this->getExamDeadlineAt($session);
         $now = time();

@@ -258,6 +258,9 @@ final class TrainingAnswerGuardsTest extends TestCase {
         $this->assertNull($result['average_accuracy']);
         $this->assertFalse($result['is_personal_best']);
         $this->assertSame(0, $result['improvement']);
+        // Session XP is counted from the correct answers.
+        $this->assertArrayHasKey('xp_earned', $result);
+        $this->assertNull($result['xp_earned']);
     }
 
     public function testCompletingATrainingWithoutAnExamKeepsTheScore(): void {

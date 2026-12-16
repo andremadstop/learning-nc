@@ -11,6 +11,7 @@ use OCA\Learning\Db\Question;
 use OCA\Learning\Db\QuestionMapper;
 use OCA\Learning\Service\DuelService;
 use OCA\Learning\Service\GameshowService;
+use OCA\Learning\Service\LeagueService;
 use OCA\Learning\Service\PoolService;
 use OCP\AppFramework\App;
 use OCP\Server;
@@ -19,7 +20,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * Duel and gameshow take one click per question and grade it exactly: a question with several
  * correct options could never be answered right there. Their question draw must therefore keep
- * only questions with exactly one correct option. It runs against the real database because the
+ * only single-choice questions with exactly one correct option. An open question also has exactly
+ * one correct answer row (its model answer); drawn into a game, that row became the only answer
+ * button and showed the model answer before anyone answered. It runs against the real database because the
  * draw is one grouped query (GROUP BY / HAVING on a boolean join), which a fake cannot check.
  */
 final class GameQuestionSelectionTest extends TestCase {
@@ -42,6 +45,7 @@ final class GameQuestionSelectionTest extends TestCase {
 		$this->ids['single'] = $this->question('single', [true, false, false]);
 		$this->ids['multi'] = $this->question('multi', [true, true, false]);
 		$this->ids['none'] = $this->question('single', []);
+		$this->ids['open'] = $this->question('open', [true]);
 	}
 
 	protected function tearDown(): void {
@@ -58,6 +62,11 @@ final class GameQuestionSelectionTest extends TestCase {
 
 	public function testTheGameshowDrawsOnlyQuestionsWithExactlyOneCorrectOption(): void {
 		$this->assertSame([$this->ids['single']], $this->draw(GameshowService::class, [$this->poolId, 10, self::USER, null]));
+	}
+
+	/** League duels are played through DuelService as well; their draw had no filter at all. */
+	public function testTheLeagueDrawsOnlyQuestionsWithExactlyOneCorrectOption(): void {
+		$this->assertSame([$this->ids['single']], $this->draw(LeagueService::class, [$this->poolId, 10]));
 	}
 
 	/**

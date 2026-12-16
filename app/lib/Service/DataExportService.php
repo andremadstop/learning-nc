@@ -10,6 +10,7 @@ use OCA\Learning\Db\CertificateMapper;
 use OCA\Learning\Db\UserTelos;
 use OCA\Learning\Db\UserTelosMapper;
 use OCA\Learning\Service\Llm\ConsentService;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 class DataExportService {
@@ -186,7 +187,7 @@ class DataExportService {
      */
     private function exportSessions(string $userId): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('id', 'pool_id', 'mode', 'exam_kind', 'total_questions', 'correct_answers', 'started_at', 'completed_at')
+        $qb->select('id', 'pool_id', 'mode', 'exam_kind', 'total_questions', 'correct_answers', 'started_at', 'completed_at', 'question_order_json')
             ->from('learning_sessions')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->orderBy('started_at', 'DESC');
@@ -198,9 +199,13 @@ class DataExportService {
         // The score of a running counting exam is not out yet, and neither is the score of any
         // other session on its pool, finished or not: it holds the answers taken during the exam,
         // so two exports would tell whether an answer was right (same rule as exportAnswers()).
+        // A practice attempt is stored on one anchor pool but spans the pools of its question list.
         $runningExamPools = $rows === [] ? [] : array_flip(ExamLock::activePoolIds($this->db, $userId));
-        return array_map(static function (array $row) use ($runningExamPools): array {
-            $withheld = self::isOpenCountingExam($row) || isset($runningExamPools[(int)$row['pool_id']]);
+        $practicePools = $runningExamPools === [] ? [] : $this->practiceSessionPools($rows);
+        return array_map(static function (array $row) use ($runningExamPools, $practicePools): array {
+            $sessionPools = $practicePools[(int)$row['id']] ?? [(int)$row['pool_id']];
+            $withheld = self::isOpenCountingExam($row)
+                || array_intersect_key($runningExamPools, array_flip($sessionPools)) !== [];
             return [
                 'id' => (int)$row['id'],
                 'pool_id' => (int)$row['pool_id'],
@@ -214,14 +219,64 @@ class DataExportService {
     }
 
     /**
+     * The pools each practice attempt touches: its anchor pool and the pools of its question
+     * list (see TrainingService::sessionPoolIds()).
+     *
+     * @param list<array<string, mixed>> $rows learning_sessions rows with question_order_json
+     * @return array<int, list<int>> session id => pool ids, practice attempts only
+     */
+    private function practiceSessionPools(array $rows): array {
+        $questionsBySession = [];
+        foreach ($rows as $row) {
+            if (($row['mode'] ?? null) !== 'exam' || ($row['exam_kind'] ?? null) === null) {
+                continue;
+            }
+            $decoded = json_decode((string)($row['question_order_json'] ?? ''), true);
+            $questionsBySession[(int)$row['id']] = is_array($decoded) ? array_map('intval', $decoded) : [];
+        }
+        if ($questionsBySession === []) {
+            return [];
+        }
+        $poolOfQuestion = [];
+        $questionIds = array_values(array_unique(array_merge(...array_values($questionsBySession))));
+        foreach (array_chunk($questionIds, 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id', 'pool_id')
+                ->from('learning_questions')
+                ->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            foreach ($result->fetchAll() as $question) {
+                $poolOfQuestion[(int)$question['id']] = (int)$question['pool_id'];
+            }
+            $result->closeCursor();
+        }
+        $pools = [];
+        foreach ($rows as $row) {
+            $sessionId = (int)$row['id'];
+            if (!isset($questionsBySession[$sessionId])) {
+                continue;
+            }
+            $ids = [(int)$row['pool_id'] => true];
+            foreach ($questionsBySession[$sessionId] as $questionId) {
+                if (isset($poolOfQuestion[$questionId])) {
+                    $ids[$poolOfQuestion[$questionId]] = true;
+                }
+            }
+            $pools[$sessionId] = array_keys($ids);
+        }
+        return $pools;
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
     private function exportAnswers(string $userId): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('ua.question_id', 'ua.answer_id', 'ua.answer_ids', 'ua.is_correct', 'ua.answered_at', 's.id AS session_id',
-                's.pool_id', 's.mode', 's.exam_kind', 's.course_id', 's.completed_at')
+                's.pool_id', 's.mode', 's.exam_kind', 's.course_id', 's.completed_at', 'q.pool_id AS question_pool_id')
             ->from('learning_user_answers', 'ua')
             ->innerJoin('ua', 'learning_sessions', 's', $qb->expr()->eq('ua.session_id', 's.id'))
+            ->leftJoin('ua', 'learning_questions', 'q', $qb->expr()->eq('ua.question_id', 'q.id'))
             ->where($qb->expr()->eq('s.user_id', $qb->createNamedParameter($userId)))
             ->orderBy('ua.answered_at', 'DESC');
 
@@ -233,9 +288,11 @@ class DataExportService {
         }
 
         // Whether an answer was right stays out of the export where the app itself withholds it:
-        // every session on a pool with a running counting exam (the exam included), and a graded
-        // exam whose course shows the score only (ExamReviewLevel::SCORE). Otherwise one answer and
-        // one export would tell it during the exam. The own answer (answer_id) stays.
+        // every answer on a pool with a running counting exam (the exam included) — the pool of
+        // the question, since a practice attempt spans several pools and is stored on one of
+        // them —, and a graded exam whose course shows the score only (ExamReviewLevel::SCORE).
+        // Otherwise one answer and one export would tell it during the exam. The own answer
+        // (answer_id) stays.
         $runningExamPools = array_flip(ExamLock::activePoolIds($this->db, $userId));
         $withheldBySession = [];
         return array_map(function (array $row) use ($runningExamPools, &$withheldBySession): array {
@@ -244,12 +301,15 @@ class DataExportService {
                 || self::isOpenCountingExam($row)
                 || (self::isCountingExam($row)
                     && ExamReviewLevel::ofGradedExam($this->db, (int)($row['course_id'] ?? 0), (int)$row['pool_id']) === ExamReviewLevel::SCORE);
+            $questionPoolId = isset($row['question_pool_id']) ? (int)$row['question_pool_id'] : null;
+            $withheld = $withheldBySession[$sessionId]
+                || ($questionPoolId !== null && isset($runningExamPools[$questionPoolId]));
             return [
                 'session_id' => $sessionId,
                 'question_id' => (int)$row['question_id'],
                 // Multi-select, open and PBQ answers have no single answer: null, not 0.
                 'answer_id' => $row['answer_id'] === null ? null : (int)$row['answer_id'],
-                'correct' => $withheldBySession[$sessionId] ? null : (bool)$row['is_correct'],
+                'correct' => $withheld ? null : (bool)$row['is_correct'],
                 'created_at' => (int)$row['answered_at'],
                 'response' => self::exportResponse($row['answer_ids'] ?? null),
             ];

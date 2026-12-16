@@ -1753,6 +1753,9 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(FakeResult::fromFetch($this->completedPracticeSession(1, 2, 50))),
             new FakeQueryBuilder(FakeResult::fromFetchAll([])),
             new FakeQueryBuilder(FakeResult::fromFetchAll([$running])),
+            // the score check walks the attempt's pools again: 42 free, 43 with the running exam
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([$running])),
             $reviewQuery,
         ]);
         $service = $this->createService(db: $db, questionMapper: $this->practiceQuestionMapper());
@@ -1762,6 +1765,10 @@ class TrainingServiceTest extends TestCase {
         $this->assertTrue($result['review_withheld']);
         $this->assertSame([], $result['review']);
         $this->assertSame([], $reviewQuery->selects, 'the review query must never run');
+        // The score and the verdict hold the answers taken on pool 43 during its exam.
+        $this->assertNull($result['correct_answers']);
+        $this->assertNull($result['score_percentage']);
+        $this->assertNull($result['passed']);
     }
 
     /**

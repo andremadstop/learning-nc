@@ -435,6 +435,50 @@ class DataExportServiceTest extends TestCase {
         $this->assertSame(5, $sessions[8]);
     }
 
+    /**
+     * A course practice attempt spans pools 41 and 42 and is stored on its anchor pool 41 (the
+     * lowest pool id). A counting exam runs on pool 42 only: the answer to the question of pool 42
+     * and the attempt's score stay out of the export, the answer to the question of pool 41 keeps
+     * its correctness.
+     */
+    public function testTheExportOfAPracticeAttemptWithholdsWhatTouchesTheNonAnchorPoolOfARunningExam(): void {
+        $exam = ['id' => 5, 'pool_id' => 42, 'mode' => 'exam', 'exam_kind' => null, 'course_id' => 7,
+            'total_questions' => 10, 'correct_answers' => 0, 'started_at' => time() - 60, 'completed_at' => null,
+            'question_order_json' => null];
+        $practice = ['id' => 9, 'pool_id' => 41, 'mode' => 'exam', 'exam_kind' => 'practice', 'course_id' => 7,
+            'total_questions' => 2, 'correct_answers' => 2, 'started_at' => time() - 600, 'completed_at' => null,
+            'question_order_json' => '[10,20]'];
+        $answer = static fn(int $questionId, int $questionPoolId): array => [
+            'question_id' => $questionId, 'answer_id' => $questionId + 1, 'is_correct' => '1', 'answered_at' => 1760000100,
+            'session_id' => 9, 'pool_id' => 41, 'question_pool_id' => $questionPoolId, 'mode' => 'exam',
+            'exam_kind' => 'practice', 'course_id' => 7, 'completed_at' => null,
+        ];
+        $db = $this->routedDb(static function (string $table, FakeQueryBuilder $qb) use ($exam, $practice, $answer): array {
+            if ($table === 'learning_sessions') {
+                if (!in_array('id', $qb->selects, true)) {
+                    return [['pool_id' => 42, 'started_at' => $exam['started_at'], 'time_limit_seconds' => null]];
+                }
+                return [$exam, $practice];
+            }
+            if ($table === 'learning_user_answers') {
+                return [$answer(10, 41), $answer(20, 42)];
+            }
+            if ($table === 'learning_questions') {
+                return [['id' => 10, 'pool_id' => 41], ['id' => 20, 'pool_id' => 42]];
+            }
+            return [];
+        });
+        $result = $this->makeService([], db: $db)->exportForUser(self::USER);
+
+        $sessions = array_column($result['sessions'], 'score', 'id');
+        $this->assertArrayHasKey(9, $sessions);
+        $this->assertNull($sessions[9], 'the score holds the answer taken on pool 42 during its exam');
+        $correct = array_column($result['answers'], 'correct', 'question_id');
+        $this->assertArrayHasKey(20, $correct);
+        $this->assertNull($correct[20]);
+        $this->assertTrue($correct[10]);
+    }
+
     public function testTheExportOfATrainingKeepsCorrectness(): void {
         $training = ['id' => 6, 'pool_id' => 43, 'mode' => 'training', 'exam_kind' => null, 'course_id' => null,
             'total_questions' => 10, 'correct_answers' => 1, 'started_at' => time() - 60, 'completed_at' => null];

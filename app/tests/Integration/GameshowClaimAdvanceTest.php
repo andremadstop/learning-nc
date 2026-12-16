@@ -9,6 +9,8 @@ use OCA\Learning\Db\GameshowPlayer;
 use OCA\Learning\Db\GameshowPlayerMapper;
 use OCA\Learning\Db\GameshowSession;
 use OCA\Learning\Db\GameshowSessionMapper;
+use OCA\Learning\Db\Pool;
+use OCA\Learning\Db\PoolMapper;
 use OCA\Learning\Service\GameshowService;
 use OCP\AppFramework\App;
 use OCP\IDBConnection;
@@ -27,6 +29,8 @@ final class GameshowClaimAdvanceTest extends TestCase {
 	private GameshowSessionMapper $mapper;
 	/** @var int[] */
 	private array $sessionIds = [];
+	/** The pool the polling player owns: a game refuses players without access to its pool. */
+	private ?Pool $pool = null;
 
 	protected function setUp(): void {
 		$this->mapper = Server::get(GameshowSessionMapper::class);
@@ -35,6 +39,10 @@ final class GameshowClaimAdvanceTest extends TestCase {
 
 	protected function tearDown(): void {
 		$this->deleteRows();
+		if ($this->pool !== null) {
+			Server::get(PoolMapper::class)->delete($this->pool);
+			$this->pool = null;
+		}
 	}
 
 	public function testOnlyTheFirstClaimForAQuestionWins(): void {
@@ -66,7 +74,14 @@ final class GameshowClaimAdvanceTest extends TestCase {
 	public function testAPollAfterTheDeadlineMovesTheGameOnAndEndsIt(): void {
 		$service = (new App('learning'))->getContainer()->get(GameshowService::class);
 		$db = Server::get(IDBConnection::class);
-		$session = $this->insertSession('active', 0, 2);
+		$pool = new Pool();
+		$pool->setUserId('zclaim-alice');
+		$pool->setName('Claim advance pool');
+		$pool->setDescription('Integration pool');
+		$pool->setCreatedAt(time());
+		$pool->setUpdatedAt(time());
+		$this->pool = Server::get(PoolMapper::class)->insert($pool);
+		$session = $this->insertSession('active', 0, 2, (int)$this->pool->getId());
 		foreach (['zclaim-alice' => 0, 'zclaim-bob' => 1] as $uid => $slot) {
 			$player = new GameshowPlayer();
 			$player->setSessionId($session->getId());
@@ -127,10 +142,10 @@ final class GameshowClaimAdvanceTest extends TestCase {
 		$this->mapper->update($session);
 	}
 
-	private function insertSession(string $status, int $index, int $numQuestions = 3): GameshowSession {
+	private function insertSession(string $status, int $index, int $numQuestions = 3, int $poolId = 1): GameshowSession {
 		$session = new GameshowSession();
 		$session->setCode(self::CODE);
-		$session->setPoolId(1);
+		$session->setPoolId($poolId);
 		$session->setMode('sprint');
 		$session->setStatus($status);
 		$session->setMaxPlayers(5);

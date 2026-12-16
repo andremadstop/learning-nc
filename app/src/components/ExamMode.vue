@@ -410,6 +410,7 @@ import NcButton from '@nextcloud/vue/components/NcButton';
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
 import axios from '@nextcloud/axios';
+import { getCurrentUser } from '@nextcloud/auth';
 import { generateUrl } from '@nextcloud/router';
 import { showError } from '@nextcloud/dialogs';
 import { celebratePerfectSession } from '../confetti.js';
@@ -1278,8 +1279,13 @@ export default {
         if (r.data.answered && typeof r.data.answered === 'object') {
           this.restoreAnsweredState(r.data.answered);
         }
-        this.currentQuestionIndex = this.findFirstUnansweredIndex();
         this.startExamLock();
+        // Only the tab that answers the exam takes kept answers back (a read-only tab would
+        // consume them while the answering tab may still need them).
+        if (!this.lockDenied) {
+          this.restorePendingAnswers();
+        }
+        this.currentQuestionIndex = this.findFirstUnansweredIndex();
 
         // Untimed: no countdown at all — the timer would read 0 left and auto-submit after 1 s.
         if (this.isTimed) {
@@ -1360,6 +1366,56 @@ export default {
       this.openAnswerTexts = restoredOpenTexts;
       this.multiSelections = restoredMulti;
       this.pbqAnswers = restoredPbq;
+    },
+    pendingKey() {
+      return this.session ? `learning_exam_pending_${getCurrentUser()?.uid || ''}_${this.session}` : null;
+    },
+    // Answers a failed submission could not send are kept on this device, so that leaving the
+    // error screen does not lose them; the same session, resumed, takes them back.
+    savePendingAnswers() {
+      const key = this.pendingKey();
+      if (!key) return;
+      const pending = { userAnswers: {}, multiSelections: {}, openAnswerTexts: {}, pbqAnswers: {} };
+      for (const q of this.questions) {
+        if (this.submittedQuestionIds[q.id]) continue;
+        for (const field of Object.keys(pending)) {
+          if (this[field][q.id] !== undefined && this[field][q.id] !== null) {
+            pending[field][q.id] = this[field][q.id];
+          }
+        }
+      }
+      try {
+        localStorage.setItem(key, JSON.stringify(pending));
+      } catch (_e) { /* storage full or blocked: the answers stay in this tab only */ }
+    },
+    clearPendingAnswers() {
+      const key = this.pendingKey();
+      if (!key) return;
+      try {
+        localStorage.removeItem(key);
+      } catch (_e) { /* intentional */ }
+    },
+    // Takes back the answers kept for this session, only where the server stored none. Kept
+    // answers of other sessions stay: the learner may resume those exams later.
+    restorePendingAnswers() {
+      const key = this.pendingKey();
+      if (!key) return;
+      let pending;
+      try {
+        pending = JSON.parse(localStorage.getItem(key) || 'null');
+        localStorage.removeItem(key);
+      } catch (_e) {
+        return;
+      }
+      if (!pending || typeof pending !== 'object' || !pending.userAnswers) return;
+      for (const q of this.questions) {
+        if (this.userAnswers[q.id] !== undefined || pending.userAnswers[q.id] === undefined) continue;
+        for (const field of ['userAnswers', 'multiSelections', 'openAnswerTexts', 'pbqAnswers']) {
+          if (pending[field] && pending[field][q.id] !== undefined) {
+            this[field][q.id] = pending[field][q.id];
+          }
+        }
+      }
     },
     findFirstUnansweredIndex() {
       if (!Array.isArray(this.questions) || this.questions.length === 0) return 0;
@@ -1506,6 +1562,7 @@ export default {
       this.submitForceTimedOut = !!forceTimedOut
       try {
         const cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }))
+        this.clearPendingAnswers()
         this.resultsData = cr.data
         this.resultsData.timed_out = !!(cr.data.timed_out || forceTimedOut)
       } catch {
@@ -1715,6 +1772,7 @@ export default {
         if (rejected.length > 0 && !batchTimedOut && !sessionClosed) {
           // Do not complete: the refused answers would silently count as unanswered.
           this.submitRejectedIds = rejected;
+          this.savePendingAnswers();
           this.screen = 'submit-error';
           return;
         }
@@ -1725,6 +1783,7 @@ export default {
         // No result is shown that the server did not return: the answers stay in this tab and
         // the learner can send them again (the server ignores answers it already stored).
         showError(t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.'));
+        this.savePendingAnswers();
         this.screen = 'submit-error';
         return;
       } finally {
@@ -1732,6 +1791,7 @@ export default {
       }
 
       this.releaseExamLock();
+      this.clearPendingAnswers();
       this.resultsData = cr.data;
       this.resultsData.timed_out = !!(cr.data.timed_out || batchTimedOut || forceTimedOut);
 
@@ -1841,6 +1901,7 @@ export default {
       }
       this.stopStatusPolling();
       this.releaseExamLock();
+      this.clearPendingAnswers();
       useOptionalVirtuProfStore()?.setExamMode(false);
       if (this.session) {
         try {
