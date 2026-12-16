@@ -200,7 +200,7 @@ class LernprofilService {
      * PROF-03 — learning history + trend indicator.
      *
      * Returns:
-     *   history[]    — [{date, sessions_count, questions_answered, accuracy, mode_breakdown}]
+     *   history[]    — [{date, sessions_count, questions_answered, scored_questions, accuracy, mode_breakdown}]
      *   overall_trend — 'improving'|'declining'|'stable'
      *   total_sessions — int
      */
@@ -209,7 +209,7 @@ class LernprofilService {
         $cutoff = time() - ($days * 86400);
 
         $qb = $this->db->getQueryBuilder();
-        $qb->select('started_at', 'completed_at', 'total_questions', 'correct_answers', 'mode')
+        $qb->select('id', 'pool_id', 'exam_kind', 'question_order_json', 'started_at', 'completed_at', 'total_questions', 'correct_answers', 'mode')
            ->from('learning_sessions')
            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
            ->andWhere($qb->expr()->isNotNull('completed_at'))
@@ -224,6 +224,12 @@ class LernprofilService {
         $sessions = array_reverse($result->fetchAll());
         $result->closeCursor();
 
+        // While a graded exam runs, no session on its pools counts towards the accuracy, finished
+        // or not: one taken during the exam would tell whether an answer was right (same rule as
+        // the data export). A practice attempt spans the pools of its question list.
+        $runningExamPools = $sessions === [] ? [] : array_flip($this->getOpenGradedExamPoolIds($userId));
+        $practicePools = $runningExamPools === [] ? [] : ExamLock::practiceSessionPools($this->db, $sessions);
+
         // Group by date
         $byDate = [];
         $allAccuracies = [];
@@ -235,6 +241,7 @@ class LernprofilService {
                     'sessions_count' => 0,
                     'questions_answered' => 0,
                     'correct_answers' => 0,
+                    'scored_questions' => 0,
                     'mode_breakdown' => ['training' => 0, 'exam' => 0],
                 ];
             }
@@ -243,20 +250,28 @@ class LernprofilService {
 
             $byDate[$date]['sessions_count']++;
             $byDate[$date]['questions_answered'] += $totalQ;
-            $byDate[$date]['correct_answers'] += $correct;
 
             $mode = in_array($s['mode'], ['training', 'exam'], true) ? $s['mode'] : 'training';
             $byDate[$date]['mode_breakdown'][$mode]++;
 
+            if ($runningExamPools !== []) {
+                $sessionPools = $practicePools[(int)$s['id']] ?? [(int)$s['pool_id']];
+                if (array_intersect_key($runningExamPools, array_flip($sessionPools)) !== []) {
+                    continue;
+                }
+            }
+            $byDate[$date]['correct_answers'] += $correct;
+            $byDate[$date]['scored_questions'] += $totalQ;
             if ($totalQ > 0) {
                 $allAccuracies[] = $correct * 1.0 / $totalQ;
             }
         }
 
-        // Compute per-day accuracy and clean up temp field
+        // Compute per-day accuracy and clean up the temp field. scored_questions stays: it is what
+        // the accuracy is taken over (questions_answered minus the withheld sessions).
         $history = [];
         foreach ($byDate as $day) {
-            $qa = (int)$day['questions_answered'];
+            $qa = (int)$day['scored_questions'];
             $ca = (int)$day['correct_answers'];
             $day['accuracy'] = $qa > 0 ? round($ca * 1.0 / $qa * 100, 1) : 0.0;
             unset($day['correct_answers']);
@@ -753,8 +768,12 @@ class LernprofilService {
         // One query per pool with its own limit: a single query capped at count($poolIds) * 10
         // let one busy pool fill the whole limit and left the other pools without sessions
         // (audit #78). A learner has few pools; a window function is not portable to every engine.
+        // A pool with a running graded exam has no training accuracy while the exam runs: a
+        // training session taken meanwhile would tell whether an answer was right (see
+        // getLernhistorie()).
+        $runningExamPools = $this->getOpenGradedExamPoolIds($userId);
         $byPool = [];
-        foreach (array_values(array_unique(array_map('intval', $poolIds))) as $pid) {
+        foreach (array_values(array_diff(array_unique(array_map('intval', $poolIds)), $runningExamPools)) as $pid) {
             $qb = $this->db->getQueryBuilder();
             $qb->select('pool_id', 'correct_answers', 'total_questions', 'completed_at')
                ->from('learning_sessions')

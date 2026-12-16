@@ -445,8 +445,9 @@ describe('ExamMode — submitting the answers', () => {
 		expect(again.multiSelections).toEqual({ 2: [20, 21] })
 		expect(again.openAnswerTexts).toEqual({ 3: 'my text' })
 		expect(again.pbqAnswers).toEqual({ 5: { a: 'x' } })
-		// Restored once, then held in the component only.
-		expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toEqual([])
+		// Restoring keeps the kept answers: only a confirmed completion or an abort removes them,
+		// so a tab that is closed after restoring loses nothing.
+		expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toHaveLength(1)
 
 		routePost({
 			[BATCH]: (body) => ({ data: body.answers.map((a) => ({ questionId: a.questionId, recorded: true, suppressed: true })) }),
@@ -461,6 +462,7 @@ describe('ExamMode — submitting the answers', () => {
 			{ questionId: 3, answerText: 'my text' },
 		])
 		expect(again.screen).toBe('results')
+		expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toEqual([])
 	})
 
 	it('a restored answer does not replace the one the server stored', async () => {
@@ -536,6 +538,120 @@ describe('ExamMode — submitting the answers', () => {
 		first.app.unmount()
 		first.host.remove()
 	})
+	it('a read-only tab that takes the exam over later takes the kept answers back and sends them', async () => {
+		vi.useFakeTimers()
+		try {
+			const questions = [singleChoice(1), singleChoice(2), singleChoice(3)]
+			const vm = await mountAndStart(questions)
+			vm.userAnswers[1] = 10
+			vm.userAnswers[2] = 21
+			failBatch()
+			await vm.finishExam()
+			expect(vm.screen).toBe('submit-error')
+
+			// A second tab opens the same exam while the failed one still holds it: read-only.
+			const first = { app, host }
+			const second = await mountAndStart(questions, {})
+			expect(second.lockDenied).toBe(true)
+			expect(second.userAnswers).toEqual({})
+			expect(second.currentQuestionIndex).toBe(0)
+
+			// The learner closes the failed tab; the second one takes the exam over at its next heartbeat.
+			first.app.unmount()
+			first.host.remove()
+			await vi.advanceTimersByTimeAsync(5000)
+			expect(second.lockDenied).toBe(false)
+			expect(second.userAnswers).toEqual({ 1: 10, 2: 21 })
+			expect(second.currentQuestionIndex).toBe(2)
+			// The takeover happens without the learner; the kept answers stay until a completion.
+			expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toHaveLength(1)
+
+			routePost({
+				[BATCH]: (body) => ({ data: body.answers.map((a) => ({ questionId: a.questionId, recorded: true, suppressed: true })) }),
+				[COMPLETE]: () => ({ data: completeResult }),
+			})
+			await second.finishExam()
+			const [[, body]] = callsTo(BATCH)
+			expect(body.answers).toEqual([{ questionId: 1, answerId: 10 }, { questionId: 2, answerId: 21 }])
+			expect(second.screen).toBe('results')
+			expect(Object.keys(localStorage).filter((k) => k.startsWith('learning_exam_pending_'))).toEqual([])
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it('a changed PBQ answer that was not confirmed yet comes back too', async () => {
+		const pbq = { id: 5, text: 'Order the steps', question_type: 'pbq', pbq_subtype: 'ranking', answers: [] }
+		const questions = [pbq, singleChoice(1)]
+		const vm = await mountAndStart(questions)
+		vm.pbqAnswers[5] = { a: 'x' }
+		vm.userAnswers[1] = 10
+		failBatch()
+		await vm.finishExam()
+		const [[, failedBody]] = callsTo(BATCH)
+		expect(failedBody.answers).toEqual([{ questionId: 5, pbqAnswers: { a: 'x' } }, { questionId: 1, answerId: 10 }])
+		app.unmount()
+		host.remove()
+		app = null
+
+		vi.clearAllMocks()
+		const again = await mountAndStart(questions, {})
+		expect(again.pbqAnswers).toEqual({ 5: { a: 'x' } })
+		routePost({
+			[BATCH]: (body) => ({ data: body.answers.map((a) => ({ questionId: a.questionId, recorded: true, suppressed: true })) }),
+			[COMPLETE]: () => ({ data: completeResult }),
+		})
+		await again.finishExam()
+		const [[, body]] = callsTo(BATCH)
+		expect(body.answers).toEqual([{ questionId: 5, pbqAnswers: { a: 'x' } }, { questionId: 1, answerId: 10 }])
+	})
+
+	it('a kept PBQ draft does not replace the PBQ answer the server stored', async () => {
+		const pbq = { id: 5, text: 'Order the steps', question_type: 'pbq', pbq_subtype: 'ranking', answers: [] }
+		const vm = await mountAndStart([pbq])
+		vm.pbqAnswers[5] = { a: 'draft' }
+		failBatch()
+		await vm.finishExam()
+		app.unmount()
+		host.remove()
+		app = null
+
+		const again = await mountAndStart([pbq], { 5: { pbq: true, answers: { a: 'stored' } } })
+		expect(again.pbqAnswers).toEqual({ 5: { a: 'stored' } })
+	})
+
+	it('answers the learner gave up after a refusal are not kept', async () => {
+		const questions = [singleChoice(1), singleChoice(2)]
+		const vm = await mountAndStart(questions)
+		vm.userAnswers[1] = 10
+		vm.userAnswers[2] = 21
+		routePost({
+			[BATCH]: (body) => ({ data: body.answers.map((a) => (a.questionId === 2 ? { questionId: 2, error: 'Invalid answer' } : { questionId: a.questionId, recorded: true, suppressed: true })) }),
+		})
+		await vm.finishExam()
+		expect(vm.submitRejectedIds).toEqual([2])
+		expect(vm.screen).toBe('submit-error')
+
+		// "Submit without": this submission fails on the network.
+		routePost({
+			[BATCH]: () => ({ data: [] }),
+			[COMPLETE]: () => {
+				const err = new Error('Network Error')
+				throw err
+			},
+		})
+		vm.submitWithoutRejected()
+		await vi.waitFor(() => expect(vm.isLoading).toBe(false))
+		expect(vm.screen).toBe('submit-error')
+		app.unmount()
+		host.remove()
+		app = null
+
+		// Question 1 is stored on the server; question 2 was given up and stays unanswered.
+		const again = await mountAndStart(questions, { 1: 10 })
+		expect(again.userAnswers).toEqual({ 1: 10 })
+	})
+
 	it('starting another exam in between does not drop the answers kept for the first one', async () => {
 		const vm = await mountAndStart([singleChoice(1)])
 		vm.userAnswers[1] = 10

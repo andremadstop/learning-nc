@@ -412,8 +412,10 @@ PROMPT;
                 if ($date >= $week['start'] && $date <= $week['end']) {
                     $week['sessions']  += (int)($day['sessions_count'] ?? 0);
                     $week['questions'] += (int)($day['questions_answered'] ?? 0);
-                    // Reconstruct correct count from accuracy (approximately)
-                    $qa  = (int)($day['questions_answered'] ?? 0);
+                    // Reconstruct correct count from accuracy (approximately). The accuracy is
+                    // taken over the scored questions only (sessions on a pool with a running
+                    // graded exam are left out of it).
+                    $qa  = (int)($day['scored_questions'] ?? $day['questions_answered'] ?? 0);
                     $acc = (float)($day['accuracy'] ?? 0);
                     $week['total_q']   += $qa;
                     $week['correct_q'] += (int)round($qa * $acc / 100.0);

@@ -3089,6 +3089,7 @@
         "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.": "Вопросы выбираются случайным образом из всех пулов этого курса, при каждой попытке заново. Обратная связь только в конце, затем разбор с объяснениями. Пробные экзамены не учитываются для сертификата.",
         "Start practice exam": "Начать пробный экзамен",
         "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished.": "Разбор скрыт, пока у вас в этом курсе идёт экзамен, потому что он показал бы ответы. Он снова станет доступен, когда этот экзамен закончится.",
+        "The result is not shown while an exam on these questions is running.": "Результат не показывается, пока идёт экзамен по этим вопросам.",
         "Zeitlimit (Minuten, 0 = ohne Zeitlimit)": "Ограничение времени (минуты, 0 = без ограничения)",
         "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%": "Вопросы: {questions} · лимит времени: {minutes} мин · проходной балл: {percent} %",
         "Questions: {questions} · no time limit · pass mark: {percent}%": "Вопросы: {questions} · без ограничения времени · проходной балл: {percent} %",

@@ -3089,6 +3089,7 @@ OC.L10N.register(
     "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate." : "Les questions sont tirées au hasard dans tous les pools de ce cours, avec une nouvelle sélection à chaque tentative. Aucun retour avant la fin, puis une correction avec explications. Les examens blancs ne comptent pas pour le certificat.",
     "Start practice exam" : "Commencer l'examen blanc",
     "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished." : "La correction est masquée tant qu'un examen est en cours pour vous dans ce cours, car elle révélerait les réponses. Elle sera de nouveau disponible une fois cet examen terminé.",
+    "The result is not shown while an exam on these questions is running." : "Le résultat n'est pas affiché tant qu'un examen portant sur ces questions est en cours.",
     "Zeitlimit (Minuten, 0 = ohne Zeitlimit)" : "Limite de temps (minutes, 0 = sans limite)",
     "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%" : "Questions : {questions} · limite de temps : {minutes} min · seuil : {percent} %",
     "Questions: {questions} · no time limit · pass mark: {percent}%" : "Questions : {questions} · sans limite de temps · seuil : {percent} %",

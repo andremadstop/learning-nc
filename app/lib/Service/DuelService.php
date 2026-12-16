@@ -343,6 +343,11 @@ class DuelService {
         // A rematch draws new questions from the pool and starts at once: the same checks as a
         // new duel, for the player asking now (the pool may be closed to them since the last one).
         $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
+        // Before the existing-rematch shortcut: joining one would wait forever as well.
+        $this->assertOtherPlayerAvailable(
+            $session->getPoolId(),
+            $session->getCreatorUid() === $userId ? $session->getOpponentUid() : $session->getCreatorUid()
+        );
 
         // If a rematch already exists (other player requested first), return it
         $existingCode = $this->findPendingRematch($session);
@@ -412,6 +417,7 @@ class DuelService {
 
         $session = $this->sessionMapper->findById((int)$invite->getDuelSessionId());
         $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
+        $this->assertOtherPlayerAvailable($session->getPoolId(), $invite->getInviterUid());
         if ($session->getStatus() === 'invited') {
             $session->setCreatorReady(true);
             $session->setOpponentReady(true);
@@ -538,6 +544,21 @@ class DuelService {
     private function assertNoRunningExam(int $poolId, string $userId): void {
         if ($this->questionService->isExamActiveOnPool($poolId, $userId)) {
             throw new \RuntimeException('Not available during active exam');
+        }
+    }
+
+    /**
+     * Rematch and accepted invite start the duel at once. A partner with a running exam on the
+     * pool is refused on every poll and so never polls; the forfeit needs one poll of theirs, so
+     * the other player would wait without end. The message does not say why: the partner's exam
+     * is not the other player's business.
+     */
+    private function assertOtherPlayerAvailable(?int $poolId, ?string $otherUid): void {
+        if ($poolId === null || $otherUid === null || $otherUid === '') {
+            return;
+        }
+        if ($this->questionService->isExamActiveOnPool($poolId, $otherUid)) {
+            throw new \RuntimeException('Opponent not available');
         }
     }
 

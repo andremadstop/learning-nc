@@ -40,6 +40,8 @@ class TrainingService {
     private VideoProgressService $videoProgressService;
     private TelosService $telosService;
     private RichFeedbackService $richFeedbackService;
+    /** @var array<int, list<int>> practice session id => its pools, per request (sessionPoolIds()) */
+    private array $practiceSessionPoolIds = [];
 
     /** GitHub #47: exam time per question when the course sets the count but no minutes (= ExamMode.vue). */
     public const EXAM_SECONDS_PER_QUESTION = 90;
@@ -358,13 +360,24 @@ class TrainingService {
      * @return list<int>
      */
     private function sessionPoolIds(array $session): array {
-        $poolIds = [(int)$session['pool_id'] => true];
-        if ($this->isPracticeSession($session)) {
-            foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($session)) as $q) {
-                $poolIds[(int)$q->getPoolId()] = true;
-            }
+        if (!$this->isPracticeSession($session)) {
+            return [(int)$session['pool_id']];
         }
-        return array_keys($poolIds);
+        // One completion or status read asks several times; the question list of a session is
+        // fixed once it is drawn.
+        $sessionId = (int)($session['id'] ?? 0);
+        if ($sessionId > 0 && isset($this->practiceSessionPoolIds[$sessionId])) {
+            return $this->practiceSessionPoolIds[$sessionId];
+        }
+        $poolIds = [(int)$session['pool_id'] => true];
+        foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($session)) as $q) {
+            $poolIds[(int)$q->getPoolId()] = true;
+        }
+        $poolIds = array_keys($poolIds);
+        if ($sessionId > 0) {
+            $this->practiceSessionPoolIds[$sessionId] = $poolIds;
+        }
+        return $poolIds;
     }
 
     /** Whether a counting exam runs on any pool the session touches (see sessionPoolIds()). */
@@ -1123,7 +1136,13 @@ class TrainingService {
             if (!$timeoutInfo['timed_out'] && $timeoutInfo['past_deadline']) {
                 throw new \Exception('Exam timed out');
             }
-            if (!$timeoutInfo['timed_out']) {
+            if (!$timeoutInfo['timed_out'] && !$this->hasAccessToSessionPools($timeoutInfo['session'], $userId)) {
+                // A pool of the attempt is no longer reachable (taken out of the course, say): its
+                // answers are refused, so the attempt could never be finished, and resuming it
+                // would lock the learner out of practice for good. It is discarded like an abort
+                // (it never counts) and a new one is drawn from the course as it is now.
+                $this->abortSession((int)$active['id'], $userId);
+            } elseif (!$timeoutInfo['timed_out']) {
                 // The attempt was drawn earlier; a pool may have left the course since. Its own
                 // pools are what the oracle guard has to look at.
                 foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($timeoutInfo['session'])) as $q) {
@@ -2464,6 +2483,11 @@ class TrainingService {
         // Session XP is counted from the correct answers (XpService::calculateSessionXp()).
         if (array_key_exists('xp_earned', $response)) {
             $response['xp_earned'] = null;
+        }
+        // So does the level change: near a level boundary it shows how much XP the session brought.
+        if (array_key_exists('level_before', $response)) {
+            $response['level_before'] = null;
+            $response['level_after'] = null;
         }
         if (array_key_exists('average_accuracy', $response)) {
             $response['average_accuracy'] = null;

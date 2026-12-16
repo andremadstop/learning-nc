@@ -3089,6 +3089,7 @@ OC.L10N.register(
     "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate." : "تُسحب الأسئلة عشوائيًا من جميع مجموعات الأسئلة في هذه الدورة، باختيار جديد في كل محاولة. لا توجد ملاحظات حتى النهاية، ثم مراجعة مع الشروح. لا تُحتسب الاختبارات التجريبية للشهادة.",
     "Start practice exam" : "ابدأ الاختبار التجريبي",
     "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished." : "المراجعة مخفية ما دام لديك اختبار جارٍ في هذه الدورة، لأنها ستكشف الإجابات. ستتوفر مجددًا بعد انتهاء ذلك الاختبار.",
+    "The result is not shown while an exam on these questions is running." : "لا تُعرض النتيجة ما دام هناك اختبار جارٍ على هذه الأسئلة.",
     "Zeitlimit (Minuten, 0 = ohne Zeitlimit)" : "الحد الزمني (بالدقائق، 0 = بدون حد زمني)",
     "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%" : "الأسئلة: {questions} · الحد الزمني: {minutes} د · درجة النجاح: {percent}%",
     "Questions: {questions} · no time limit · pass mark: {percent}%" : "الأسئلة: {questions} · بدون حد زمني · درجة النجاح: {percent}%",

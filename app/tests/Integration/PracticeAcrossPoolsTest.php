@@ -5,6 +5,7 @@ namespace OCA\Learning\Tests\Integration;
 
 use OCA\Learning\Service\DataExportService;
 use OCA\Learning\Service\LeitnerService;
+use OCA\Learning\Service\LernprofilService;
 use OCA\Learning\Service\TrainingService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -106,6 +107,12 @@ final class PracticeAcrossPoolsTest extends TestCase {
 		// The XP of an exam-mode attempt grows with every correct answer.
 		$this->assertArrayHasKey('xp_earned', $result);
 		$this->assertNull($result['xp_earned']);
+		// So does the level change: near a level boundary it tells how much XP, so how many
+		// correct answers, the attempt brought.
+		$this->assertArrayHasKey('level_before', $result);
+		$this->assertNull($result['level_before']);
+		$this->assertArrayHasKey('level_after', $result);
+		$this->assertNull($result['level_after']);
 
 		$again = $this->training->completeSession($sessionId, self::LEARNER);
 		$this->assertNull($again['correct_answers']);
@@ -150,6 +157,77 @@ final class PracticeAcrossPoolsTest extends TestCase {
 		$result = $this->training->completeSession($sessionId, self::LEARNER);
 		$this->assertSame([], $result['review'], 'the review holds the answers of the withdrawn pool');
 		$this->assertTrue($result['review_withheld']);
+	}
+
+	// ─── a pool of the open attempt leaves the course ─────────────────────────
+
+	public function testAnOpenAttemptWithAPoolThatLeftTheCourseIsReplacedByANewDraw(): void {
+		$staleId = $this->startPracticeWithBothQuestions();
+		$this->answerRight($staleId, $this->anchorPool);
+		// The instructor takes pool B out of the course; the learner stays a member.
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete('learning_course_pools')
+			->where($qb->expr()->eq('course_id', $qb->createNamedParameter($this->courseId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->eq('pool_id', $qb->createNamedParameter($this->otherPool, IQueryBuilder::PARAM_INT)))
+			->executeStatement();
+
+		$start = $this->training->startPracticeExam($this->courseId, self::LEARNER);
+
+		$newId = (int)$start['session_id'];
+		$this->assertNotSame($staleId, $newId, 'the attempt that can no longer be answered is not resumed');
+		$this->assertSame([], $this->ids('learning_sessions', 'id', [$staleId], 'int'), 'the stale attempt is discarded');
+		$this->assertSame(0, $this->countAnswers($staleId));
+		$this->answerRight($newId, $this->anchorPool);
+		$result = $this->training->completeSession($newId, self::LEARNER);
+		$this->assertSame(1, $result['correct_answers']);
+	}
+
+	// ─── learning history and profile: no accuracy of the exam pools ──────────
+
+	public function testTheLearningHistoryLeavesOutTheAccuracyOfSessionsOnARunningExamPool(): void {
+		$practiceId = $this->startPracticeWithBothQuestions();
+		$this->answerRight($practiceId, $this->anchorPool);
+		$this->answerRight($practiceId, $this->otherPool);
+		$this->training->completeSession($practiceId, self::LEARNER);
+		// An unrelated pool with a training session that got half right.
+		$unrelated = $this->pool('C');
+		$this->insert('learning_sessions', [
+			'pool_id' => $unrelated, 'user_id' => self::LEARNER, 'mode' => 'training',
+			'started_at' => time() - 60, 'completed_at' => time(), 'total_questions' => 2, 'correct_answers' => 1,
+		]);
+		$profile = Server::get(LernprofilService::class);
+		$this->assertSame(75.0, $this->todayOf($profile->getLernhistorie(self::LEARNER, 7))['accuracy']);
+
+		// The exam runs on pool B, not on the anchor pool the attempt is stored on.
+		$this->openGradedExam($this->otherPool);
+
+		$today = $this->todayOf($profile->getLernhistorie(self::LEARNER, 7));
+		$this->assertSame(50.0, $today['accuracy'], 'only the unrelated session counts');
+		$this->assertSame(2, $today['sessions_count']);
+		$this->assertSame(4, $today['questions_answered']);
+		$this->assertSame(2, $today['scored_questions']);
+	}
+
+	public function testTheProfileLeavesOutTheTrainingAccuracyOfARunningExamPool(): void {
+		foreach ([$this->anchorPool, $this->otherPool] as $poolId) {
+			$this->insert('learning_sessions', [
+				'pool_id' => $poolId, 'user_id' => self::LEARNER, 'mode' => 'training',
+				'started_at' => time() - 60, 'completed_at' => time(), 'total_questions' => 2, 'correct_answers' => 2,
+			]);
+		}
+		$profile = Server::get(LernprofilService::class);
+		$profile->invalidateCache(self::LEARNER);
+		$this->assertSame(1, $this->profilePool($profile, $this->otherPool)['training_sessions']);
+
+		$this->openGradedExam($this->otherPool);
+		$profile->invalidateCache(self::LEARNER);
+
+		$pool = $this->profilePool($profile, $this->otherPool);
+		$this->assertSame(0, $pool['training_sessions']);
+		$this->assertSame(0.0, $pool['training_accuracy']);
+		$other = $this->profilePool($profile, $this->anchorPool);
+		$this->assertSame(1, $other['training_sessions'], 'a pool without a running exam keeps its sessions');
+		$this->assertSame(100.0, $other['training_accuracy']);
 	}
 
 	// ─── Leitner: existing cards, then a required pool becomes outstanding ────
@@ -200,6 +278,20 @@ final class PracticeAcrossPoolsTest extends TestCase {
 		$this->assertSame($this->anchorPool, (int)$row['pool_id'], 'the attempt is stored on the lowest pool id');
 		$this->assertEqualsCanonicalizing(array_values($this->questionOfPool), json_decode((string)$row['question_order_json'], true));
 		return $sessionId;
+	}
+
+	/** @return array<string, mixed> */
+	private function todayOf(array $history): array {
+		$days = array_column($history['history'], null, 'date');
+		$this->assertArrayHasKey(date('Y-m-d'), $days);
+		return $days[date('Y-m-d')];
+	}
+
+	/** @return array<string, mixed> */
+	private function profilePool(LernprofilService $profile, int $poolId): array {
+		$pools = array_column($profile->aggregateProfile(self::LEARNER)['pools'], null, 'pool_id');
+		$this->assertArrayHasKey($poolId, $pools);
+		return $pools[$poolId];
 	}
 
 	private function forgetRequestMemos(LeitnerService $leitner): void {

@@ -167,23 +167,26 @@
 
       <div v-if="resultsData" class="results-summary">
         <div class="result-banner" :class="resultBannerClass">
-          <div v-if="scoreOnlyResult" class="result-banner__status">{{ t('learning', 'Prüfung beendet') }}</div>
+          <div v-if="scoreWithheld" class="result-banner__status" data-test="score-withheld">{{ t('learning', 'The result is not shown while an exam on these questions is running.') }}</div>
+          <div v-else-if="scoreOnlyResult" class="result-banner__status">{{ t('learning', 'Prüfung beendet') }}</div>
           <div v-else class="result-banner__status">{{ passedExam ? t('learning', 'Passed') : t('learning', 'Not passed') }}</div>
-          <div v-if="usesPercentScore" class="result-banner__scaled-score">
-            <span ref="examScoreNumber">{{ resultsData.score_percentage }}</span>%
-          </div>
-          <div v-else class="result-banner__scaled-score">
-            <span ref="examScoreNumber">{{ scaledExamScore }}</span>/<span>{{ examMaxScore }}</span>
-          </div>
-          <div v-if="isPracticeResult" class="result-banner__threshold">
-            {{ t('learning', 'Pass mark: {percent}%', { percent: resultsData.pass_percent }) }}
-          </div>
-          <div v-else-if="coursePassMarkApplies" class="result-banner__threshold">
-            {{ t('learning', 'Pass mark: {percent}%', { percent: coursePassMark.threshold }) }}
-          </div>
-          <div v-else-if="!scoreOnlyResult" class="result-banner__threshold">
-            {{ t('learning', 'Passing score: {score}/{max}', { score: examPassScore, max: examMaxScore }) }}
-          </div>
+          <template v-if="!scoreWithheld">
+            <div v-if="usesPercentScore" class="result-banner__scaled-score">
+              <span ref="examScoreNumber">{{ resultsData.score_percentage }}</span>%
+            </div>
+            <div v-else class="result-banner__scaled-score">
+              <span ref="examScoreNumber">{{ scaledExamScore }}</span>/<span>{{ examMaxScore }}</span>
+            </div>
+            <div v-if="isPracticeResult" class="result-banner__threshold">
+              {{ t('learning', 'Pass mark: {percent}%', { percent: resultsData.pass_percent }) }}
+            </div>
+            <div v-else-if="coursePassMarkApplies" class="result-banner__threshold">
+              {{ t('learning', 'Pass mark: {percent}%', { percent: coursePassMark.threshold }) }}
+            </div>
+            <div v-else-if="!scoreOnlyResult" class="result-banner__threshold">
+              {{ t('learning', 'Passing score: {score}/{max}', { score: examPassScore, max: examMaxScore }) }}
+            </div>
+          </template>
         </div>
 
         <!-- GitHub #35: what this attempt means for the course certificate -->
@@ -202,11 +205,11 @@
         </NcNoteCard>
 
         <div class="stats-grid">
-          <div class="stat-item">
+          <div v-if="!scoreWithheld" class="stat-item">
             <div class="stat-value">{{ resultsData.correct_answers }} / {{ resultsData.total_questions }}</div>
             <div class="stat-label">{{ t('learning', 'Correct answers') }}</div>
           </div>
-          <div class="stat-item">
+          <div v-if="!scoreWithheld" class="stat-item">
             <div class="stat-value">{{ resultsData.score_percentage }}%</div>
             <div class="stat-label">{{ t('learning', 'Score') }}</div>
           </div>
@@ -748,6 +751,11 @@ export default {
     reviewWithheld() {
       return !!this.resultsData && this.resultsData.review_withheld === true
     },
+    // The server keeps the score of a practice attempt to itself while a graded exam runs on one
+    // of its pools: no score, no verdict.
+    scoreWithheld() {
+      return !!this.resultsData && this.resultsData.score_percentage === null
+    },
     scaledExamScore() {
       if (!this.resultsData || !this.resultsData.total_questions) {
         return 0;
@@ -995,7 +1003,7 @@ export default {
       return this.setupWaitSeconds > 0 ? formatNextStart(this.setupNextStartAt, this.setupNowSeconds, this.setupClockOffset) : ''
     },
     resultBannerClass() {
-      if (this.scoreOnlyResult) return 'result-banner--neutral';
+      if (this.scoreWithheld || this.scoreOnlyResult) return 'result-banner--neutral';
       return this.passedExam ? 'result-banner--passed' : 'result-banner--failed';
     },
     isCurrentMulti() {
@@ -1377,7 +1385,8 @@ export default {
       if (!key) return;
       const pending = { userAnswers: {}, multiSelections: {}, openAnswerTexts: {}, pbqAnswers: {} };
       for (const q of this.questions) {
-        if (this.submittedQuestionIds[q.id]) continue;
+        // Answers the learner chose to leave out after a refusal are not taken back later.
+        if (this.submittedQuestionIds[q.id] || this.givenUpQuestionIds[q.id]) continue;
         for (const field of Object.keys(pending)) {
           if (this[field][q.id] !== undefined && this[field][q.id] !== null) {
             pending[field][q.id] = this[field][q.id];
@@ -1402,16 +1411,20 @@ export default {
       if (!key) return;
       let pending;
       try {
+        // Read only: a confirmed completion or an abort removes them (clearPendingAnswers), so a
+        // tab closed after restoring, or taken over in the background, loses nothing.
         pending = JSON.parse(localStorage.getItem(key) || 'null');
-        localStorage.removeItem(key);
       } catch (_e) {
         return;
       }
-      if (!pending || typeof pending !== 'object' || !pending.userAnswers) return;
+      if (!pending || typeof pending !== 'object') return;
+      const fields = ['userAnswers', 'multiSelections', 'openAnswerTexts', 'pbqAnswers'];
       for (const q of this.questions) {
-        if (this.userAnswers[q.id] !== undefined || pending.userAnswers[q.id] === undefined) continue;
-        for (const field of ['userAnswers', 'multiSelections', 'openAnswerTexts', 'pbqAnswers']) {
-          if (pending[field] && pending[field][q.id] !== undefined) {
+        // An answer the server stored wins. A question with only a draft (e.g. a changed PBQ
+        // answer that was not confirmed, which the failed submission sent anyway) comes back too.
+        if (this.userAnswers[q.id] !== undefined) continue;
+        for (const field of fields) {
+          if (pending[field] && typeof pending[field] === 'object' && pending[field][q.id] !== undefined) {
             this[field][q.id] = pending[field][q.id];
           }
         }
@@ -1488,7 +1501,14 @@ export default {
         } catch (_e) { /* intentional */ }
       }
       localStorage.setItem(key, JSON.stringify({ tabId: this.tabLockId, ts: now }))
+      const takenOver = this.lockDenied
       this.lockDenied = false
+      // This tab was read-only and now answers the exam (the other tab was closed): it takes
+      // back the answers a failed submission there kept, as a fresh start would.
+      if (takenOver && this.screen === 'exam') {
+        this.restorePendingAnswers()
+        this.currentQuestionIndex = this.findFirstUnansweredIndex()
+      }
       return true
     },
     startExamLock() {
@@ -1553,6 +1573,9 @@ export default {
         this.timerInterval = null
       }
       this.stopStatusPolling()
+      // The server already closed the session: kept answers can never be sent. Drop them before
+      // the lock is released, so no other tab takes the exam over and restores them meanwhile.
+      this.clearPendingAnswers()
       this.releaseExamLock()
       this.examEndTime = Math.floor(Date.now() / 1000)
       this.screen = 'results'
@@ -1562,7 +1585,6 @@ export default {
       this.submitForceTimedOut = !!forceTimedOut
       try {
         const cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }))
-        this.clearPendingAnswers()
         this.resultsData = cr.data
         this.resultsData.timed_out = !!(cr.data.timed_out || forceTimedOut)
       } catch {
@@ -1863,7 +1885,7 @@ export default {
         if (this.resultsData && this.resultsData.score_percentage >= 90) {
           celebratePerfectSession();
         }
-        if (this.resultsData && this.resultsData.score_percentage < 60) {
+        if (this.resultsData && !this.scoreWithheld && this.resultsData.score_percentage < 60) {
           this.emitVirtuProf('exam-low-score');
         }
         // TRIG-01: If server auto-generated a weakness note (score <70%), show VirtuProf hint
@@ -1872,7 +1894,7 @@ export default {
         }
         // countUp animation
         this.$nextTick(() => {
-          if (this.$refs.examScoreNumber && this.resultsData) {
+          if (this.$refs.examScoreNumber && this.resultsData && !this.scoreWithheld) {
             countUp(this.$refs.examScoreNumber, this.usesPercentScore ? this.resultsData.score_percentage : this.scaledExamScore, 1200);
           }
         });

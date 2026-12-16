@@ -10,7 +10,6 @@ use OCA\Learning\Db\CertificateMapper;
 use OCA\Learning\Db\UserTelos;
 use OCA\Learning\Db\UserTelosMapper;
 use OCA\Learning\Service\Llm\ConsentService;
-use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 class DataExportService {
@@ -201,7 +200,7 @@ class DataExportService {
         // so two exports would tell whether an answer was right (same rule as exportAnswers()).
         // A practice attempt is stored on one anchor pool but spans the pools of its question list.
         $runningExamPools = $rows === [] ? [] : array_flip(ExamLock::activePoolIds($this->db, $userId));
-        $practicePools = $runningExamPools === [] ? [] : $this->practiceSessionPools($rows);
+        $practicePools = $runningExamPools === [] ? [] : ExamLock::practiceSessionPools($this->db, $rows);
         return array_map(static function (array $row) use ($runningExamPools, $practicePools): array {
             $sessionPools = $practicePools[(int)$row['id']] ?? [(int)$row['pool_id']];
             $withheld = self::isOpenCountingExam($row)
@@ -216,55 +215,6 @@ class DataExportService {
                 'completed_at' => $row['completed_at'] !== null ? (int)$row['completed_at'] : null,
             ];
         }, $rows);
-    }
-
-    /**
-     * The pools each practice attempt touches: its anchor pool and the pools of its question
-     * list (see TrainingService::sessionPoolIds()).
-     *
-     * @param list<array<string, mixed>> $rows learning_sessions rows with question_order_json
-     * @return array<int, list<int>> session id => pool ids, practice attempts only
-     */
-    private function practiceSessionPools(array $rows): array {
-        $questionsBySession = [];
-        foreach ($rows as $row) {
-            if (($row['mode'] ?? null) !== 'exam' || ($row['exam_kind'] ?? null) === null) {
-                continue;
-            }
-            $decoded = json_decode((string)($row['question_order_json'] ?? ''), true);
-            $questionsBySession[(int)$row['id']] = is_array($decoded) ? array_map('intval', $decoded) : [];
-        }
-        if ($questionsBySession === []) {
-            return [];
-        }
-        $poolOfQuestion = [];
-        $questionIds = array_values(array_unique(array_merge(...array_values($questionsBySession))));
-        foreach (array_chunk($questionIds, 1000) as $chunk) {
-            $qb = $this->db->getQueryBuilder();
-            $qb->select('id', 'pool_id')
-                ->from('learning_questions')
-                ->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
-            $result = $qb->executeQuery();
-            foreach ($result->fetchAll() as $question) {
-                $poolOfQuestion[(int)$question['id']] = (int)$question['pool_id'];
-            }
-            $result->closeCursor();
-        }
-        $pools = [];
-        foreach ($rows as $row) {
-            $sessionId = (int)$row['id'];
-            if (!isset($questionsBySession[$sessionId])) {
-                continue;
-            }
-            $ids = [(int)$row['pool_id'] => true];
-            foreach ($questionsBySession[$sessionId] as $questionId) {
-                if (isset($poolOfQuestion[$questionId])) {
-                    $ids[$poolOfQuestion[$questionId]] = true;
-                }
-            }
-            $pools[$sessionId] = array_keys($ids);
-        }
-        return $pools;
     }
 
     /**

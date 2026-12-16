@@ -3089,6 +3089,7 @@ OC.L10N.register(
     "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate." : "Запитання вибираються випадково з усіх пулів цього курсу, щоразу заново. Зворотний зв’язок лише наприкінці, потім розбір із поясненнями. Пробні іспити не враховуються для сертифіката.",
     "Start practice exam" : "Почати пробний іспит",
     "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished." : "Розбір приховано, поки у вас у цьому курсі триває іспит, бо він показав би відповіді. Він знову стане доступним, щойно цей іспит завершиться.",
+    "The result is not shown while an exam on these questions is running." : "Результат не показується, доки триває іспит із цих питань.",
     "Zeitlimit (Minuten, 0 = ohne Zeitlimit)" : "Обмеження часу (хвилини, 0 = без обмеження)",
     "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%" : "Запитання: {questions} · ліміт часу: {minutes} хв · прохідний бал: {percent} %",
     "Questions: {questions} · no time limit · pass mark: {percent}%" : "Запитання: {questions} · без обмеження часу · прохідний бал: {percent} %",

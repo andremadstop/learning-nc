@@ -41,6 +41,7 @@ final class GameExamLockTest extends TestCase {
     private const EXAM = 'Not available during active exam';
     private const NO_ACCESS = 'Pool not found or no access';
     private const LOCKED = 'Required pools must be completed first';
+    private const OTHER_AWAY = 'Opponent not available';
 
     // ---------- Duel ----------
 
@@ -150,6 +151,48 @@ final class GameExamLockTest extends TestCase {
         $this->duel($this->questions(exam: true), null, null, $sessions)->rematch('abc123', 'alice');
     }
 
+    /**
+     * A rematch starts at once. A partner with a running exam on the pool is refused on every
+     * poll and never polls, so the forfeit never comes and the player asking would wait forever.
+     */
+    public function testRematchIsRefusedWhileTheOtherPlayerHasAnExamOnThePool(): void {
+        $sessions = $this->duelSessions($this->duelSession('finished'));
+        $sessions->expects($this->never())->method('insert');
+
+        $this->expectExceptionMessage(self::OTHER_AWAY);
+        $this->duel($this->questions(examFor: 'bob'), null, null, $sessions)->rematch('abc123', 'alice');
+    }
+
+    /** An exam of the other player on another pool does not hold the rematch back. */
+    public function testRematchIsNotRefusedForTheOtherPlayersExamOnAnotherPool(): void {
+        $questions = $this->questions();
+        $questions->method('isExamActiveOnPool')->willReturnCallback(
+            fn (int $poolId, string $userId): bool => $userId === 'bob' && $poolId === self::POOL + 1
+        );
+
+        // The fake database holds no questions: the rematch gets past both players' checks and
+        // only the draw of new questions fails.
+        $this->expectExceptionMessage('No questions available in this pool');
+        $this->duel($questions, $this->duelSession('finished'))->rematch('abc123', 'alice');
+    }
+
+    public function testDuelInviteCannotBeAcceptedWhileTheInviterHasAnExamOnThePool(): void {
+        $invite = new DuelInvite();
+        $invite->setId(3);
+        $invite->setDuelSessionId(7);
+        $invite->setInviterUid('alice');
+        $invite->setInviteeUid('bob');
+        $invite->setStatus('open');
+        $inviteMapper = $this->createMock(DuelInviteMapper::class);
+        $inviteMapper->method('findById')->willReturn($invite);
+        $inviteMapper->expects($this->never())->method('update');
+        $sessions = $this->duelSessions($this->duelSession('invited'));
+        $sessions->expects($this->never())->method('update');
+
+        $this->expectExceptionMessage(self::OTHER_AWAY);
+        $this->duel($this->questions(examFor: 'alice'), null, null, $sessions, $inviteMapper)->acceptInvite(3, 'bob');
+    }
+
     // ---------- Gameshow ----------
 
     public function testGameshowAnswerIsRefusedDuringAnExamOnThePool(): void {
@@ -211,13 +254,16 @@ final class GameExamLockTest extends TestCase {
 
     // ---------- Helpers ----------
 
-    private function questions(bool $access = true, bool $exam = false, bool $direct = true): QuestionService&\PHPUnit\Framework\MockObject\MockObject {
+    /** $examFor: the one user with a running exam on the pool; $exam: every user has one. */
+    private function questions(bool $access = true, bool $exam = false, bool $direct = true, ?string $examFor = null): QuestionService&\PHPUnit\Framework\MockObject\MockObject {
         $questions = $this->createMock(QuestionService::class);
         $questions->method('hasPoolAccess')->willReturn($access);
         $questions->method('hasDirectPoolAccess')->willReturn($direct);
-        $questions->method('isExamActiveOnPool')->willReturnCallback(
-            fn (int $poolId, string $userId): bool => $exam && $poolId === self::POOL
-        );
+        if ($exam || $examFor !== null) {
+            $questions->method('isExamActiveOnPool')->willReturnCallback(
+                fn (int $poolId, string $userId): bool => $poolId === self::POOL && ($exam || $userId === $examFor)
+            );
+        }
         return $questions;
     }
 

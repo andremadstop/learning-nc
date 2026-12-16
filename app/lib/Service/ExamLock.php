@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Service;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 /**
@@ -85,5 +86,55 @@ final class ExamLock {
             return true;
         }
         return $now <= $startedAt + $timeLimit + TrainingService::EXAM_SUBMIT_GRACE_SECONDS;
+    }
+
+    /**
+     * The pools each practice attempt touches: its anchor pool and the pools of its question
+     * list (see TrainingService::sessionPoolIds()). For read paths that withhold the score of
+     * every session on a pool with a running exam (data export, learning history).
+     *
+     * @param list<array<string, mixed>> $rows learning_sessions rows with question_order_json
+     * @return array<int, list<int>> session id => pool ids, practice attempts only
+     */
+    public static function practiceSessionPools(IDBConnection $db, array $rows): array {
+        $questionsBySession = [];
+        foreach ($rows as $row) {
+            if (($row['mode'] ?? null) !== 'exam' || ($row['exam_kind'] ?? null) === null) {
+                continue;
+            }
+            $decoded = json_decode((string)($row['question_order_json'] ?? ''), true);
+            $questionsBySession[(int)$row['id']] = is_array($decoded) ? array_map('intval', $decoded) : [];
+        }
+        if ($questionsBySession === []) {
+            return [];
+        }
+        $poolOfQuestion = [];
+        $questionIds = array_values(array_unique(array_merge(...array_values($questionsBySession))));
+        foreach (array_chunk($questionIds, 1000) as $chunk) {
+            $qb = $db->getQueryBuilder();
+            $qb->select('id', 'pool_id')
+                ->from('learning_questions')
+                ->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            $result = $qb->executeQuery();
+            foreach ($result->fetchAll() as $question) {
+                $poolOfQuestion[(int)$question['id']] = (int)$question['pool_id'];
+            }
+            $result->closeCursor();
+        }
+        $pools = [];
+        foreach ($rows as $row) {
+            $sessionId = (int)$row['id'];
+            if (!isset($questionsBySession[$sessionId])) {
+                continue;
+            }
+            $ids = [(int)$row['pool_id'] => true];
+            foreach ($questionsBySession[$sessionId] as $questionId) {
+                if (isset($poolOfQuestion[$questionId])) {
+                    $ids[$poolOfQuestion[$questionId]] = true;
+                }
+            }
+            $pools[$sessionId] = array_keys($ids);
+        }
+        return $pools;
     }
 }

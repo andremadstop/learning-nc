@@ -3089,6 +3089,7 @@
         "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.": "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.",
         "Start practice exam": "Start practice exam",
         "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished.": "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished.",
+        "The result is not shown while an exam on these questions is running.": "The result is not shown while an exam on these questions is running.",
         "Zeitlimit (Minuten, 0 = ohne Zeitlimit)": "Time limit (minutes, 0 = no time limit)",
         "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%": "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%",
         "Questions: {questions} · no time limit · pass mark: {percent}%": "Questions: {questions} · no time limit · pass mark: {percent}%",

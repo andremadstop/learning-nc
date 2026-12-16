@@ -3089,6 +3089,7 @@ OC.L10N.register(
     "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate." : "题目从本课程的所有题池中随机抽取，每次作答都会重新抽取。结束前没有任何反馈，结束后会提供带解释的复盘。模拟考试不计入证书。",
     "Start practice exam" : "开始模拟考试",
     "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished." : "当你在本课程中有正在进行的考试时，复盘处于隐藏状态，因为它会显示答案。该考试结束后即可再次使用。",
+    "The result is not shown while an exam on these questions is running." : "在这些题目的考试进行期间，不显示结果。",
     "Zeitlimit (Minuten, 0 = ohne Zeitlimit)" : "时间限制（分钟，0 = 不限时）",
     "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%" : "题数：{questions} · 时间限制：{minutes} 分钟 · 及格线：{percent}%",
     "Questions: {questions} · no time limit · pass mark: {percent}%" : "题数：{questions} · 不限时 · 及格线：{percent}%",
