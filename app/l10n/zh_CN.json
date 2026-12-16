@@ -4355,6 +4355,9 @@
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s：请最迟于 %2$s 阅读并确认",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s：新版本，请最迟于 %2$s 阅读并确认",
         "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "提醒 – %1$s：请最迟于 %2$s 阅读并确认",
+        "%1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s：请最迟于 %2$s 阅读并确认——“%3$s”",
+        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s：新版本，请最迟于 %2$s 阅读并确认——“%3$s”",
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "提醒 – %1$s：请最迟于 %2$s 阅读并确认——“%3$s”",
         "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
             "提醒全部 %n 位未确认者"
         ],
@@ -4427,6 +4430,7 @@
         "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.": "这里是所有被分配者需要阅读并确认的文档。发布新版本后，所有人需重新确认。谁已确认，可在“分配与报告”中查看。",
         "Dokument und neue Versionen verwalten.": "管理文档及其新版本。",
         "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.": "服务器未接受以下问题的答案：{questions}。如果不包含这些答案提交，它们将计为未作答。",
+        "The exam is finished, but its result could not be loaded. Please try again.": "考试已结束，但无法加载其结果。请重试。",
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "无法提交你的答案。答案仍保留在此标签页中，考试尚未结束。请重试。",
         "Try again": "重试",
         "Submit without these answers": "不含这些答案直接提交"

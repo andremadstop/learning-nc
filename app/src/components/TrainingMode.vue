@@ -98,7 +98,7 @@
               — {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}
             </NcNoteCard>
             <NcNoteCard v-if="currentQuestion.explanation" type="info">
-              <strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span>
+              <strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span>
             </NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentQuestion.note_visible && currentQuestion.instructor_note" type="info">
@@ -110,7 +110,7 @@
           </div>
 
           <div v-else-if="!answered && isOpenQuestion" class="open-answer-area">
-            <textarea v-model="openAnswer" :placeholder="t('learning', 'Type your answer...')" rows="3" class="nc-input open-textarea" :disabled="submitting"></textarea>
+            <textarea v-model="openAnswer" dir="auto" :placeholder="t('learning', 'Type your answer...')" rows="3" class="nc-input open-textarea" :disabled="submitting"></textarea>
             <NcButton variant="primary" @click="submitOpenAnswer" :disabled="submitting || !openAnswer.trim()">
               {{ t('learning', 'Submit Answer') }}
             </NcButton>
@@ -149,7 +149,7 @@
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ lastOpenAnswer }}</span></div>
               <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ displayCorrectAnswerTexts[0] || '' }}</span></div>
             </div>
-            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentQuestion.note_visible && currentQuestion.instructor_note" type="info">
               <strong>{{ t('learning', 'Note:') }}</strong> {{ currentQuestion.instructor_note }}
@@ -187,7 +187,7 @@
               <strong>{{ displayCorrectAnswerTexts.length > 1 ? t('learning', 'Correct answers:') : t('learning', 'Correct answer:') }}</strong>
               <span dir="auto">{{ displayCorrectAnswerTexts.join(', ') }}</span>
             </div>
-            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"
                                :answers="currentQuestion.answers || []"
                                :selected-ids="isMultiSelect ? lastSelectedAnswerIds : (lastSelectedAnswerId !== null ? [lastSelectedAnswerId] : [])" />

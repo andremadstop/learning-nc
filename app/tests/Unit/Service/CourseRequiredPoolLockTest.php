@@ -27,26 +27,34 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * CourseService::isPoolLockedByRequiredPools(): the required-pool lock of resolveCoursePoolContext()
- * for requests without a course id. Course 7 has the required pool 41 and the pool 42.
+ * for requests without a course id. Course 7 has the required pool 41 and the pool 42. In the
+ * two-course cases, course 8 carries pool 42 as well, without a required pool.
  */
 #[AllowMockObjectsWithoutExpectations]
 final class CourseRequiredPoolLockTest extends TestCase {
-    private function coursePool(int $poolId, bool $required): CoursePool {
+    private function coursePool(int $poolId, bool $required, int $courseId = 7): CoursePool {
         $cp = new CoursePool();
-        $cp->setCourseId(7);
+        $cp->setCourseId($courseId);
         $cp->setPoolId($poolId);
         $cp->setRequired($required);
         $cp->setRequiredEnforced($required);
         return $cp;
     }
 
-    /** @param array<string, string> $roles uid => member role ('owner' = the course's instructor, no member row) */
-    private function service(bool $requiredPoolDone, array $roles = ['learner' => 'student', 'teacher' => 'owner']): CourseService {
-        $course = new Course();
-        $course->setId(7);
-        $course->setInstructorId('teacher');
+    /**
+     * @param array<string, string> $roles uid => member role ('owner' = the course's instructor, no member row)
+     * @param list<int>|null $poolCourses the courses carrying pool 42, in the order findByPool() returns them;
+     *                                    null = only course 7
+     * @param string $course8Instructor the instructor of course 8
+     */
+    private function service(bool $requiredPoolDone, array $roles = ['learner' => 'student', 'teacher' => 'owner'], ?array $poolCourses = null, string $course8Instructor = 'teacher'): CourseService {
         $courses = $this->createMock(CourseMapper::class);
-        $courses->method('findById')->willReturn($course);
+        $courses->method('findById')->willReturnCallback(static function (int $id) use ($course8Instructor): Course {
+            $course = new Course();
+            $course->setId($id);
+            $course->setInstructorId($id === 8 ? $course8Instructor : 'teacher');
+            return $course;
+        });
         $members = $this->createMock(CourseMemberMapper::class);
         $members->method('findByCourseAndUser')->willReturnCallback(static function (int $courseId, string $uid) use ($roles): CourseMember {
             if (!isset($roles[$uid]) || $roles[$uid] === 'owner') {
@@ -59,8 +67,12 @@ final class CourseRequiredPoolLockTest extends TestCase {
             return $m;
         });
         $pools = $this->createMock(CoursePoolMapper::class);
-        $pools->method('findByPool')->willReturnCallback(fn (int $poolId): array => [$this->coursePool($poolId, $poolId === 41)]);
-        $pools->method('findByCourse')->willReturn([$this->coursePool(41, true), $this->coursePool(42, false)]);
+        $pools->method('findByPool')->willReturnCallback(fn (int $poolId): array => $poolId === 42 && $poolCourses !== null
+            ? array_map(fn (int $courseId): CoursePool => $this->coursePool(42, false, $courseId), $poolCourses)
+            : [$this->coursePool($poolId, $poolId === 41)]);
+        $pools->method('findByCourse')->willReturnCallback(fn (int $courseId): array => $courseId === 8
+            ? [$this->coursePool(42, false, 8)]
+            : [$this->coursePool(41, true), $this->coursePool(42, false)]);
 
         // every pool has the one question 1; the user answered it only when $requiredPoolDone
         $builders = [];
@@ -113,5 +125,31 @@ final class CourseRequiredPoolLockTest extends TestCase {
 
     public function testAUserOutsideTheCourseIsNotLockedByIt(): void {
         $this->assertFalse($this->service(false)->isPoolLockedByRequiredPools(42, 'stranger'));
+    }
+
+    /**
+     * Two courses carry the pool: course 7 locks it, course 8 (no required pool) leaves it open.
+     * One open way in is enough, whichever course findByPool() names first.
+     *
+     * @return array<string, array{list<int>}>
+     */
+    public static function bothOrders(): array {
+        return ['locking course first' => [[7, 8]], 'open course first' => [[8, 7]]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('bothOrders')]
+    public function testASecondCourseThatLeavesThePoolOpenWins(array $order): void {
+        $this->assertFalse($this->service(false, ['learner' => 'student', 'teacher' => 'owner'], $order)->isPoolLockedByRequiredPools(42, 'learner'));
+    }
+
+    /** The user teaches course 8: an instructor of any course carrying the pool is never locked. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('bothOrders')]
+    public function testInstructorOfASecondCourseIsNotLocked(array $order): void {
+        $this->assertFalse($this->service(false, ['learner' => 'student', 'teacher' => 'owner'], $order, 'learner')->isPoolLockedByRequiredPools(42, 'learner'));
+    }
+
+    /** Control: with only the locking course the same learner is locked. */
+    public function testOnlyTheLockingCourseLocks(): void {
+        $this->assertTrue($this->service(false, ['learner' => 'student', 'teacher' => 'owner'], [7])->isPoolLockedByRequiredPools(42, 'learner'));
     }
 }

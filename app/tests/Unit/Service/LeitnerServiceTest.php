@@ -254,86 +254,24 @@ class LeitnerServiceTest extends TestCase {
     }
 
     /**
-     * AUDIT v5.2.1 (pre-live review, finding D): while an active exam session is open on the pool,
-     * getDueQuestions() must strip `explanation` and recursively strip PBQ solution keys
-     * (correct/correct_position/correct_problem/correct_solution/expected/expected_value/answer_key)
-     * from `pbq_config` — otherwise the spaced-repetition due-queue becomes an exam-answer oracle.
-     * Non-solution keys (e.g. render config like `domain`, or a nested `keep`) must survive.
+     * While a counting exam runs on the pool, answerQuestion() refuses its cards, so the due queue
+     * of that pool serves none (it stripped the explanations and PBQ keys and then served cards
+     * that could only fail).
      */
-    public function testGetDueQuestionsStripsExplanationAndPbqSolutionKeysDuringActiveExam(): void {
+    public function testGetDueQuestionsServesNoCardsWhileACountingExamRunsOnThePool(): void {
         $itemsBuilder = new FakeQueryBuilder(FakeResult::fromFetchAll([
-            [
-                'id' => 1,
-                'question_id' => 10,
-                'text' => 'Configure the switch',
-                'question_type' => 'pbq',
-                'pbq_subtype' => 'switch_config',
-                'explanation' => 'Because VLAN 10 is correct',
-                'pbq_config' => json_encode([
-                    'domain' => 'switching',
-                    'correct' => ['vlan' => 10],
-                    'nested' => ['correct_solution' => 'do-this', 'keep' => 'safe'],
-                ]),
-            ],
-        ]));
-        $answersBuilder = new FakeQueryBuilder(FakeResult::fromFetchAll([
-            ['id' => 99, 'question_id' => 10, 'text' => 'A', 'is_correct' => true, 'position' => 1],
-        ]));
-        // Third getQueryBuilder() call is hasActiveExamOnPool() — a found row means "exam active".
-        $examBuilder = new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1]));
-
-        $db = new FakeDbConnection([$itemsBuilder, $answersBuilder, $examBuilder]);
-        $poolMapper = $this->createMock(PoolMapper::class);
-        $poolMapper->expects($this->atLeastOnce())->method('find')->with(42, 'alice')->willReturn(new \OCA\Learning\Db\Pool());
-
-        $service = $this->createService($db, $poolMapper);
-
-        $items = $service->getDueQuestions(42, 'alice', 10);
-
-        $this->assertArrayNotHasKey('explanation', $items[0], 'explanation must be withheld during an active exam');
-        $this->assertIsArray($items[0]['pbq_config']);
-        $this->assertArrayNotHasKey('correct', $items[0]['pbq_config']);
-        $this->assertArrayNotHasKey('correct_solution', $items[0]['pbq_config']['nested']);
-        $this->assertSame('switching', $items[0]['pbq_config']['domain'], 'non-solution keys must survive');
-        $this->assertSame('safe', $items[0]['pbq_config']['nested']['keep'], 'nested non-solution keys must survive');
-    }
-
-    /**
-     * 2026-11 audit S04: cli and multi_panel PBQs are graded against
-     * evaluation[].required_pattern — the exact command expected. The due-queue sent it (and the
-     * explanation next to it) during an active exam.
-     */
-    public function testGetDueQuestionsStripsCliEvaluationDuringActiveExam(): void {
-        $itemsBuilder = new FakeQueryBuilder(FakeResult::fromFetchAll([
-            [
-                'id' => 1,
-                'question_id' => 10,
-                'text' => 'Find the MAC address',
-                'question_type' => 'pbq',
-                'pbq_subtype' => 'multi_panel',
-                'explanation' => 'arp -a shows it',
-                'pbq_config' => json_encode([
-                    'cli' => [
-                        'terminals' => [['name' => 'Core Switch 1']],
-                        'evaluation' => [
-                            ['terminal' => 'Core Switch 1', 'required_pattern' => 'arp -a|show arp table', 'points' => 2, 'explanation' => 'Run arp -a'],
-                        ],
-                    ],
-                ]),
-            ],
+            ['id' => 1, 'question_id' => 10, 'text' => 'Q', 'question_type' => 'single', 'explanation' => 'E', 'pbq_config' => null],
         ]));
         $answersBuilder = new FakeQueryBuilder(FakeResult::fromFetchAll([]));
         $examBuilder = new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1]));
-
-        $db = new FakeDbConnection([$itemsBuilder, $answersBuilder, $examBuilder]);
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
 
-        $items = $this->createService($db, $poolMapper)->getDueQuestions(42, 'alice', 10);
+        $exam = new FakeDbConnection([$itemsBuilder, $answersBuilder, $examBuilder]);
+        $this->assertSame([], $this->createService($exam, $poolMapper)->getDueQuestions(42, 'alice', 10));
 
-        $this->assertArrayNotHasKey('evaluation', $items[0]['pbq_config']['cli'], 'the grading key must be withheld during an active exam');
-        $this->assertStringNotContainsString('show arp table', (string)json_encode($items[0]['pbq_config']));
-        $this->assertSame('Core Switch 1', $items[0]['pbq_config']['cli']['terminals'][0]['name'], 'render config must survive');
+        $free = new FakeDbConnection([clone $itemsBuilder, clone $answersBuilder, new FakeQueryBuilder(FakeResult::fromFetch(false))]);
+        $this->assertSame([1], array_column($this->createService($free, $poolMapper)->getDueQuestions(42, 'alice', 10), 'id'));
     }
 
     private function createService(FakeDbConnection $db, PoolMapper $poolMapper): LeitnerService {

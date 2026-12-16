@@ -2,6 +2,10 @@
  * "Heute" offered the "Werkzeuge" link whenever the admin allowed any tool, also to a learner
  * whose courses all switch the tools off (mode_config.tools = false or no tool selected). The
  * link now follows the learner's courses through courseToolIds(), the rule of every other view.
+ * It is decided once the courses are loaded, so it does not show and then vanish.
+ *
+ * The timeline read `r.data.courses || r.data` from GET /api/courses, which is {own, enrolled}:
+ * no array, so it never appeared. It reads the learner's enrolled courses now.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick } from 'vue'
@@ -11,10 +15,15 @@ vi.hoisted(() => {
 	globalThis.n = (_app, s, p, c) => (c === 1 ? s : p)
 })
 
-const { api } = vi.hoisted(() => ({ api: { courses: { own: [], enrolled: [] } } }))
+const { api } = vi.hoisted(() => ({ api: { courses: { own: [], enrolled: [] }, coursesPending: null } }))
 vi.mock('@nextcloud/axios', () => ({
 	default: {
-		get: vi.fn((url) => Promise.resolve({ data: url.endsWith('/api/courses') ? api.courses : {} })),
+		get: vi.fn((url) => {
+			if (url.endsWith('/api/courses')) {
+				return api.coursesPending ? api.coursesPending.then(() => ({ data: api.courses })) : Promise.resolve({ data: api.courses })
+			}
+			return Promise.resolve({ data: {} })
+		}),
 		post: vi.fn(() => Promise.resolve({ data: {} })),
 	},
 }))
@@ -31,6 +40,15 @@ import StudentDashboard from '../../src/components/StudentDashboard.vue'
 
 let host, app
 
+async function flush() {
+	for (let i = 0; i < 6; i++) {
+		await new Promise((r) => setTimeout(r, 0))
+		await nextTick()
+	}
+}
+
+let linkAtFirstRender
+
 async function render(props = {}) {
 	host = document.createElement('div')
 	document.body.appendChild(host)
@@ -39,6 +57,8 @@ async function render(props = {}) {
 	app.config.globalProperties.n = globalThis.n
 	app.config.warnHandler = () => {}
 	app.mount(host)
+	// the DOM of the first render, before any data is loaded
+	linkAtFirstRender = toolsLink()
 	for (let i = 0; i < 6; i++) {
 		await new Promise((r) => setTimeout(r, 0))
 		await nextTick()
@@ -50,6 +70,7 @@ function toolsLink() {
 }
 
 afterEach(() => {
+	api.coursesPending = null
 	app?.unmount()
 	host?.remove()
 })
@@ -95,5 +116,76 @@ describe('Heute: the tools link follows the learner\'s courses', () => {
 		api.courses = { own: [], enrolled: [] }
 		await render({ toolsAvailable: false, enabledTools: [] })
 		expect(toolsLink()).toBeNull()
+	})
+})
+
+describe('Heute: the tools link waits for the courses', () => {
+	it('is not in the first render, before anything is loaded', async () => {
+		api.courses = { own: [], enrolled: [{ id: 1, member_role: 'student', mode_config: { tools: false }, enabled_tools: null }] }
+		await render()
+		expect(linkAtFirstRender).toBeNull()
+		expect(toolsLink()).toBeNull()
+	})
+
+	it('is not shown while the courses load, so it does not flicker away', async () => {
+		api.courses = { own: [], enrolled: [{ id: 1, member_role: 'student', mode_config: { tools: false }, enabled_tools: null }] }
+		let release
+		api.coursesPending = new Promise((resolve) => { release = resolve })
+		await render()
+		// "Heute" waits for all its data (the courses included) before it shows its widgets
+		expect(host.querySelector('.loading-container')).not.toBeNull()
+		expect(toolsLink()).toBeNull()
+		release()
+		await flush()
+		expect(toolsLink()).toBeNull()
+	})
+
+	it('appears once the courses are loaded and one offers a tool', async () => {
+		api.courses = { own: [], enrolled: [{ id: 2, member_role: 'student', mode_config: { tools: true }, enabled_tools: ['dns'] }] }
+		let release
+		api.coursesPending = new Promise((resolve) => { release = resolve })
+		await render()
+		// "Heute" waits for all its data (the courses included) before it shows its widgets
+		expect(host.querySelector('.loading-container')).not.toBeNull()
+		expect(toolsLink()).toBeNull()
+		release()
+		await flush()
+		expect(toolsLink()).not.toBeNull()
+	})
+})
+
+describe('Heute: the timeline shows the learner\'s enrolled courses', () => {
+	const timeline = () => host.querySelector('.dashboard-timeline-section')
+
+	it('appears for a course the learner is enrolled in', async () => {
+		api.courses = { own: [], enrolled: [{ id: 4, title: 'Course A', member_role: 'student', course_type: 'course' }] }
+		await render()
+		expect(timeline()).not.toBeNull()
+		expect(timeline().textContent).toContain('Course A')
+	})
+
+	it('offers a choice between two enrolled courses', async () => {
+		api.courses = {
+			own: [{ id: 9, title: 'Own' }],
+			enrolled: [
+				{ id: 4, title: 'Course A', member_role: 'student' },
+				{ id: 5, title: 'Course B', member_role: 'student' },
+			],
+		}
+		await render()
+		const options = [...host.querySelectorAll('.timeline-course-select option')].map((o) => o.textContent.trim())
+		expect(options).toEqual(['Course A', 'Course B'])
+	})
+
+	it('leaves out courses the user teaches and notices', async () => {
+		api.courses = {
+			own: [{ id: 9, title: 'Own' }],
+			enrolled: [
+				{ id: 4, title: 'Co-taught', member_role: 'instructor' },
+				{ id: 6, title: 'Notice', member_role: 'student', course_type: 'notice' },
+			],
+		}
+		await render()
+		expect(timeline()).toBeNull()
 	})
 })

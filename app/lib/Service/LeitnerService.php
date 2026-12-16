@@ -352,41 +352,34 @@ class LeitnerService {
         $result = $qb->executeQuery();
         $items = $result->fetchAll();
         $result->closeCursor();
-        $items = $this->withoutUnreachablePools($items, $userId);
+        $items = $this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($items, $userId), $userId);
 
         $this->attachRetrievability($items);
         $this->sortItemsByRetrievability($items);
         $items = array_slice($items, 0, $limit);
         $this->hydrateQueueItems($items);
 
-        return $this->stripItemsOfRunningExams($this->translateQueueItems($items, $contentLanguage), $userId);
+        return $this->translateQueueItems($items, $contentLanguage);
     }
 
+    /** @var array<string, bool> per-request memo of hasActiveExamOnPool, keyed "user\npool" */
+    private array $poolExamRunning = [];
+
     /**
-     * The Smart Queue and the remediation queue span all of the user's pools, so neither has the
-     * per-pool exam guard of getDueQuestions(). An item of a pool with a running counting exam
-     * loses what getDueQuestions() withholds there: explanation, hint (#66) and the PBQ solution
-     * keys. Without this, a second tab during the exam read the explanations and PBQ solutions of
-     * that pool's due items. One exam check per pool.
+     * The Smart Queue and the remediation queue span all of the user's pools. answerQuestion()
+     * refuses every card of a pool with a running counting exam, so the queues and their counts
+     * leave those cards out (before the limit), as getDueQuestions() does for its pool. Serving
+     * them with explanation, hint (#66) and PBQ solution keys stripped still left cards that
+     * could only fail. One exam check per pool.
      *
-     * @param list<array<string, mixed>> $items
+     * @param list<array<string, mixed>> $rows rows with pool_id
      * @return list<array<string, mixed>>
      */
-    private function stripItemsOfRunningExams(array $items, string $userId): array {
-        $examByPool = [];
-        foreach ($items as &$item) {
-            $poolId = (int)($item['pool_id'] ?? 0);
-            $examByPool[$poolId] ??= $this->hasActiveExamOnPool($poolId, $userId);
-            if (!$examByPool[$poolId]) {
-                continue;
-            }
-            unset($item['explanation'], $item['hint']);
-            if (array_key_exists('pbq_config', $item)) {
-                $item['pbq_config'] = PbqSolutionStripper::strip($item['pbq_config']);
-            }
-        }
-        unset($item);
-        return $items;
+    private function withoutPoolsOfRunningExams(array $rows, string $userId): array {
+        return array_values(array_filter($rows, function (array $row) use ($userId): bool {
+            $poolId = (int)($row['pool_id'] ?? 0);
+            return !($this->poolExamRunning[$userId . "\n" . $poolId] ??= $this->hasActiveExamOnPool($poolId, $userId));
+        }));
     }
 
     public function getQueueCount(string $userId): int {
@@ -402,7 +395,10 @@ class LeitnerService {
         $rows = $result->fetchAll();
         $result->closeCursor();
         // Counted per pool so the count leaves out the same pools as the queue.
-        return array_sum(array_map(static fn(array $row): int => (int)$row['cnt'], $this->withoutUnreachablePools($rows, $userId)));
+        return array_sum(array_map(
+            static fn(array $row): int => (int)$row['cnt'],
+            $this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($rows, $userId), $userId)
+        ));
     }
 
     /** @var array<string, bool> per-request memo of hasPoolAccess, keyed "user\npool" */
@@ -435,7 +431,6 @@ class LeitnerService {
         if ($courseQuestionIds === []) {
             return [];
         }
-
         $now = time();
 
         $qb = $this->db->getQueryBuilder();
@@ -460,23 +455,14 @@ class LeitnerService {
         $items = array_slice($items, 0, $limit);
         $this->hydrateQueueItems($items);
 
-        $items = $this->translateQueueItems($items, $contentLanguage);
-
-        // AUDIT v5.2.1 (pre-live review, finding D): while an exam is active on this pool, the
-        // spaced-repetition due-queue must not become an oracle — withhold explanations and PBQ
-        // solution config (PbqSolutionStripper, as in TrainingService::sanitizeQuestionForAttempt).
-        // Constructed attack (queue + exam on the same pool concurrently), but cheap to close.
+        // AUDIT v5.2.1 (finding D) and review: while a counting exam runs on this pool the due
+        // queue must not become an oracle, and answerQuestion() refuses its cards anyway. So it
+        // serves none (it used to strip explanations and PBQ solution keys and serve them).
         if ($this->hasActiveExamOnPool($poolId, $userId)) {
-            foreach ($items as &$item) {
-                unset($item['explanation'], $item['hint']);
-                if (array_key_exists('pbq_config', $item)) {
-                    $item['pbq_config'] = PbqSolutionStripper::strip($item['pbq_config']);
-                }
-            }
-            unset($item);
+            return [];
         }
 
-        return $items;
+        return $this->translateQueueItems($items, $contentLanguage);
     }
 
     public function answerQuestion(int $itemId, ?int $answerId, string $userId, ?array $answerIds = null, ?string $answerText = null, ?array $pbqAnswers = null, ?int $rating = null, bool $preview = false, ?string $lang = null): array {
@@ -590,20 +576,12 @@ class LeitnerService {
                 throw new \Exception('Answer not found for this question');
             }
 
-            $correct = filter_var($ansRow['is_correct'], FILTER_VALIDATE_BOOLEAN);
-            if ($correct) {
-                // Exact set, as in the multi-select path: one correct option of a question with
-                // several correct options is not the full answer.
-                $qb = $this->db->getQueryBuilder();
-                $qb->select('id')
-                   ->from('learning_answers')
-                   ->where($qb->expr()->eq('question_id', $qb->createNamedParameter($questionId)))
-                   ->andWhere($qb->expr()->eq('is_correct', $qb->createNamedParameter(true, \PDO::PARAM_BOOL)));
-                $sResult = $qb->executeQuery();
-                $correctIds = array_map('intval', array_column($sResult->fetchAll(), 'id'));
-                $sResult->closeCursor();
-                $correct = $correctIds === [(int)$answerId];
-            }
+            $correct = QuestionService::isSingleAnswerExactlyCorrect(
+                $this->db,
+                $questionId,
+                (int)$answerId,
+                filter_var($ansRow['is_correct'], FILTER_VALIDATE_BOOLEAN)
+            );
         }
 
         $currentBox = (int)$item['box'];
@@ -857,7 +835,7 @@ class LeitnerService {
         $result = $qb->executeQuery();
         $items = $result->fetchAll();
         $result->closeCursor();
-        $items = $this->withoutUnreachablePools($items, $userId);
+        $items = $this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($items, $userId), $userId);
 
         // Filter by <30% accuracy in PHP (avoids platform-specific float division in SQL), and
         // only then apply the limit: with the LIMIT in SQL, items with many errors but ≥30%
@@ -881,7 +859,7 @@ class LeitnerService {
             $this->stripOpenAnswers($items);
         }
 
-        return $this->stripItemsOfRunningExams($this->translateQueueItems($items, $contentLanguage), $userId);
+        return $this->translateQueueItems($items, $contentLanguage);
     }
 
     public function getRemediationCount(string $userId): int {
@@ -896,7 +874,7 @@ class LeitnerService {
         $rows = $result->fetchAll();
         $result->closeCursor();
         $count = 0;
-        foreach ($this->withoutUnreachablePools($rows, $userId) as $row) {
+        foreach ($this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($rows, $userId), $userId) as $row) {
             $total = (int)$row['correct_count'] + (int)$row['incorrect_count'];
             if ($total > 0 && ((int)$row['correct_count'] / $total) < 0.3) {
                 $count++;

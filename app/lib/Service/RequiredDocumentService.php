@@ -614,9 +614,9 @@ class RequiredDocumentService {
     /**
      * "Ask everyone to confirm again" (instructor, checked by the caller): confirmations from
      * before now no longer count for this document. Times have whole seconds, so confirm_after is
-     * the next second: a confirmation or an open in the second of the request came before it. Stored on the document (course_documents),
-     * so it survives making the file optional and required again (GitHub #75). Recorded in the
-     * compliance chain with the instructor as actor.
+     * the next second: a confirmation or an open in the second of the request came before it.
+     * Stored on the document (course_documents), so it survives making the file optional and
+     * required again (GitHub #75). Recorded in the compliance chain with the instructor as actor.
      *
      * @return array<string, mixed> the registry row with the new confirm_after
      * @throws \InvalidArgumentException a legacy path row has no document to store it on

@@ -4,6 +4,7 @@
  * wrong end. Contract over Training and Exam (the live question, the feedback and the review):
  * every element that renders a question text or an answer text has dir="auto". A text after a
  * label in the interface language sits in its own element, so the label keeps its direction.
+ * The same holds for the explanation and for the field a learner types an open answer into.
  */
 import fs from 'fs'
 import path from 'path'
@@ -23,6 +24,9 @@ const TEXTS = new Set([
 	"res.userAnswerText || t('learning', 'Skipped')",
 	'res.correctAnswerText',
 	'ad.text',
+	// the explanation after an answer or in the review
+	'currentQuestion.explanation',
+	'res.explanation',
 ])
 
 /** Elements with an interpolation of one of TEXTS as a direct child. */
@@ -51,6 +55,18 @@ describe('question and answer texts have dir="auto"', () => {
 			expect(elements.length).toBeGreaterThanOrEqual(2)
 			const missing = elements.filter((el) => !hasDirAuto(el)).map((el) => `<${el.tag}> line ${el.loc.start.line}`)
 			expect(missing).toEqual([])
+		})
+
+		it(`${file}: the open-answer field`, () => {
+			const { descriptor } = parse(fs.readFileSync(path.join(COMPONENTS_DIR, file), 'utf8'))
+			const fields = []
+			const walk = (node) => {
+				if (node.type === 1 && node.tag === 'textarea') fields.push(node)
+				for (const child of node.children || []) walk(child)
+			}
+			walk(descriptor.template.ast)
+			expect(fields.length).toBeGreaterThanOrEqual(1)
+			expect(fields.filter((el) => !hasDirAuto(el)).map((el) => `<textarea> line ${el.loc.start.line}`)).toEqual([])
 		})
 	}
 })

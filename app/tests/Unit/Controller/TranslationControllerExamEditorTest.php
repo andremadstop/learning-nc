@@ -47,8 +47,8 @@ class TranslationControllerExamEditorTest extends TestCase {
         $service->method('verifyAnswerAccess')->willReturn(10);
         $service->expects($this->never())->method('getAnswerTranslations');
         $questions = $this->createMock(QuestionService::class);
-        $questions->expects($this->once())->method('mustWithholdModelAnswer')->with(10, 'editor')->willReturn(true);
-        $controller = new TranslationController('learning', $this->createMock(IRequest::class), $service, $questions, 'editor');
+        $questions->expects($this->once())->method('mustWithholdModelAnswer')->with(10, 'learner')->willReturn(true);
+        $controller = new TranslationController('learning', $this->createMock(IRequest::class), $service, $questions, 'learner');
 
         $response = $controller->answerTranslations(100);
 

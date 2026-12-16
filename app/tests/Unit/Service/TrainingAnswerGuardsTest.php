@@ -68,6 +68,8 @@ final class TrainingAnswerGuardsTest extends TestCase {
         }
         $rich = $this->createMock(RichFeedbackService::class);
         $rich->method('forQuestion')->willReturn(null);
+        $xp = $this->createMock(XpService::class);
+        $xp->method('calculateXp')->willReturn(['level' => 1]);
 
         return new TrainingService(
             $db,
@@ -77,7 +79,7 @@ final class TrainingAnswerGuardsTest extends TestCase {
             $shares,
             $this->createMock(BadgeService::class),
             $streak,
-            $this->createMock(XpService::class),
+            $xp,
             new FakeCacheFactory(),
             $translation,
             $config,
@@ -197,6 +199,99 @@ final class TrainingAnswerGuardsTest extends TestCase {
             new FakeQueryBuilder(FakeResult::fromFetchAll([])), // no exam on the pool
         ]);
         $this->assertSame(1, $this->service($training)->getSessionStatus(500, 'alice')['correct_answers']);
+    }
+
+    /** @return list<array<string, mixed>> a running counting exam on pool 42 */
+    private function runningExamOnThePool(): array {
+        return [['id' => 7, 'pool_id' => 42, 'mode' => 'exam', 'started_at' => time() - 60, 'completed_at' => null, 'time_limit_seconds' => null]];
+    }
+
+    /**
+     * A training session finished during a counting exam on its pool: its final score holds the
+     * answers taken during the exam, so the status tells it no more than the open session did.
+     */
+    public function testTheStatusOfATrainingCompletedDuringACountingExamOnThePoolWithholdsTheScore(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('training', time() - 10, 1))),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($this->runningExamOnThePool())),
+        ]);
+
+        $this->assertNull($this->service($db)->getSessionStatus(500, 'alice')['correct_answers']);
+    }
+
+    public function testTheStatusOfACompletedTrainingWithoutAnExamKeepsTheScore(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('training', time() - 10, 1))),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),
+        ]);
+
+        $this->assertSame(1, $this->service($db)->getSessionStatus(500, 'alice')['correct_answers']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $examsOnThePool what the running-exam lookup finds
+     * @return array<string, mixed>
+     */
+    private function completeTraining(array $examsOnThePool): array {
+        $done = $this->session('training', time(), 1);
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('training', null, 1))),
+            new FakeQueryBuilder(new FakeResult(), 1),                          // completed_at set
+            new FakeQueryBuilder(FakeResult::fromFetch($done)),
+            new FakeQueryBuilder(FakeResult::fromFetch(['avg_pct' => 20])),     // average accuracy
+            new FakeQueryBuilder(new FakeResult(), 1),                          // audit event
+            new FakeQueryBuilder(FakeResult::fromFetchAll($examsOnThePool)),
+        ]);
+        return $this->service($db)->completeSession(500, 'alice');
+    }
+
+    /**
+     * Completing a training session during a counting exam on its pool tells neither the score nor
+     * anything derived from it; the session itself is completed as usual.
+     */
+    public function testCompletingATrainingDuringACountingExamOnThePoolWithholdsTheScore(): void {
+        $result = $this->completeTraining($this->runningExamOnThePool());
+
+        $this->assertSame(500, $result['session_id']);
+        $this->assertNull($result['correct_answers']);
+        $this->assertNull($result['score_percentage']);
+        $this->assertNull($result['average_accuracy']);
+        $this->assertFalse($result['is_personal_best']);
+        $this->assertSame(0, $result['improvement']);
+    }
+
+    public function testCompletingATrainingWithoutAnExamKeepsTheScore(): void {
+        $result = $this->completeTraining([]);
+
+        $this->assertSame(1, $result['correct_answers']);
+        $this->assertEqualsWithDelta(50.0, $result['score_percentage'], 0.001);
+    }
+
+    public function testCompletingAnAlreadyCompletedTrainingDuringACountingExamOnThePoolWithholdsTheScore(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('training', time() - 10, 1))),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($this->runningExamOnThePool())),
+        ]);
+
+        $result = $this->service($db)->completeSession(500, 'alice');
+
+        $this->assertNull($result['correct_answers']);
+        $this->assertNull($result['score_percentage']);
+    }
+
+    /** Lost the race against a parallel completion: the existing result is withheld the same way. */
+    public function testALostCompletionRaceDuringACountingExamOnThePoolWithholdsTheScore(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('training', null, 1))),
+            new FakeQueryBuilder(new FakeResult(), 0),                          // someone else completed it
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('training', time(), 1))),
+            new FakeQueryBuilder(FakeResult::fromFetchAll($this->runningExamOnThePool())),
+        ]);
+
+        $result = $this->service($db)->completeSession(500, 'alice');
+
+        $this->assertNull($result['correct_answers']);
+        $this->assertNull($result['score_percentage']);
     }
 
     /** A hidden instructor note is for the pool's editors; the training payload never carries it. */

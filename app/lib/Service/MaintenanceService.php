@@ -131,9 +131,8 @@ class MaintenanceService {
         unset($item);
 
         // While an exam is open on a pool, the queue must not become an oracle for it: no
-        // explanation, no hint (#66), no PBQ solution — the same rule as
-        // LeitnerService::getDueQuestions (audit #229; this endpoint shipped both, and pbq_config
-        // as a raw JSON string).
+        // explanation, no hint (#66), no PBQ solution (audit #229; this endpoint shipped both, and
+        // pbq_config as a raw JSON string). The Leitner queues leave such cards out entirely.
         $examPools = $this->getPoolsWithActiveExam($userId, array_values(array_unique(
             array_map(static fn(array $item): int => (int) $item['pool_id'], $items)
         )));

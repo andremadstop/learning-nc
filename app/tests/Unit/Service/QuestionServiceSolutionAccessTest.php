@@ -377,13 +377,20 @@ class QuestionServiceSolutionAccessTest extends TestCase {
 
     // ---- checkAnswer(): server-side grading for the bot modes ---------------------------------
 
-    /** @return list<FakeQueryBuilder> exam lookup, answer lookup, correct-answer lookup */
-    private function checkQueries(bool $examActive, array|false $answerRow, ?int $correctId = 101): array {
-        return [
+    /**
+     * @param list<int> $correctIds all correct answers of the question (read when the choice is one of them)
+     * @return list<FakeQueryBuilder> exam lookup, answer lookup, [all correct answers,] correct-answer lookup
+     */
+    private function checkQueries(bool $examActive, array|false $answerRow, ?int $correctId = 101, array $correctIds = [101]): array {
+        $queries = [
             new FakeQueryBuilder(FakeResult::fromFetch($examActive ? ['id' => 9] : false)),
             new FakeQueryBuilder(FakeResult::fromFetch($answerRow)),
-            new FakeQueryBuilder(FakeResult::fromFetch($correctId === null ? false : ['id' => $correctId])),
         ];
+        if ($answerRow !== false && filter_var($answerRow['is_correct'], FILTER_VALIDATE_BOOLEAN)) {
+            $queries[] = new FakeQueryBuilder(FakeResult::fromFetchAll(array_map(static fn(int $id): array => ['id' => $id], $correctIds)));
+        }
+        $queries[] = new FakeQueryBuilder(FakeResult::fromFetch($correctId === null ? false : ['id' => $correctId]));
+        return $queries;
     }
 
     private function memberCheckService(array $extra): QuestionService {
@@ -401,6 +408,12 @@ class QuestionServiceSolutionAccessTest extends TestCase {
     public function testCheckAnswerGradesACorrectChoice(): void {
         $result = $this->memberCheckService($this->checkQueries(false, ['is_correct' => true]))->checkAnswer(10, 101, 'u');
         $this->assertSame(['correct' => true, 'correct_answer_id' => 101], $result);
+    }
+
+    /** One of two correct answers of a multiple-choice question is not the full answer. */
+    public function testCheckAnswerGradesOneOfTwoCorrectAnswersAsWrong(): void {
+        $result = $this->memberCheckService($this->checkQueries(false, ['is_correct' => true], 101, [101, 102]))->checkAnswer(10, 101, 'u');
+        $this->assertFalse($result['correct']);
     }
 
     public function testCheckAnswerGradesAWrongChoiceAndNamesTheRightOne(): void {

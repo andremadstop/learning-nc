@@ -56,16 +56,25 @@ final class NoticeTextExcerpt {
         if ($text === '') {
             return null;
         }
-        if (mb_strlen($text) <= self::MAX_LENGTH) {
+        return self::truncate($text, self::MAX_LENGTH);
+    }
+
+    /**
+     * Plain text in one line, at most $maxLength characters, cut at a word where one is near,
+     * then "…" (also the shorter excerpt in an activity's subject, which the activity email shows).
+     */
+    public static function truncate(string $text, int $maxLength): string {
+        $text = trim((string)preg_replace('~[\s\x{00A0}\x{200B}\p{Cc}]+~u', ' ', $text));
+        if (mb_strlen($text) <= $maxLength) {
             return $text;
         }
-        $cut = mb_substr($text, 0, self::MAX_LENGTH);
+        $cut = mb_substr($text, 0, $maxLength);
         $space = mb_strrpos($cut, ' ');
         // cut at a word only when it costs little (scripts without spaces are cut where they are)
-        if ($space !== false && $space >= self::MAX_LENGTH - 40) {
+        if ($space !== false && $space >= $maxLength - min(40, intdiv($maxLength, 3))) {
             $cut = mb_substr($cut, 0, $space);
         }
         // not rtrim(): it works on bytes and would split a multibyte character
-        return (string)preg_replace('~[\s,;:.\-–—]+$~u', '', $cut) . self::ELLIPSIS;
+        return (string)preg_replace('~[\s,;:.\-–—…]+$~u', '', $cut) . self::ELLIPSIS;
     }
 }

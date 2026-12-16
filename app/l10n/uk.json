@@ -4381,6 +4381,9 @@
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s: прочитайте й підтвердьте не пізніше %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s: нова версія, прочитайте й підтвердьте не пізніше %2$s",
         "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Нагадування – %1$s: прочитайте й підтвердьте не пізніше %2$s",
+        "%1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s: прочитайте й підтвердьте не пізніше %2$s – «%3$s»",
+        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s: нова версія, прочитайте й підтвердьте не пізніше %2$s – «%3$s»",
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "Нагадування – %1$s: прочитайте й підтвердьте не пізніше %2$s – «%3$s»",
         "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
             "Нагадати %n непідтвердженому",
             "Нагадати всім %n непідтвердженим",
@@ -4459,6 +4462,7 @@
         "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.": "Тут лежить документ, який читають і підтверджують усі призначені. З новою версією всі підтверджують знову. Хто підтвердив, видно в розділі «Призначення і звіт».",
         "Dokument und neue Versionen verwalten.": "Керувати документом і його новими версіями.",
         "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.": "Сервер не прийняв відповіді на ці запитання: {questions}. Якщо ви надішлете без них, вони зарахуються як запитання без відповіді.",
+        "The exam is finished, but its result could not be loaded. Please try again.": "Іспит завершено, але його результат не вдалося завантажити. Будь ласка, спробуйте ще раз.",
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Не вдалося надіслати ваші відповіді. Вони збережені в цій вкладці, а іспит ще не завершено. Будь ласка, спробуйте ще раз.",
         "Try again": "Спробувати ще раз",
         "Submit without these answers": "Надіслати без цих відповідей"

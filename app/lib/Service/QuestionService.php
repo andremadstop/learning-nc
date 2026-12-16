@@ -51,6 +51,8 @@ class QuestionService {
     private LoggerInterface $logger;
     /** GitHub #66: removes the question's media on delete; null only in hand-built tests. */
     private ?QuestionMediaStorage $mediaStorage;
+    /** The required-pool lock of checkAnswer(); null only in hand-built tests. */
+    private ?CourseService $courseService;
 
     public function __construct(
         QuestionMapper $questionMapper,
@@ -60,9 +62,11 @@ class QuestionService {
         IDBConnection $db,
         TranslationService $translationService,
         LoggerInterface $logger,
-        ?QuestionMediaStorage $mediaStorage = null
+        ?QuestionMediaStorage $mediaStorage = null,
+        ?CourseService $courseService = null
     ) {
         $this->mediaStorage = $mediaStorage;
+        $this->courseService = $courseService;
         $this->questionMapper = $questionMapper;
         $this->answerMapper = $answerMapper;
         $this->shareMapper = $shareMapper;
@@ -87,6 +91,20 @@ class QuestionService {
                 return true;
             }
             return $this->hasCoursePoolAccess($poolId, $userId);
+        }
+    }
+
+    /**
+     * Access of its own to a pool: owned or shared with the user, not only through a course.
+     * A pool reachable only through courses keeps the lock of pools behind outstanding required
+     * pools on paths without a course id (CourseService::isPoolLockedByRequiredPools()).
+     */
+    public function hasDirectPoolAccess(int $poolId, string $userId): bool {
+        try {
+            $this->poolMapper->find($poolId, $userId);
+            return true;
+        } catch (DoesNotExistException $e) {
+            return $this->shareMapper->findByPoolAndUser($poolId, $userId) !== null;
         }
     }
 
@@ -491,6 +509,12 @@ class QuestionService {
         if (!$this->hasPoolAccess($poolId, $userId)) {
             throw new NotFoundException('Question not found');
         }
+        // The bot modes have no course id: a pool reachable only through courses keeps the lock of
+        // pools behind outstanding required pools (as a training start without course id).
+        if ($this->courseService !== null && !$this->hasDirectPoolAccess($poolId, $userId)
+            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+            throw new NotFoundException('Question not found');
+        }
         if ($this->hasActiveExamOnPool($poolId, $userId)) {
             throw new ForbiddenException('Not available during active exam');
         }
@@ -508,7 +532,7 @@ class QuestionService {
         }
 
         return [
-            'correct' => (bool)$row['is_correct'],
+            'correct' => self::isSingleAnswerExactlyCorrect($this->db, $questionId, $answerId, (bool)$row['is_correct']),
             'correct_answer_id' => $this->getCorrectAnswerIdForGame($questionId),
         ];
     }
@@ -991,6 +1015,37 @@ class QuestionService {
      * Return the ID of the correct answer for a question.
      * Used by DuelService and GameshowService for post-answer feedback.
      */
+    /**
+     * Grading of one chosen answer (a single answerId): right only when it is the question's only
+     * correct answer. One correct option of a question with several correct options is not the
+     * full answer (exact set, as in the multi-select path). Shared by Training, Leitner, Duel,
+     * Gameshow and checkAnswer().
+     *
+     * @param list<int> $correctIds all correct answers of the question
+     */
+    public static function isExactSingleAnswer(array $correctIds, int $answerId): bool {
+        return array_values(array_unique(array_map('intval', $correctIds))) === [$answerId];
+    }
+
+    /**
+     * isExactSingleAnswer() for callers that have not loaded the correct answers yet. The extra
+     * query runs only when the chosen answer is one of the correct ones.
+     */
+    public static function isSingleAnswerExactlyCorrect(IDBConnection $db, int $questionId, int $answerId, bool $chosenIsCorrect): bool {
+        if (!$chosenIsCorrect) {
+            return false;
+        }
+        $qb = $db->getQueryBuilder();
+        $qb->select('id')
+           ->from('learning_answers')
+           ->where($qb->expr()->eq('question_id', $qb->createNamedParameter($questionId, IQueryBuilder::PARAM_INT)))
+           ->andWhere($qb->expr()->eq('is_correct', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)));
+        $result = $qb->executeQuery();
+        $correctIds = array_map('intval', array_column($result->fetchAll(), 'id'));
+        $result->closeCursor();
+        return self::isExactSingleAnswer($correctIds, $answerId);
+    }
+
     public function getCorrectAnswerIdForGame(int $questionId): ?int {
         try {
             $qb = $this->db->getQueryBuilder();

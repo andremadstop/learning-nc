@@ -201,6 +201,7 @@ import CourseTimeline from './CourseTimeline.vue'
 import CheatSheetExport from './CheatSheetExport.vue'
 import { RECENT_BADGE_LIMIT, earnedAtSeconds, recentEarnedBadges } from '../utils/recentBadges.js'
 import { courseToolIds } from '../utils/toolCatalog.js'
+import { isNoticeCourse } from '../utils/courseView.js'
 
 /** GitHub #101: the ?section= of /dashboard that opens the achievements. */
 export const ACHIEVEMENTS_SECTION = 'achievements'
@@ -232,7 +233,8 @@ export default {
   emits: ['openRemediation', 'openSmartQueue', 'switchView'],
   data() {
     return {
-      loading: false,
+      // true from the first render: the widgets (the tools link among them) wait for the data
+      loading: true,
       queueCount: 0,
       remediationCount: 0,
       maintenanceStats: null,
@@ -361,10 +363,11 @@ export default {
     async loadEnrolledCourses() {
       try {
         const r = await axios.get(generateUrl('/apps/learning/api/courses'))
-        const courses = r.data?.courses || r.data || []
-        this.enrolledCourses = Array.isArray(courses) ? courses.filter((c) => !c.is_instructor) : []
+        // GET /api/courses answers {own, enrolled}; the learner's courses are the enrolled ones
         const enrolled = Array.isArray(r.data?.enrolled) ? r.data.enrolled : []
         this.learnerCourses = enrolled.filter((c) => c && c.member_role !== 'instructor')
+        // a notice has no schedule
+        this.enrolledCourses = this.learnerCourses.filter((c) => !isNoticeCourse(c))
       } catch (e) { /* optional */ }
     },
 

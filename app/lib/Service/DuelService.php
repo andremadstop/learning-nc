@@ -69,6 +69,12 @@ class DuelService {
         if (!$this->questionService->hasPoolAccess($poolId, $userId)) {
             throw new \RuntimeException('Pool not found or no access');
         }
+        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
+        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
+        if ($courseId === null && !$this->questionService->hasDirectPoolAccess($poolId, $userId)
+            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+            throw new \RuntimeException('Required pools must be completed first');
+        }
 
         $questionIds = $this->selectQuestions($poolId, $numQuestions, $userId, $courseId);
         if (empty($questionIds)) {
@@ -295,7 +301,7 @@ class DuelService {
         if ($row === false) {
             throw new \RuntimeException('Invalid answer');
         }
-        $answerCorrect = (bool)$row['is_correct'];
+        $answerCorrect = QuestionService::isSingleAnswerExactlyCorrect($this->db, $questionId, $answerId, (bool)$row['is_correct']);
 
         // Insert answer
         $answer = new DuelAnswer();
@@ -557,11 +563,15 @@ class DuelService {
             }
         }
 
-        // Only select questions that have answer options (excludes PBQ/CLI/dropdown questions)
+        // Only questions with exactly one correct answer option: a game takes one click per
+        // question and grades it exactly (multi-select, PBQ, CLI and open questions stay out).
         $qb = $this->db->getQueryBuilder();
-        $qb->selectDistinct('q.id')
+        $qb->select('q.id')
            ->from('learning_questions', 'q')
-           ->innerJoin('q', 'learning_answers', 'a', $qb->expr()->eq('a.question_id', 'q.id'));
+           ->innerJoin('q', 'learning_answers', 'a', $qb->expr()->andX(
+               $qb->expr()->eq('a.question_id', 'q.id'),
+               $qb->expr()->eq('a.is_correct', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+           ));
         if ($poolId !== null) {
             $qb->where($qb->expr()->eq('q.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)));
         } elseif ($courseId !== null) {
@@ -585,6 +595,8 @@ class DuelService {
         if (is_array($allowedQuestionIds)) {
             $qb->andWhere($qb->expr()->in('q.id', $qb->createNamedParameter($allowedQuestionIds, IQueryBuilder::PARAM_INT_ARRAY)));
         }
+        $qb->groupBy('q.id')
+           ->having($qb->expr()->eq($qb->func()->count('a.id'), $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
         $allIds = [];
         while ($row = $result->fetch()) {

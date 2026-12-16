@@ -1618,7 +1618,7 @@ class TrainingService {
             // Exact set, as in the multi-select path: one correct option of a question with several
             // correct options is not the full answer.
             $correctRows = $this->getAllCorrectAnswers($questionId);
-            $isCorrect = array_map(static fn(array $r): int => (int)$r['id'], $correctRows) === [(int)$answerId];
+            $isCorrect = QuestionService::isExactSingleAnswer(array_map(static fn(array $r): int => (int)$r['id'], $correctRows), (int)$answerId);
         }
 
         $qb = $this->db->getQueryBuilder();
@@ -1989,7 +1989,7 @@ class TrainingService {
                 // Exact set, as in the multi-select path: one correct option of a question with
                 // several correct options is not the full answer.
                 $correctRows = $this->getAllCorrectAnswers($questionId);
-                $isCorrect = array_map(static fn(array $r): int => (int)$r['id'], $correctRows) === [(int)$answerId];
+                $isCorrect = QuestionService::isExactSingleAnswer(array_map(static fn(array $r): int => (int)$r['id'], $correctRows), (int)$answerId);
             }
 
             $qb = $this->db->getQueryBuilder();
@@ -2266,7 +2266,7 @@ class TrainingService {
             $response['timed_out'] = $timedOut;
             $response['exam_deadline_at'] = $deadlineAt;
             $response['attempt_no'] = isset($session['attempt_no']) ? (int)$session['attempt_no'] : null;
-            return $response;
+            return $this->withScoreWithheldDuringExam($response, $session, $userId);
         }
 
         $now = time();
@@ -2382,6 +2382,31 @@ class TrainingService {
             $response['auto_note'] = $this->tryAutoGenerateExamNote($userId, $poolId);
         }
 
+        return $this->withScoreWithheldDuringExam($response, $session, $userId);
+    }
+
+    /**
+     * The completion result of a session other than an exam, while a counting exam runs on its
+     * pool: its score holds the answers taken during the exam, so the score and everything
+     * derived from it stay on the server (see getSessionStatus()). Only the response changes;
+     * the session, XP, badges and the audit log keep the real values.
+     *
+     * @param array<string, mixed> $response
+     * @param array<string, mixed> $session
+     * @return array<string, mixed>
+     */
+    private function withScoreWithheldDuringExam(array $response, array $session, string $userId): array {
+        if (($session['mode'] ?? 'training') === 'exam'
+            || !$this->hasActiveExamOnPool((int)$session['pool_id'], $userId)) {
+            return $response;
+        }
+        $response['correct_answers'] = null;
+        $response['score_percentage'] = null;
+        if (array_key_exists('average_accuracy', $response)) {
+            $response['average_accuracy'] = null;
+            $response['is_personal_best'] = false;
+            $response['improvement'] = 0;
+        }
         return $response;
     }
 
@@ -2440,7 +2465,11 @@ class TrainingService {
             'attempt_no' => isset($session['attempt_no']) ? (int)$session['attempt_no'] : null,
         ];
 
-        return $this->withExamReview($response, $session, $userId, $contentLanguage);
+        return $this->withScoreWithheldDuringExam(
+            $this->withExamReview($response, $session, $userId, $contentLanguage),
+            $session,
+            $userId
+        );
     }
 
     /**
@@ -2528,12 +2557,13 @@ class TrainingService {
         $session = $timeoutInfo['session'];
         $contentLanguage = $this->resolveContentLanguage($lang, $userId);
 
-        // The score of an open exam, or of any open session while a counting exam runs on its pool,
+        // The score of an open exam, or of any other session while a counting exam runs on its pool
+        // (finished or not: a session completed during the exam holds the answers taken then),
         // stays on the server: one answer per batch and the change of correct_answers would tell
-        // whether it was right. The result comes with completeSession().
-        $withholdScore = empty($session['completed_at'])
-            && ((($session['mode'] ?? 'training') === 'exam')
-                || $this->hasActiveExamOnPool((int)$session['pool_id'], $userId));
+        // whether it was right. The result of an exam comes with completeSession().
+        $isExam = ($session['mode'] ?? 'training') === 'exam';
+        $withholdScore = ($isExam && empty($session['completed_at']))
+            || (!$isExam && $this->hasActiveExamOnPool((int)$session['pool_id'], $userId));
 
         $deadlineAt = $this->getExamDeadlineAt($session);
         $now = time();

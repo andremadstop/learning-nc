@@ -195,13 +195,17 @@ class DataExportService {
         $rows = $result->fetchAll();
         $result->closeCursor();
 
-        return array_map(static function (array $row): array {
+        // The score of a running counting exam is not out yet, and neither is the score of any
+        // other session on its pool, finished or not: it holds the answers taken during the exam,
+        // so two exports would tell whether an answer was right (same rule as exportAnswers()).
+        $runningExamPools = $rows === [] ? [] : array_flip(ExamLock::activePoolIds($this->db, $userId));
+        return array_map(static function (array $row) use ($runningExamPools): array {
+            $withheld = self::isOpenCountingExam($row) || isset($runningExamPools[(int)$row['pool_id']]);
             return [
                 'id' => (int)$row['id'],
                 'pool_id' => (int)$row['pool_id'],
                 'type' => (string)$row['mode'],
-                // The score of a running counting exam is not out yet (see exportAnswers()).
-                'score' => self::isOpenCountingExam($row) ? null : (int)$row['correct_answers'],
+                'score' => $withheld ? null : (int)$row['correct_answers'],
                 'total_questions' => (int)$row['total_questions'],
                 'started_at' => (int)$row['started_at'],
                 'completed_at' => $row['completed_at'] !== null ? (int)$row['completed_at'] : null,

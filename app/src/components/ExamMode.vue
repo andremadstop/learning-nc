@@ -102,6 +102,7 @@
             :placeholder="t('learning', 'Type your answer...')"
             rows="3"
             class="nc-input open-textarea"
+            dir="auto"
           ></textarea>
           <NcButton variant="primary" @click="submitOpenExamAnswer" :disabled="lockDenied || !openAnswerTexts[currentQuestion.id] || !openAnswerTexts[currentQuestion.id].trim()">
             {{ t('learning', 'Submit Answer') }}
@@ -300,7 +301,7 @@
             </div>
           </template>
           <div v-if="res.explanation" class="review-explanation">
-            <strong>{{ t('learning', 'Explanation:') }}</strong> {{ res.explanation }}
+            <strong>{{ t('learning', 'Explanation:') }}</strong> <span dir="auto">{{ res.explanation }}</span>
           </div>
           <!-- #66: only the practice review carries rich_feedback (server review policy) -->
           <RichFeedbackPanel :rich="res.richFeedback" :answers="res.reviewAnswers" :selected-ids="res.selectedIds" />
@@ -369,7 +370,7 @@
           <NcButton v-if="resultGuidance.kind !== 'next-pool'" variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
         </div>
       </div>
-      <div v-else class="start-actions">
+      <div v-else-if="!isLoading" class="start-actions">
         <NcButton variant="primary" wide @click="retakeExam">{{ t('learning', 'Retake Exam') }}</NcButton>
         <NcButton variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
       </div>
@@ -388,14 +389,16 @@
     <!-- Submission failed or answers refused: the answers stay in this tab, nothing is scored yet -->
     <div v-else-if="screen === 'submit-error'" class="submit-error-screen" data-test="submit-error">
       <NcNoteCard type="error">
-        <p v-if="submitRejectedNumbers.length">
+        <p v-if="resultFetchFailed">{{ t('learning', 'The exam is finished, but its result could not be loaded. Please try again.') }}</p>
+        <p v-else-if="submitRejectedNumbers.length">
           {{ t('learning', 'The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.', { questions: submitRejectedNumbers.join(', ') }) }}
         </p>
         <p v-else>{{ t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.') }}</p>
       </NcNoteCard>
       <div class="start-actions">
-        <NcButton variant="primary" :disabled="isLoading" @click="finishExam({ forceTimedOut: submitForceTimedOut })">{{ t('learning', 'Try again') }}</NcButton>
-        <NcButton v-if="submitRejectedNumbers.length" variant="secondary" :disabled="isLoading" @click="submitWithoutRejected">{{ t('learning', 'Submit without these answers') }}</NcButton>
+        <NcButton variant="primary" :disabled="isLoading" @click="retrySubmission">{{ t('learning', 'Try again') }}</NcButton>
+        <NcButton v-if="submitRejectedNumbers.length && !resultFetchFailed" variant="secondary" :disabled="isLoading" @click="submitWithoutRejected">{{ t('learning', 'Submit without these answers') }}</NcButton>
+        <NcButton variant="tertiary" :disabled="isLoading" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
       </div>
     </div>
   </div>
@@ -520,6 +523,8 @@ export default {
       // Audit #36: this tab was read-only when the deadline came. It stays read-only until the
       // result is in, even if the answering tab frees the lock once its result is in.
       lockedAtDeadline: false,
+      // The session is completed on the server, only fetching its result failed: the retry fetches it.
+      resultFetchFailed: false,
       tabLockId: null,
       lockHeartbeat: null,
       statusPollTimer: null,
@@ -1250,6 +1255,7 @@ export default {
         this.givenUpQuestionIds = {};
         this.submitRejectedIds = [];
         this.submitForceTimedOut = false;
+        this.resultFetchFailed = false;
         this.detailedResults = [];
         this.resultsData = null;
         this.resumedFromServer = !!r.data.resumed;
@@ -1496,12 +1502,17 @@ export default {
       this.screen = 'results'
       useOptionalVirtuProfStore()?.setExamMode(false);
       this.isLoading = true
+      this.resultFetchFailed = false
+      this.submitForceTimedOut = !!forceTimedOut
       try {
         const cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }))
         this.resultsData = cr.data
         this.resultsData.timed_out = !!(cr.data.timed_out || forceTimedOut)
       } catch {
-        this.resultsData = { total_questions: this.questions.length, correct_answers: 0, score_percentage: 0, timed_out: !!forceTimedOut }
+        // No invented result: the server stored one, the learner can fetch it again.
+        this.resultsData = null
+        this.resultFetchFailed = true
+        this.screen = 'submit-error'
       } finally {
         this.isLoading = false
       }
@@ -1606,6 +1617,13 @@ export default {
       if (shouldAbort) {
         this.abortExam();
       }
+    },
+
+    retrySubmission() {
+      if (this.resultFetchFailed) {
+        return this.fetchCompletedResultOnly(this.submitForceTimedOut);
+      }
+      return this.finishExam({ forceTimedOut: this.submitForceTimedOut });
     },
 
     async finishExam({ forceTimedOut = false } = {}) {
@@ -1853,6 +1871,8 @@ export default {
       }
     },
     retakeExam() {
+      // Not while the answers are being sent: the session and its answers are still needed.
+      if (this.isLoading) return;
       // GitHub #92 (review): the setup screen keeps the wait this result named (also after a
       // pass: the cooldown applies to every counting attempt), with this exam's clock offset.
       const resultNext = Number(this.certification?.attempt_policy?.next_start_at);
@@ -1872,6 +1892,7 @@ export default {
       this.givenUpQuestionIds = {};
       this.submitRejectedIds = [];
       this.submitForceTimedOut = false;
+      this.resultFetchFailed = false;
       this.resultsData = null;
       this.detailedResults = [];
       this.examDeadlineAt = null;
@@ -2124,6 +2145,7 @@ export default {
 
 /* Results */
 .results-screen { padding: 32px 20px; }
+.submit-error-screen { padding: 32px 20px; max-width: 600px; margin: 0 auto; }
 .results-summary { display: flex; flex-direction: column; align-items: center; margin-bottom: 32px; }
 
 .result-banner {

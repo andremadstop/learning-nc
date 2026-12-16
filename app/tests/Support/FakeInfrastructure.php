@@ -162,6 +162,15 @@ class FakeQueryBuilder {
         return $expression;
     }
 
+    /** Aggregate functions as plain strings, like createFunction(); enough for GROUP BY / HAVING shapes. */
+    public function func(): object {
+        return new class {
+            public function count(string $column = '*', string $alias = ''): string {
+                return 'COUNT(' . $column . ')' . ($alias !== '' ? ' AS ' . $alias : '');
+            }
+        };
+    }
+
     // mixed, not array: a test may hand out a parameter that can also be concatenated into SQL.
     public function createNamedParameter(mixed $value, mixed $type = null): mixed {
         $parameter = ['value' => $value, 'type' => $type];

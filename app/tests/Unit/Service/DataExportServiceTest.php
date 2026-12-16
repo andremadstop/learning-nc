@@ -404,6 +404,37 @@ class DataExportServiceTest extends TestCase {
         $this->assertTrue($result['answers'][0]['correct']);
     }
 
+    /**
+     * A training session on a pool with a running counting exam, open or finished during the exam:
+     * its score holds the answers taken during the exam, so two exports would tell whether an
+     * answer was right. Sessions on other pools keep their score.
+     */
+    public function testTheExportOfAnOpenTrainingOnAPoolWithARunningExamWithholdsTheScore(): void {
+        $exam = $this->examSession(null);
+        $training = ['id' => 6, 'pool_id' => 42, 'mode' => 'training', 'exam_kind' => null, 'course_id' => null,
+            'total_questions' => 10, 'correct_answers' => 3, 'started_at' => time() - 600, 'completed_at' => null];
+        $doneTraining = ['id' => 7, 'pool_id' => 42, 'mode' => 'training', 'exam_kind' => null, 'course_id' => null,
+            'total_questions' => 10, 'correct_answers' => 4, 'started_at' => time() - 900, 'completed_at' => time() - 800];
+        $otherPool = ['id' => 8, 'pool_id' => 43, 'mode' => 'training', 'exam_kind' => null, 'course_id' => null,
+            'total_questions' => 10, 'correct_answers' => 5, 'started_at' => time() - 600, 'completed_at' => null];
+        $db = $this->routedDb(static function (string $table, FakeQueryBuilder $qb) use ($exam, $training, $doneTraining, $otherPool): array {
+            if ($table === 'learning_sessions') {
+                if (!in_array('id', $qb->selects, true)) {
+                    return [['pool_id' => $exam['pool_id'], 'started_at' => $exam['started_at'], 'time_limit_seconds' => null]];
+                }
+                return [$exam, $training, $doneTraining, $otherPool];
+            }
+            return [];
+        });
+        $sessions = array_column($this->makeService([], db: $db)->exportForUser(self::USER)['sessions'], 'score', 'id');
+
+        $this->assertNull($sessions[5]);
+        $this->assertArrayHasKey(6, $sessions);
+        $this->assertNull($sessions[6]);
+        $this->assertNull($sessions[7]);
+        $this->assertSame(5, $sessions[8]);
+    }
+
     public function testTheExportOfATrainingKeepsCorrectness(): void {
         $training = ['id' => 6, 'pool_id' => 43, 'mode' => 'training', 'exam_kind' => null, 'course_id' => null,
             'total_questions' => 10, 'correct_answers' => 1, 'started_at' => time() - 60, 'completed_at' => null];

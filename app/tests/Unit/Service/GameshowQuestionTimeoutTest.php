@@ -358,8 +358,8 @@ final class GameshowQuestionTimeoutTest extends TestCase {
         });
 
         $builders = [];
-        for ($i = 0; $i < 20; $i++) {
-            $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => 1]));
+        for ($i = 0; $i < 40; $i++) {
+            $builders[] = self::answerKeyBuilder();
         }
 
         // A real question for every id, so a hidden question is visible as null (the bare mock
@@ -397,5 +397,22 @@ final class GameshowQuestionTimeoutTest extends TestCase {
 
     private function nowMs(): int {
         return intval(microtime(true) * 1000);
+    }
+
+    /**
+     * learning_answers for the game: the chosen answer is correct, and answer 501+i is the only
+     * correct answer of question 10+i (QuestionService::isSingleAnswerExactlyCorrect reads it).
+     */
+    private static function answerKeyBuilder(): FakeQueryBuilder {
+        return new class extends FakeQueryBuilder {
+            public function executeQuery(): FakeResult {
+                foreach (array_merge($this->whereCalls, $this->andWhereCalls) as $condition) {
+                    if (($condition['left'] ?? null) === 'question_id' && in_array('id', $this->selects, true)) {
+                        return FakeResult::fromFetchAll([['id' => 491 + (int)$condition['right']['value']]]);
+                    }
+                }
+                return FakeResult::fromFetch(['is_correct' => 1]);
+            }
+        };
     }
 }
