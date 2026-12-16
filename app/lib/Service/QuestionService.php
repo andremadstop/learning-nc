@@ -142,6 +142,28 @@ class QuestionService {
     }
 
     /**
+     * The answers of one question for the read APIs. Readers without the solution
+     * (mustWithholdSolution) lose is_correct, and an open question's answers altogether: its one
+     * answer row is the model answer that open answers are graded against (isOpenAnswerCorrect),
+     * not an option. The editors get the rows unchanged, the question editor saves them back.
+     *
+     * @param list<Answer> $answers
+     * @return list<array<string, mixed>>
+     */
+    private static function readerAnswers(array $answers, bool $stripCorrect, ?string $questionType): array {
+        if ($stripCorrect && $questionType === 'open') {
+            return [];
+        }
+        return array_map(static function (Answer $a) use ($stripCorrect): array {
+            $row = $a->jsonSerialize();
+            if ($stripCorrect) {
+                unset($row['is_correct']);
+            }
+            return $row;
+        }, $answers);
+    }
+
+    /**
      * The instructor note is for the pool's editors unless the instructor marked it visible
      * (note_visible). Readers who get the question without the solution (mustWithholdSolution)
      * lose a hidden note too; until the 2026-11 audit only the browser hid it (#18, #26, #55).
@@ -151,7 +173,7 @@ class QuestionService {
      * @param array<string, mixed> $question
      * @return array<string, mixed>
      */
-    private static function withholdHiddenNote(array $question): array {
+    public static function withholdHiddenNote(array $question): array {
         $visible = $question['note_visible'] ?? false;
         if (!in_array($visible, [true, 1, '1', 't', 'true'], true)) {
             unset($question['instructor_note']);
@@ -360,14 +382,7 @@ class QuestionService {
                 // GitHub #66: the editor loads and saves the rich feedback; nobody else reads it here.
                 $questionData += $question->richFields();
             }
-            $answers = $answersGrouped[$question->getId()] ?? [];
-            $questionData['answers'] = array_map(function ($a) use ($stripCorrect) {
-                $row = $a->jsonSerialize();
-                if ($stripCorrect) {
-                    unset($row['is_correct']);
-                }
-                return $row;
-            }, $answers);
+            $questionData['answers'] = self::readerAnswers($answersGrouped[$question->getId()] ?? [], $stripCorrect, $question->getQuestionType());
             $result[] = $questionData;
         }
 
@@ -399,14 +414,7 @@ class QuestionService {
                 // GitHub #66: the editor loads and saves the rich feedback; nobody else reads it here.
                 $questionData += $question->richFields();
             }
-            $answers = $answersGrouped[$question->getId()] ?? [];
-            $questionData['answers'] = array_map(function ($a) use ($stripCorrect) {
-                $row = $a->jsonSerialize();
-                if ($stripCorrect) {
-                    unset($row['is_correct']);
-                }
-                return $row;
-            }, $answers);
+            $questionData['answers'] = self::readerAnswers($answersGrouped[$question->getId()] ?? [], $stripCorrect, $question->getQuestionType());
             $result[] = $questionData;
         }
 
@@ -433,13 +441,7 @@ class QuestionService {
                 // GitHub #66: the editor loads and saves the rich feedback; nobody else reads it here.
                 $questionData += $question->richFields();
             }
-            $questionData['answers'] = array_map(function ($a) use ($stripCorrect) {
-                $row = $a->jsonSerialize();
-                if ($stripCorrect) {
-                    unset($row['is_correct']);
-                }
-                return $row;
-            }, $answers);
+            $questionData['answers'] = self::readerAnswers($answers, $stripCorrect, $question->getQuestionType());
 
             return $questionData;
         } catch (DoesNotExistException | MultipleObjectsReturnedException $e) {
@@ -546,6 +548,19 @@ class QuestionService {
             return false;
         }
         return $this->mustWithholdSolution($question->getPoolId(), $userId);
+    }
+
+    /**
+     * Whether the answer translations of this question must be withheld from the user: the model
+     * answer of an open question, for everyone but the pool's editors (readerAnswers()).
+     */
+    public function mustWithholdModelAnswer(int $questionId, string $userId): bool {
+        try {
+            $question = $this->questionMapper->findById($questionId);
+        } catch (DoesNotExistException | MultipleObjectsReturnedException $e) {
+            return false;
+        }
+        return $question->getQuestionType() === 'open' && $this->mustWithholdSolution($question->getPoolId(), $userId);
     }
 
     /**

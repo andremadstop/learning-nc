@@ -4394,5 +4394,9 @@ OC.L10N.register(
     "Dokument öffnen, lesen und bestätigen." : "打开、阅读并确认文档。",
     "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "这里是所有被分配者需要阅读并确认的文档。发布新版本后，所有人需重新确认。谁已确认，可在“分配与报告”中查看。",
     "Dokument und neue Versionen verwalten." : "管理文档及其新版本。",
+    "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered." : "服务器未接受以下问题的答案：{questions}。如果不包含这些答案提交，它们将计为未作答。",
+    "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "无法提交你的答案。答案仍保留在此标签页中，考试尚未结束。请重试。",
+    "Try again" : "重试",
+    "Submit without these answers" : "不含这些答案直接提交",
 },
 "nplurals=1; plural=0;");

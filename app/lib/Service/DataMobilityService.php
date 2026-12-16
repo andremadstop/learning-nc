@@ -233,6 +233,12 @@ class DataMobilityService {
 
     /**
      * Export a pool as CSV string.
+     *
+     * GitHub #65: the first line is a header (question, answer_1 … answer_N, correct, explanation)
+     * and every choice row is padded to its width, so both importers take the number from the
+     * "correct" column. Without it "Q,a,b,1,2" was ambiguous, and a numeric explanation came back
+     * as an extra answer. The importers drop the empty padding answers. Open questions keep their
+     * three-field form (question, model answer, "open").
      */
     public function exportPoolCsv(int $poolId): string {
         $pool = $this->poolMapper->findById($poolId);
@@ -241,7 +247,20 @@ class DataMobilityService {
         $questionIds = array_map(fn($q) => $q->getId(), $questions);
         $answersGrouped = $this->answerMapper->findByQuestions($questionIds);
 
-        $lines = [];
+        $answerColumns = 2;
+        foreach ($questions as $question) {
+            if (($question->getQuestionType() ?? 'single') !== 'open') {
+                $answerColumns = max($answerColumns, count($answersGrouped[$question->getId()] ?? []));
+            }
+        }
+        $header = ['question'];
+        for ($i = 1; $i <= $answerColumns; $i++) {
+            $header[] = 'answer_' . $i;
+        }
+        $header[] = 'correct';
+        $header[] = 'explanation';
+
+        $lines = [CsvFormulaGuard::line($header)];
         foreach ($questions as $question) {
             $type = $question->getQuestionType() ?? 'single';
             $answers = $answersGrouped[$question->getId()] ?? [];
@@ -252,17 +271,16 @@ class DataMobilityService {
             } else {
                 $fields = [$question->getText()];
                 $correctIndex = null;
-                foreach ($answers as $i => $a) {
+                foreach (array_values($answers) as $i => $a) {
                     $fields[] = $a->getText();
-                    if ((bool)$a->getIsCorrect()) {
+                    // One correct answer per row: the first one of a multi question.
+                    if ($correctIndex === null && (bool)$a->getIsCorrect()) {
                         $correctIndex = $i + 1;
                     }
                 }
+                $fields = array_pad($fields, $answerColumns + 1, '');
                 $fields[] = (string)($correctIndex ?? 1);
-                $explanation = $question->getExplanation();
-                if ($explanation !== null && $explanation !== '') {
-                    $fields[] = $explanation;
-                }
+                $fields[] = (string)($question->getExplanation() ?? '');
                 $lines[] = CsvFormulaGuard::line($fields);
             }
         }

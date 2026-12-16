@@ -265,6 +265,58 @@ class PoolExportRoundTripTest extends TestCase {
         $this->assertSame([['text' => 'He said \\"no\\"', 'correct' => false], ['text' => 'C:\\', 'correct' => true]], $this->storedAnswers($this->questions[0]));
     }
 
+    /**
+     * GitHub #65: without a header "Q,a,b,1,2" is either answers a,b,1 with number 2 or answers
+     * a,b with number 1 and explanation "2"; the reader keeps the first reading, so a numeric
+     * explanation came back as a third answer. The export now writes a header that names the
+     * correct column, with every choice row as wide as the header.
+     */
+    public function testTheCsvExportCarriesAHeaderSoNumbersComeBackAsTheyWere(): void {
+        $numericExplanation = new Question();
+        $numericExplanation->setId(51);
+        $numericExplanation->setText('How many usable hosts has a /30 network?');
+        $numericExplanation->setQuestionType('single');
+        $numericExplanation->setExplanation('2');
+        $numericAnswer = new Question();
+        $numericAnswer->setId(52);
+        $numericAnswer->setText('Which value is a flag?');
+        $numericAnswer->setQuestionType('single');
+        $open = new Question();
+        $open->setId(53);
+        $open->setText('Explain DNS.');
+        $open->setQuestionType('open');
+        $csv = $this->service([$numericExplanation, $numericAnswer, $open], [
+            51 => [self::answer(51, 'a', true), self::answer(51, 'b', false)],
+            52 => [self::answer(52, 'x', false), self::answer(52, 'y', true), self::answer(52, '1', false)],
+            53 => [self::answer(53, 'Name resolution', true)],
+        ])->exportPoolCsv(5);
+
+        $this->assertStringStartsWith('question,answer_1,answer_2,answer_3,correct,explanation' . "\n", $csv);
+
+        $r = $this->importController()->importCsv(9, $csv);
+
+        $this->assertSame(3, $r->getData()['imported'] ?? null, $csv . "\n" . json_encode($r->getData()));
+        $this->assertArrayNotHasKey('warnings', $r->getData(), 'the header decides, nothing is ambiguous');
+        [$first, $second, $third] = $this->questions;
+        $this->assertSame([['text' => 'a', 'correct' => true], ['text' => 'b', 'correct' => false]], $this->storedAnswers($first));
+        $this->assertSame('2', $first->getExplanation());
+        $this->assertSame([['text' => 'x', 'correct' => false], ['text' => 'y', 'correct' => true], ['text' => '1', 'correct' => false]], $this->storedAnswers($second));
+        $this->assertNull($second->getExplanation());
+        $this->assertSame(['open', 'Explain DNS.'], [$third->getQuestionType(), $third->getText()]);
+        $this->assertSame([['text' => 'Name resolution', 'correct' => true]], $this->storedAnswers($third));
+    }
+
+    /** A CSV row carries one correct answer: the first one of a multi question, not the last. */
+    public function testTheCsvExportNamesTheFirstCorrectAnswer(): void {
+        $q = new Question();
+        $q->setId(61);
+        $q->setText('Pick all that apply');
+        $q->setQuestionType('multi');
+        $csv = $this->service([$q], [61 => [self::answer(61, 'a', false), self::answer(61, 'b', true), self::answer(61, 'c', true)]])->exportPoolCsv(5);
+
+        $this->assertSame(['Pick all that apply', 'a', 'b', 'c', '2', ''], str_getcsv(explode("\n", $csv)[1], ',', '"', ''));
+    }
+
     /** A multi question with exactly one correct answer comes back as multi through both importers. */
     public function testAMultiQuestionWithOneCorrectAnswerStaysMulti(): void {
         $q = new Question();

@@ -319,7 +319,7 @@
 					<div v-for="ch in heatmapChapters" :key="ch.chapter_key" class="heatmap-row">
 						<div class="heatmap-meta">
 							<span class="chapter-title-hm">{{ ch.chapter_title || ch.chapter_key }}</span>
-							<span class="heatmap-stats">{{ ch.success_rate }}% · {{ t('learning', 'Lernende: {n}', { n: ch.unique_learners }) }}</span>
+							<span class="heatmap-stats">{{ formatPercent(ch.success_rate) }} · {{ t('learning', 'Lernende: {n}', { n: ch.unique_learners }) }}</span>
 						</div>
 						<div class="heatmap-bar-bg">
 							<div
@@ -706,7 +706,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { formatXp, formatRelativeDateString } from '../format.js'
+import { formatPercent, formatXp, formatRelativeDateString } from '../format.js'
 import { buildCertReportQuery, buildCoverageQuery, COVERAGE_STATUSES, formatPoolProgress, shouldShowCertReport, formatDate, formatScore, isSummaryReleased } from '../utils/cert-report.js'
 import { formatContentProgress } from '../utils/requiredContent.js'
 import { abschlussTabIds, buddiesEnabled, isNoticeCourse, previewsCourseAsStudent, teilnehmerTabIds } from '../utils/courseView.js'
@@ -1008,6 +1008,9 @@ export default {
 			if (l >= 10) return 'level-gold'
 			if (l >= 5) return 'level-blue'
 			return 'level-grey'
+		},
+		formatPercent(value) {
+			return formatPercent(value)
 		},
 		formatXp(value) {
 			return formatXp(value)

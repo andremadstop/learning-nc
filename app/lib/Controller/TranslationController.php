@@ -98,7 +98,12 @@ class TranslationController extends Controller {
     public function answerTranslations(int $answerId): DataResponse {
         try {
             // Verify access via the answer's question's pool
-            $this->service->verifyAnswerAccess($answerId, $this->userId);
+            $questionId = $this->service->verifyAnswerAccess($answerId, $this->userId);
+            // The model answer of an open question is solution material: only the pool's editors
+            // get its translations (QuestionService::readerAnswers()).
+            if ($this->questionService->mustWithholdModelAnswer($questionId, (string)$this->userId)) {
+                return new DataResponse([]);
+            }
             return new DataResponse($this->service->getAnswerTranslations($answerId));
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Answer not found or no access'], Http::STATUS_NOT_FOUND);

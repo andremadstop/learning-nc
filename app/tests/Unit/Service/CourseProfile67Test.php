@@ -179,6 +179,34 @@ class CourseProfile67Test extends TestCase {
         $this->assertSame(Http::STATUS_CREATED, $controller->create('Brandschutz', null, null, 'mandatory')->getStatus());
     }
 
+    // ── Saving a subset of the switches ──────────────────────────────────────
+
+    /**
+     * PUT /mode-config with only some keys (an API client or script) switched every mode it did
+     * not name back on: a missing key fell back to the default instead of the stored value.
+     */
+    public function testASubsetOfSwitchesKeepsTheStoredValuesOfTheOthers(): void {
+        $courses = $this->holding('{"training":true,"duel":false,"gameshow":false,"course_summary":true,"linkedin":false}');
+
+        $saved = $this->service($courses)->updateModeConfig(7, 'teacher', ['training' => false]);
+
+        $this->assertFalse($saved['training'], 'the named switch is stored');
+        $this->assertFalse($saved['duel'], 'a switched-off mode that was not named stays off');
+        $this->assertFalse($saved['gameshow']);
+        $this->assertFalse($saved['linkedin']);
+        $this->assertTrue($saved['course_summary'], 'a switched-on summary that was not named stays on');
+        $this->assertTrue($saved['leitner'], 'a key the stored config lacks keeps its default');
+        $this->assertSame($saved, json_decode((string)$courses->findById(7)->getModeConfig(), true));
+    }
+
+    public function testAnUnreadableStoredConfigFallsBackToTheDefaults(): void {
+        $saved = $this->service($this->holding('not json'))->updateModeConfig(7, 'teacher', ['duel' => false]);
+
+        $this->assertFalse($saved['duel']);
+        $this->assertTrue($saved['training']);
+        $this->assertFalse($saved['course_summary']);
+    }
+
     // ── The LinkedIn switch ──────────────────────────────────────────────────
 
     public function testTheLinkedInSwitchIsStoredAndNotTurnedBackOnByALaterSave(): void {
@@ -188,7 +216,8 @@ class CourseProfile67Test extends TestCase {
         $off = $service->updateModeConfig(7, 'teacher', ['linkedin' => false]);
         $this->assertFalse($off['linkedin'], 'a switched-off LinkedIn button is not dropped on save');
 
-        $this->assertTrue($service->updateModeConfig(7, 'teacher', [])['linkedin'], 'a course saved without the key keeps the button');
+        $this->assertFalse($service->updateModeConfig(7, 'teacher', [])['linkedin'], 'a later save without the key keeps the stored switch');
+        $this->assertTrue($this->service($this->holding(null))->updateModeConfig(7, 'teacher', [])['linkedin'], 'a course saved without the key keeps the button');
     }
 
     public function testIsLinkedInShareEnabledReadsTheCourseSwitch(): void {
@@ -240,7 +269,8 @@ class CourseProfile67Test extends TestCase {
         $this->assertFalse($off['credential_download'], 'the allowlist keeps the switch');
         $this->assertTrue($off['linkedin']);
 
-        $this->assertTrue($service->updateModeConfig(7, 'teacher', [])['credential_download'], 'a course saved without the key keeps the section');
+        $this->assertFalse($service->updateModeConfig(7, 'teacher', [])['credential_download'], 'a later save without the key keeps the stored switch');
+        $this->assertTrue($this->service($this->holding(null))->updateModeConfig(7, 'teacher', [])['credential_download'], 'a course saved without the key keeps the section');
         $this->assertTrue($service->updateModeConfig(7, 'teacher', ['credential_download' => 1])['credential_download'], 'stored as a bool');
     }
 

@@ -413,6 +413,27 @@ class TrainingServiceTest extends TestCase {
         $this->assertSame(['id' => 9], $db->executedStatements[0]['params']);
     }
 
+    /**
+     * A resumed exam restores the stored answers. A PBQ row stores an object
+     * ({pbq, answers, points, max_points}); it was flattened into an integer list and read by the
+     * client as multiple-choice IDs, so the PBQ answer was lost on resume.
+     */
+    public function testResumeMapReturnsAPbqAnswerAsPbqObject(): void {
+        $rows = new FakeQueryBuilder(new FakeResult([
+            ['question_id' => 10, 'answer_id' => null, 'answer_ids' => json_encode(['pbq' => true, 'answers' => ['q1' => '443'], 'points' => 1, 'max_points' => 1])],
+            ['question_id' => 11, 'answer_id' => null, 'answer_ids' => json_encode([3, 4])],
+            ['question_id' => 12, 'answer_id' => 7, 'answer_ids' => null],
+        ]));
+        $service = $this->createService(db: new FakeDbConnection([$rows]));
+
+        $method = new \ReflectionMethod(TrainingService::class, 'getSessionUserAnswersMap');
+        $map = $method->invoke($service, 9);
+
+        $this->assertSame(['pbq' => true, 'answers' => ['q1' => '443']], $map[10]);
+        $this->assertSame([3, 4], $map[11]);
+        $this->assertSame(7, $map[12]);
+    }
+
     private function timedExamSession(int $secondsPastDeadline): array {
         return [
             'id' => 9,
@@ -2041,8 +2062,8 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(FakeResult::fromFetch(false)),                                      // not answered yet
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),              // type
             new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => '1'])),                      // chosen answer
-            new FakeQueryBuilder(new FakeResult(), 1),                                               // insert
             new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 100, 'text' => 'A']])),          // correct answers
+            new FakeQueryBuilder(new FakeResult(), 1),                                               // insert
         ];
     }
 

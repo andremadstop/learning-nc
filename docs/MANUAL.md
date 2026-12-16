@@ -416,8 +416,11 @@ breaks, and `""` stands for one quote character — the format spreadsheet progr
 A backslash is an ordinary character, also in front of a quote. "Line N" in the import
 report and the 500-question limit count questions, not physical lines; a header row does
 not count towards the limit. A CSV export (`occ learning:export-pool <id> --format=csv`)
-uses the same quoting, so its texts come back as they were; it carries only text, answers,
-one correct answer and the explanation — for a complete round trip use the JSON export. The three-field form `question,model_answer,open` creates a free-text question. A
+uses the same quoting, so its texts come back as they were. It starts with a header row
+(`question,answer_1,…,answer_N,correct,explanation`) and pads every row with empty answer
+fields to that width, so numeric answers and explanations come back unchanged. It carries
+only text, answers, one correct answer (the first one of a multiple-choice question) and the
+explanation — for a complete round trip use the JSON export. The three-field form `question,model_answer,open` creates a free-text question. A
 CSV question always has exactly one correct answer.
 
 **JSON** — the importer accepts:

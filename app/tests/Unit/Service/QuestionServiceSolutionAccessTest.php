@@ -40,13 +40,16 @@ class QuestionServiceSolutionAccessTest extends TestCase {
 
     private bool $noteVisible = false;
 
+    /** The question is an open one: its single answer row is the model answer. */
+    private bool $open = false;
+
     private function question(): Question {
         $question = new Question();
         $question->setId(10);
         $question->setPoolId(self::POOL);
         $question->setText('Which port does HTTPS use?');
         $question->setExplanation('443 is the registered HTTPS port.');
-        $question->setQuestionType('single');
+        $question->setQuestionType($this->open ? 'open' : 'single');
         $question->setInstructorNote('Answer B is the trap.');
         $question->setNoteVisible($this->noteVisible);
         $question->setHint('Think of TLS.');
@@ -59,7 +62,8 @@ class QuestionServiceSolutionAccessTest extends TestCase {
     /** @return list<Answer> */
     private function answers(): array {
         $out = [];
-        foreach ([[100, '80', false], [101, '443', true]] as [$id, $text, $correct]) {
+        $rows = $this->open ? [[100, 'XYZ model answer', true]] : [[100, '80', false], [101, '443', true]];
+        foreach ($rows as [$id, $text, $correct]) {
             $answer = new Answer();
             $answer->setId($id);
             $answer->setQuestionId(10);
@@ -222,6 +226,38 @@ class QuestionServiceSolutionAccessTest extends TestCase {
 
         $this->assertSame('Answer B is the trap.', $question['instructor_note']);
         $this->assertFalse($question['note_visible']);
+    }
+
+    /**
+     * The one answer row of an open question is its model answer, and open exam answers are graded
+     * against it (isOpenAnswerCorrect): a reader without edit rights got it in answers[0].text.
+     */
+    #[DataProvider('learnerReadPaths')]
+    public function testLearnerGetsNoModelAnswerOfAnOpenQuestion(callable $read, string $role): void {
+        $this->open = true;
+        $question = $read($this->service($role));
+
+        $this->assertSame('Which port does HTTPS use?', $question['text']);
+        $this->assertSame([], $question['answers']);
+        $this->assertStringNotContainsString('XYZ', (string)json_encode($question));
+    }
+
+    #[DataProvider('editorReadPaths')]
+    public function testEditorsKeepTheModelAnswerOfAnOpenQuestion(callable $read, string $role): void {
+        // The question editor saves the answers back as received; a withheld copy would erase it.
+        $this->open = true;
+        $question = $read($this->service($role));
+
+        $this->assertSame(['XYZ model answer'], array_map(static fn (array $a): string => $a['text'], $question['answers']));
+    }
+
+    public function testModelAnswerRuleForTheAnswerTranslations(): void {
+        $this->open = true;
+        $this->assertTrue($this->service('read-share')->mustWithholdModelAnswer(10, 'u'));
+        $this->assertFalse($this->service('owner')->mustWithholdModelAnswer(10, 'u'));
+        $this->assertFalse($this->service('edit')->mustWithholdModelAnswer(10, 'u'));
+        $this->open = false;
+        $this->assertFalse($this->service('read-share')->mustWithholdModelAnswer(10, 'u'), 'options of a choice question are no solution');
     }
 
     public function testTranslationEndpointsFollowTheSameRule(): void {

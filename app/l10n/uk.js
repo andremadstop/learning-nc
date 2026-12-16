@@ -4394,5 +4394,9 @@ OC.L10N.register(
     "Dokument öffnen, lesen und bestätigen." : "Відкрити, прочитати й підтвердити документ.",
     "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "Тут лежить документ, який читають і підтверджують усі призначені. З новою версією всі підтверджують знову. Хто підтвердив, видно в розділі «Призначення і звіт».",
     "Dokument und neue Versionen verwalten." : "Керувати документом і його новими версіями.",
+    "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered." : "Сервер не прийняв відповіді на ці запитання: {questions}. Якщо ви надішлете без них, вони зарахуються як запитання без відповіді.",
+    "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "Не вдалося надіслати ваші відповіді. Вони збережені в цій вкладці, а іспит ще не завершено. Будь ласка, спробуйте ще раз.",
+    "Try again" : "Спробувати ще раз",
+    "Submit without these answers" : "Надіслати без цих відповідей",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

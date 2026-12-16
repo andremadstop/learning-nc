@@ -78,7 +78,7 @@
         <QuestionConceal :conceal="questionConcealed" :question-key="currentQuestion.id">
           <QuestionScenario :question="currentQuestion" />
           <img v-if="currentQuestion.image_path" :src="questionImageUrl(currentQuestion.id)" :alt="currentQuestion.image_alt || t('learning', 'Diagram for question')" class="question-image" />
-          <div class="question-text">{{ currentQuestion.text }}</div>
+          <div class="question-text" dir="auto">{{ currentQuestion.text }}</div>
 
           <div v-if="isMultiSelect" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
           <!-- #66: the hint, only while the question is still open -->
@@ -123,6 +123,7 @@
                   :key="answer.id"
                   @click="toggleMultiAnswer(answer.id)"
                   class="answer-btn"
+                  dir="auto"
                   :class="{ 'answer-selected': selectedAnswerIds.includes(answer.id) }"
                   :aria-pressed="selectedAnswerIds.includes(answer.id) ? 'true' : 'false'"
                   :disabled="submitting"
@@ -134,7 +135,7 @@
                 </div>
               </template>
               <template v-else>
-                <button v-for="answer in currentQuestion.answers" :key="answer.id" @click="submitAnswer(answer.id)" class="answer-btn" :aria-pressed="selectedAnswerId === answer.id ? 'true' : 'false'" :disabled="submitting">{{ answer.text }}</button>
+                <button v-for="answer in currentQuestion.answers" :key="answer.id" @click="submitAnswer(answer.id)" class="answer-btn" dir="auto" :aria-pressed="selectedAnswerId === answer.id ? 'true' : 'false'" :disabled="submitting">{{ answer.text }}</button>
               </template>
             </template>
             <div v-else class="no-answers">
@@ -145,8 +146,8 @@
           <div v-else-if="answered && isOpenQuestion" class="answer-feedback">
             <NcNoteCard :type="isCorrect ? 'success' : 'error'">{{ isCorrect ? t('learning', 'Correct!') : t('learning', 'Incorrect') }}</NcNoteCard>
             <div class="open-answer-review">
-              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ lastOpenAnswer }}</div>
-              <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ displayCorrectAnswerTexts[0] || '' }}</div>
+              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ lastOpenAnswer }}</span></div>
+              <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ displayCorrectAnswerTexts[0] || '' }}</span></div>
             </div>
             <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
@@ -173,6 +174,7 @@
             <div class="answer-buttons-review">
               <div v-for="answer in currentQuestion.answers" :key="'fb-' + answer.id"
                    class="answer-btn-review"
+                   dir="auto"
                    :class="{
                      'answer-user-selected': isMultiSelect ? lastSelectedAnswerIds.includes(answer.id) : lastSelectedAnswerId === answer.id,
                      'answer-correct': isRightOption(answer),
@@ -183,7 +185,7 @@
             </div>
             <div class="correct-answer">
               <strong>{{ displayCorrectAnswerTexts.length > 1 ? t('learning', 'Correct answers:') : t('learning', 'Correct answer:') }}</strong>
-              {{ displayCorrectAnswerTexts.join(', ') }}
+              <span dir="auto">{{ displayCorrectAnswerTexts.join(', ') }}</span>
             </div>
             <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"

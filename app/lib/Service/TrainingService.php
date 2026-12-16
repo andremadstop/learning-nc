@@ -482,7 +482,9 @@ class TrainingService {
         if ($suppressAnswerMetadata) {
             return array_map(fn(array $question): array => $this->sanitizeQuestionForAttempt($question), $translatedQuestions);
         }
-        return $translatedQuestions;
+        // A hidden instructor note is for the pool's editors, who read it in the question editor;
+        // the training view shows only visible notes, so a hidden one never leaves the server.
+        return array_map(static fn(array $question): array => QuestionService::withholdHiddenNote($question), $translatedQuestions);
     }
 
     private function getSessionUserAnswersMap(int $sessionId): array {
@@ -507,6 +509,9 @@ class TrainingService {
 
             if (isset($answerIds['text']) && is_string($answerIds['text'])) {
                 $map[$questionId] = ['answerText' => $answerIds['text']];
+            } elseif (!empty($answerIds['pbq'])) {
+                // A PBQ row stores {pbq, answers, points, max_points}; the client restores only the answers.
+                $map[$questionId] = ['pbq' => true, 'answers' => is_array($answerIds['answers'] ?? null) ? $answerIds['answers'] : []];
             } elseif (!empty($answerIds)) {
                 $map[$questionId] = array_values(array_map('intval', $answerIds));
             } elseif ($answerId !== null) {
@@ -714,6 +719,18 @@ class TrainingService {
         return $session;
     }
 
+    /**
+     * Owning a session is not enough to answer it or to load its live questions: the pool access
+     * it was started with can be withdrawn (course membership or share removed) while the session
+     * is still open. Same rule as startSession(): owner, share recipient or course member.
+     */
+    private function assertSessionPoolAccess(array $session, string $userId): void {
+        $poolId = (int)$session['pool_id'];
+        if (!$this->hasDirectPoolAccess($poolId, $userId) && !$this->hasCoursePoolAccess($poolId, $userId)) {
+            throw new \Exception('Pool not found or no access');
+        }
+    }
+
     public function startSession(
         int $poolId,
         string $userId,
@@ -733,6 +750,11 @@ class TrainingService {
         $directAccess = $this->hasDirectPoolAccess($poolId, $userId);
         if (!$directAccess && !$this->hasCoursePoolAccess($poolId, $userId)) {
             throw new \Exception('Pool not found or no access');
+        }
+        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
+        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
+        if ($courseId === null && !$directAccess && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+            throw new \Exception('Required pools must be completed first');
         }
 
         // VIDEO-03 gate: a course may require its videos/documents to be completed before the quiz
@@ -1337,6 +1359,7 @@ class TrainingService {
 
     public function submitAnswer(int $sessionId, int $questionId, ?int $answerId, string $userId, ?array $answerIds = null, ?string $answerText = null, ?array $pbqAnswers = null, ?string $lang = null): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
+        $this->assertSessionPoolAccess($session, $userId);
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'submit_answer');
         $session = $timeoutInfo['session'];
         if ($timeoutInfo['timed_out']) {
@@ -1590,6 +1613,13 @@ class TrainingService {
         }
 
         $isCorrect = filter_var($row['is_correct'], FILTER_VALIDATE_BOOLEAN);
+        $correctRows = null;
+        if ($isCorrect) {
+            // Exact set, as in the multi-select path: one correct option of a question with several
+            // correct options is not the full answer.
+            $correctRows = $this->getAllCorrectAnswers($questionId);
+            $isCorrect = array_map(static fn(array $r): int => (int)$r['id'], $correctRows) === [(int)$answerId];
+        }
 
         $qb = $this->db->getQueryBuilder();
         $qb->insert('learning_user_answers')
@@ -1616,7 +1646,7 @@ class TrainingService {
         }
 
         // Return all correct answers info
-        $correctRows = $this->getAllCorrectAnswers($questionId);
+        $correctRows ??= $this->getAllCorrectAnswers($questionId);
         $translatedCorrectRows = $this->translationService->translateAnswerRows($correctRows, $contentLanguage);
         $correctIds = array_map(fn($r) => (int)$r['id'], $correctRows);
         $correctTexts = array_map(fn($r) => $r['text'], $translatedCorrectRows);
@@ -1668,6 +1698,7 @@ class TrainingService {
 
     public function submitBatch(int $sessionId, array $answers, string $userId, ?string $lang = null): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
+        $this->assertSessionPoolAccess($session, $userId);
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'submit_batch');
         $session = $timeoutInfo['session'];
         if ($timeoutInfo['timed_out']) {
@@ -1953,6 +1984,13 @@ class TrainingService {
             }
 
             $isCorrect = filter_var($row['is_correct'], FILTER_VALIDATE_BOOLEAN);
+            $correctRows = null;
+            if ($isCorrect) {
+                // Exact set, as in the multi-select path: one correct option of a question with
+                // several correct options is not the full answer.
+                $correctRows = $this->getAllCorrectAnswers($questionId);
+                $isCorrect = array_map(static fn(array $r): int => (int)$r['id'], $correctRows) === [(int)$answerId];
+            }
 
             $qb = $this->db->getQueryBuilder();
             $qb->insert('learning_user_answers')
@@ -1978,7 +2016,7 @@ class TrainingService {
                     'suppressed' => true,
                 ];
             } else {
-                $correctRows = $this->getAllCorrectAnswers($questionId);
+                $correctRows ??= $this->getAllCorrectAnswers($questionId);
                 $translatedCorrectRows = $this->translationService->translateAnswerRows($correctRows, $contentLanguage);
                 $correctIds = array_map(fn($r) => (int)$r['id'], $correctRows);
                 $correctTexts = array_map(fn($r) => $r['text'], $translatedCorrectRows);
@@ -2477,33 +2515,25 @@ class TrainingService {
             return ExamReviewLevel::FULL;
         }
         $courseId = isset($session['course_id']) ? (int)$session['course_id'] : 0;
-        $qb = $this->db->getQueryBuilder();
-        if ($courseId > 0) {
-            $qb->select('c.exam_review')
-               ->from('learning_courses', 'c')
-               ->where($qb->expr()->eq('c.id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)));
-        } else {
-            $qb->select('c.exam_review')
-               ->from('learning_course_pools', 'cp')
-               ->innerJoin('cp', 'learning_courses', 'c', $qb->expr()->eq('cp.course_id', 'c.id'))
-               ->where($qb->expr()->eq('cp.pool_id', $qb->createNamedParameter((int)($session['pool_id'] ?? 0), IQueryBuilder::PARAM_INT)));
-        }
-        $result = $qb->executeQuery();
-        $rows = $result->fetchAll();
-        $result->closeCursor();
-        $level = ExamReviewLevel::FULL;
-        foreach ($rows as $row) {
-            $value = $row['exam_review'] ?? null;
-            $level = ExamReviewLevel::stricter($level, is_string($value) ? $value : ExamReviewLevel::FULL);
-        }
-        return $level;
+        return ExamReviewLevel::ofGradedExam($this->db, $courseId, (int)($session['pool_id'] ?? 0));
     }
 
     public function getSessionStatus(int $sessionId, string $userId, ?string $lang = null, bool $includeQuestions = false): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
+        if ($includeQuestions) {
+            // The live questions come from the pool as it is now; the status itself stays readable.
+            $this->assertSessionPoolAccess($session, $userId);
+        }
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'status');
         $session = $timeoutInfo['session'];
         $contentLanguage = $this->resolveContentLanguage($lang, $userId);
+
+        // The score of an open exam, or of any open session while a counting exam runs on its pool,
+        // stays on the server: one answer per batch and the change of correct_answers would tell
+        // whether it was right. The result comes with completeSession().
+        $withholdScore = empty($session['completed_at'])
+            && ((($session['mode'] ?? 'training') === 'exam')
+                || $this->hasActiveExamOnPool((int)$session['pool_id'], $userId));
 
         $deadlineAt = $this->getExamDeadlineAt($session);
         $now = time();
@@ -2523,7 +2553,7 @@ class TrainingService {
             'remaining_seconds' => $remaining,
             'attempt_no' => isset($session['attempt_no']) ? (int)$session['attempt_no'] : null,
             'total_questions' => (int)$session['total_questions'],
-            'correct_answers' => (int)$session['correct_answers'],
+            'correct_answers' => $withholdScore ? null : (int)$session['correct_answers'],
             'answered' => $this->getSessionUserAnswersMap((int)$session['id']),
         ];
 

@@ -314,4 +314,142 @@ class DataExportServiceTest extends TestCase {
         $this->assertSame([['course_id' => 7, 'document_id' => 31, 'version_no' => 2, 'period_start' => 1760000000, 'starts_at' => 1760000000, 'due_at' => 1760900000, 'deadline_days' => 10, 'timezone' => 'Europe/Berlin']], $result['notice_deadlines'] ?? null);
         $this->assertSame([['course_id' => 7, 'due_id' => 5, 'slot' => 'due', 'sent_at' => 1760900000, 'delivered_at' => null]], $result['notice_reminders'] ?? null);
     }
+
+    /**
+     * A database whose every query is answered by $route from the table it reads and the builder
+     * itself, whatever the order of the queries.
+     *
+     * @param callable(string, FakeQueryBuilder): array $route rows for the query
+     */
+    private function routedDb(callable $route): FakeDbConnection {
+        $builders = [];
+        for ($i = 0; $i < 200; $i++) {
+            $builders[] = new class($route) extends FakeQueryBuilder {
+                /** @var callable */
+                private $route;
+                public function __construct(callable $route) {
+                    parent::__construct();
+                    $this->route = $route;
+                }
+                public function executeQuery(): FakeResult {
+                    $rows = ($this->route)((string)($this->from['table'] ?? ''), $this);
+                    return new FakeResult($rows, $rows);
+                }
+            };
+        }
+        return new FakeDbConnection($builders);
+    }
+
+    /**
+     * @param array<string, mixed> $session one session of the user with one correct answer
+     * @param list<array<string, mixed>> $courses exam_review rows of the session's course(s)
+     */
+    private function exportOneAnsweredSession(array $session, array $courses = []): array {
+        $db = $this->routedDb(static function (string $table, FakeQueryBuilder $qb) use ($session, $courses): array {
+            if ($table === 'learning_sessions') {
+                // the running-exam lookup reads pool_id + started_at + time_limit_seconds of open exams
+                if (!in_array('id', $qb->selects, true)) {
+                    return ($session['mode'] === 'exam' && $session['exam_kind'] === null && $session['completed_at'] === null)
+                        ? [['pool_id' => $session['pool_id'], 'started_at' => $session['started_at'], 'time_limit_seconds' => null]]
+                        : [];
+                }
+                return [$session];
+            }
+            if ($table === 'learning_user_answers') {
+                return [['question_id' => 10, 'answer_id' => 11, 'is_correct' => '1', 'answered_at' => 1760000100,
+                    'session_id' => $session['id'], 'pool_id' => $session['pool_id'], 'mode' => $session['mode'],
+                    'exam_kind' => $session['exam_kind'], 'course_id' => $session['course_id'], 'completed_at' => $session['completed_at']]];
+            }
+            if ($table === 'learning_courses' || $table === 'learning_course_pools') {
+                return $courses;
+            }
+            return [];
+        });
+        return $this->makeService([], db: $db)->exportForUser(self::USER);
+    }
+
+    /** @return array<string, mixed> */
+    private function examSession(?int $completedAt): array {
+        return ['id' => 5, 'pool_id' => 42, 'mode' => 'exam', 'exam_kind' => null, 'course_id' => 7,
+            'total_questions' => 10, 'correct_answers' => 1, 'started_at' => time() - 60, 'completed_at' => $completedAt];
+    }
+
+    /**
+     * The own-data export of a running counting exam tells neither the score nor whether an answer
+     * was right: one answer, an export, and the next answer would make it an answer oracle.
+     */
+    public function testTheExportOfARunningCountingExamWithholdsScoreAndCorrectness(): void {
+        $result = $this->exportOneAnsweredSession($this->examSession(null));
+
+        $this->assertArrayHasKey('score', $result['sessions'][0]);
+        $this->assertNull($result['sessions'][0]['score']);
+        $this->assertArrayHasKey('correct', $result['answers'][0]);
+        $this->assertNull($result['answers'][0]['correct']);
+        $this->assertSame(11, $result['answers'][0]['answer_id']);
+    }
+
+    /** A course that shows the score only (ExamReviewLevel::SCORE) does not show it per answer in the export either. */
+    public function testTheExportOfAnExamWhoseCourseShowsTheScoreOnlyWithholdsCorrectness(): void {
+        $result = $this->exportOneAnsweredSession($this->examSession(time() - 10), [['exam_review' => 'score']]);
+
+        $this->assertSame(1, $result['sessions'][0]['score']);
+        $this->assertArrayHasKey('correct', $result['answers'][0]);
+        $this->assertNull($result['answers'][0]['correct']);
+    }
+
+    public function testTheExportOfACompletedExamWithTheFullReviewKeepsCorrectness(): void {
+        $result = $this->exportOneAnsweredSession($this->examSession(time() - 10), [['exam_review' => 'full']]);
+
+        $this->assertSame(1, $result['sessions'][0]['score']);
+        $this->assertTrue($result['answers'][0]['correct']);
+    }
+
+    public function testTheExportOfATrainingKeepsCorrectness(): void {
+        $training = ['id' => 6, 'pool_id' => 43, 'mode' => 'training', 'exam_kind' => null, 'course_id' => null,
+            'total_questions' => 10, 'correct_answers' => 1, 'started_at' => time() - 60, 'completed_at' => null];
+        $result = $this->exportOneAnsweredSession($training);
+
+        $this->assertSame(1, $result['sessions'][0]['score']);
+        $this->assertTrue($result['answers'][0]['correct']);
+    }
+
+    /**
+     * The answers block carried only answer_id, cast to int: free text of open questions and the
+     * choices of multi-select and PBQ answers live in answer_ids (answer_id NULL), so the export
+     * showed 0 and left the user's own input out.
+     */
+    public function testExportAnswersCarryTheUsersOwnResponses(): void {
+        $probe = new FakeDbConnection();
+        $this->makeService([], db: $probe)->exportForUser(self::USER);
+        $index = null;
+        foreach ($probe->issuedBuilders as $i => $builder) {
+            if (($builder->from['table'] ?? null) === 'learning_user_answers') {
+                $index = $i;
+            }
+        }
+        $this->assertNotNull($index, 'the export does not read learning_user_answers');
+
+        $queued = [];
+        for ($i = 0; $i < $index; $i++) {
+            $queued[] = new FakeQueryBuilder();
+        }
+        $queued[] = new FakeQueryBuilder(FakeResult::fromFetchAll([
+            ['session_id' => '1', 'question_id' => '10', 'answer_id' => null, 'answer_ids' => '{"text":"My own answer"}', 'is_correct' => '1', 'answered_at' => '1700000004', 'pool_id' => '7', 'mode' => 'training', 'exam_kind' => null, 'course_id' => null, 'completed_at' => '1700000100'],
+            ['session_id' => '1', 'question_id' => '11', 'answer_id' => null, 'answer_ids' => '[101,103]', 'is_correct' => '0', 'answered_at' => '1700000003', 'pool_id' => '7', 'mode' => 'training', 'exam_kind' => null, 'course_id' => null, 'completed_at' => '1700000100'],
+            ['session_id' => '1', 'question_id' => '12', 'answer_id' => null, 'answer_ids' => '{"pbq":true,"answers":{"0":"b"},"points":1,"max_points":2}', 'is_correct' => '1', 'answered_at' => '1700000002', 'pool_id' => '7', 'mode' => 'training', 'exam_kind' => null, 'course_id' => null, 'completed_at' => '1700000100'],
+            ['session_id' => '1', 'question_id' => '13', 'answer_id' => '120', 'answer_ids' => null, 'is_correct' => '1', 'answered_at' => '1700000001', 'pool_id' => '7', 'mode' => 'training', 'exam_kind' => null, 'course_id' => null, 'completed_at' => '1700000100'],
+            ['session_id' => '1', 'question_id' => '14', 'answer_id' => null, 'answer_ids' => 'not json', 'is_correct' => '0', 'answered_at' => '1700000000', 'pool_id' => '7', 'mode' => 'training', 'exam_kind' => null, 'course_id' => null, 'completed_at' => '1700000100'],
+        ]));
+        $answers = $this->makeService([], db: new FakeDbConnection($queued))->exportForUser(self::USER)['answers'];
+
+        $this->assertSame(['type' => 'text', 'text' => 'My own answer'], $answers[0]['response']);
+        $this->assertNull($answers[0]['answer_id'], 'no single answer: null, not 0');
+        $this->assertSame(['type' => 'ids', 'ids' => [101, 103]], $answers[1]['response']);
+        $this->assertNull($answers[1]['answer_id']);
+        $this->assertSame(['type' => 'pbq', 'answers' => ['b']], $answers[2]['response'], 'the own PBQ input, without the grading');
+        $this->assertSame(120, $answers[3]['answer_id']);
+        $this->assertNull($answers[3]['response']);
+        $this->assertNull($answers[4]['response'], 'unreadable stored input is left out, not an error');
+        $this->assertStringContainsString('My own answer', (string)json_encode($answers));
+    }
 }

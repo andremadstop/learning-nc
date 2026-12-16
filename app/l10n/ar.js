@@ -4394,5 +4394,9 @@ OC.L10N.register(
     "Dokument öffnen, lesen und bestätigen." : "افتح المستند واقرأه وأكّده.",
     "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "هذا هو المستند الذي يقرؤه ويؤكّده جميع المعيَّنين. مع كل نسخة جديدة يؤكّد الجميع من جديد. من أكّد يظهر في «التعيين والتقرير».",
     "Dokument und neue Versionen verwalten." : "إدارة المستند ونسخه الجديدة.",
+    "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered." : "لم يقبل الخادم الإجابات عن هذه الأسئلة: {questions}. إذا أرسلت من دونها، فستُحتسب دون إجابة.",
+    "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "تعذّر إرسال إجاباتك. إنها محفوظة في علامة التبويب هذه، ولم ينتهِ الاختبار بعد. يُرجى المحاولة مرة أخرى.",
+    "Try again" : "حاول مرة أخرى",
+    "Submit without these answers" : "إرسال من دون هذه الإجابات",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

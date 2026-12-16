@@ -291,7 +291,7 @@
 						max="500"
 						step="1"
 						inputmode="numeric"
-						class="cert-config-input"
+						class="cert-config-input exam-scope-input"
 						data-test="exam-scope-questions"
 						:placeholder="t('learning', 'Nach Poolgröße')" />
 					<label for="exam-scope-minutes">{{ t('learning', 'Zeitlimit (Minuten)') }}</label>
@@ -303,7 +303,7 @@
 						max="600"
 						step="1"
 						inputmode="numeric"
-						class="cert-config-input"
+						class="cert-config-input exam-scope-input"
 						data-test="exam-scope-minutes"
 						:placeholder="t('learning', 'Nach Fragenzahl')" />
 					<!-- How much a learner sees after a graded exam (ExamReviewLevel); practice exams keep the full review. -->
@@ -1489,10 +1489,17 @@ export default {
 	max-width: 100%;
 }
 
-/* The review options are sentences: the closed select must show the chosen one in full. */
+/* The review options are sentences: the closed select must show the chosen one in full,
+   without stretching across the whole settings column. */
 .cert-config-input.exam-review-select {
 	width: auto;
 	min-width: 160px;
+	max-width: min(480px, 100%);
+}
+
+/* The exam scope placeholders ("By number of questions" and its translations) must fit. */
+.cert-config-input.exam-scope-input {
+	width: 18em;
 }
 
 /* Schedule */

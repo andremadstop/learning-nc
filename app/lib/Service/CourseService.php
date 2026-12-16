@@ -845,6 +845,37 @@ class CourseService {
     }
 
     /**
+     * The required-pool lock of resolveCoursePoolContext() for a request without a course id.
+     * True when every course the user reaches $poolId through locks it: the user is a learner
+     * there and other required pools of that course are still outstanding. An instructor of any
+     * of those courses, or one course that leaves the pool open, keeps it open. Without this,
+     * leaving out the course id skipped the lock in Training and Leitner.
+     */
+    public function isPoolLockedByRequiredPools(int $poolId, string $userId): bool {
+        $locked = false;
+        foreach ($this->coursePoolMapper->findByPool($poolId) as $cp) {
+            try {
+                $course = $this->courseMapper->findById((int)$cp->getCourseId());
+            } catch (\Throwable $e) {
+                continue; // dangling course_pool row — skip
+            }
+            if (!$this->hasAccess($course, $userId)) {
+                continue;
+            }
+            if ($this->isInstructorOfCourse($course, $userId)) {
+                return false;
+            }
+            [, $outstanding] = $this->getOutstandingRequiredPools($this->coursePoolMapper->findByCourse((int)$cp->getCourseId()), $userId);
+            $blockers = array_keys($outstanding);
+            if ($blockers === [] || in_array($poolId, $blockers, true)) {
+                return false;
+            }
+            $locked = true;
+        }
+        return $locked;
+    }
+
+    /**
      * GitHub #75 (was setVideoGateEnabled, Phase 162 B3): the switches of the required
      * content — the exam gate, "confirm again in every certification cycle" and, GitHub #86,
      * "confirm only after opening". null leaves a switch unchanged. Owner/co-instructor gated.
@@ -945,6 +976,8 @@ class CourseService {
                         }
                     }
                     $courseData['member_role'] = $member->getRole();
+                    // the course card names the instructor, not the user id
+                    $courseData['instructor_display_name'] = $this->getDisplayName((string)$course->getInstructorId());
                     $enrolledCourses[] = $courseData;
                 } catch (DoesNotExistException $e) {
                     // orphaned membership, skip
@@ -3202,10 +3235,18 @@ class CourseService {
         NoticePolicy::assertNotNotice($course);
 
         $allowed = ['training', 'leitner', 'swipe', 'exam', 'duel', 'gameshow', 'league', 'oldschool', 'abenteuer', 'course_summary', 'tools', 'classbook', 'buddies', 'linkedin', 'credential_download'];
+        // A key the request leaves out keeps its stored value (a client may send a subset); only a
+        // key the stored config lacks too gets its default. Unreadable stored JSON counts as none.
+        $stored = json_decode((string)$course->getModeConfig(), true);
+        $stored = is_array($stored) ? $stored : [];
         $clean = [];
         foreach ($allowed as $key) {
             $defaultValue = $key === 'course_summary' ? false : true;
-            $clean[$key] = array_key_exists($key, $modeConfig) ? (bool)$modeConfig[$key] : $defaultValue;
+            if (array_key_exists($key, $modeConfig)) {
+                $clean[$key] = (bool)$modeConfig[$key];
+            } else {
+                $clean[$key] = array_key_exists($key, $stored) ? (bool)$stored[$key] : $defaultValue;
+            }
         }
 
         $course->setModeConfig(json_encode($clean));

@@ -97,8 +97,10 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
                 'next_review' => 0, 'correct_count' => 0, 'incorrect_count' => 1, 'last_rating' => null,
                 'stability' => null, 'difficulty' => null, 'last_reviewed' => null,
             ])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)), // active exam check before grading
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),
             new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => true])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 3]])), // the correct options
             new FakeQueryBuilder(null, 1), // CAS update of the item
             new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => 1])), // cards today
             new FakeQueryBuilder(FakeResult::fromFetch(['daily_goal' => 20])),
@@ -171,12 +173,15 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
                 'next_review' => 0, 'correct_count' => 1, 'incorrect_count' => 1, 'last_rating' => null,
                 'stability' => null, 'difficulty' => null, 'last_reviewed' => null,
             ])),
+            // active exam check before grading
+            new FakeQueryBuilder(FakeResult::fromFetch($examRunsOnPool ? ['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0] : false)),
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),
             new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => true])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 3]])), // the correct options
             new FakeQueryBuilder(null, 1), // CAS update of the item
             new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => 1])), // cards today
             new FakeQueryBuilder(FakeResult::fromFetch(['daily_goal' => 20])),
-            new FakeQueryBuilder(FakeResult::fromFetch($examRunsOnPool ? ['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0] : false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)), // active exam check before the reveal
             new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 3, 'text' => 'A']])),
         ];
     }
@@ -196,10 +201,9 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
         $rich = $this->createMock(RichFeedbackService::class);
         $rich->expects($this->never())->method('forQuestion');
 
-        $response = $this->service(new FakeDbConnection($this->answerQueries(true)), null, null, $rich)->answerQuestion(77, 3, 'alice');
-
-        $this->assertArrayNotHasKey('rich_feedback', $response);
-        $this->assertArrayNotHasKey('correct_answer_ids', $response);
+        // Since the exam check moved before the grading, the answer is refused outright.
+        $this->expectException(\OCA\Learning\Service\ForbiddenException::class);
+        $this->service(new FakeDbConnection($this->answerQueries(true)), null, null, $rich)->answerQuestion(77, 3, 'alice');
     }
 
     /**

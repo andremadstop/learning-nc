@@ -302,7 +302,7 @@ class RequiredDocumentServiceTest extends TestCase {
         $time->method('getTime')->willReturn(7000);
         // GitHub #75: stored on the document of the course, not on the registry row
         $documentMapper = $this->createMock(CourseDocumentMapper::class);
-        $documentMapper->expects($this->once())->method('setConfirmAfter')->with(9, 12, 7000)->willReturn(1);
+        $documentMapper->expects($this->once())->method('setConfirmAfter')->with(9, 12, 7001)->willReturn(1);
         $videos = $this->createMock(CourseVideoMapper::class);
         $videos->expects($this->never())->method('update');
         $service = new RequiredDocumentService(
@@ -319,8 +319,48 @@ class RequiredDocumentServiceTest extends TestCase {
 
         $row = $service->requestReconfirm(self::document(), 'teacher');
 
-        self::assertSame(7000, $row['confirm_after']);
+        self::assertSame(7001, $row['confirm_after'], 'the next second: the second of the request came before it');
         self::assertSame(31, $row['id']);
+    }
+
+    /**
+     * "Ask everyone to confirm again": a confirmation or an open in the same second as the
+     * request was given before it (timestamps have whole seconds) and must not count.
+     */
+    public function testConfirmationAndOpenInTheSecondOfTheReconfirmRequestDoNotCount(): void {
+        $time = $this->createMock(ITimeFactory::class);
+        $time->method('getTime')->willReturn(7000);
+        $stored = null;
+        $documentMapper = $this->createMock(CourseDocumentMapper::class);
+        $documentMapper->method('setConfirmAfter')->willReturnCallback(static function (int $c, int $d, int $at) use (&$stored): int {
+            $stored = $at;
+            return 1;
+        });
+        $service = new RequiredDocumentService(
+            $this->createMock(DocConfirmMapper::class),
+            $this->createMock(CourseVideoMapper::class),
+            $this->createMock(CourseMapper::class),
+            $this->createMock(DocumentService::class),
+            $this->createMock(PassCriteriaService::class),
+            $this->createMock(AuditService::class),
+            $time,
+            new FakeDbConnection(),
+            $documentMapper,
+        );
+
+        $row = $service->requestReconfirm(self::document(), 'teacher');
+
+        self::assertNotNull($stored);
+        self::assertSame($stored, $row['confirm_after']);
+        $file = ['version' => self::V1, 'mtime' => 100];
+        $validFrom = RequiredDocumentService::validFrom($stored, null);
+        $state = RequiredDocumentService::evaluate(['confirmed_at' => 7000, 'doc_version' => self::V1], $validFrom, $file);
+        self::assertFalse($state['confirmed'], 'a confirmation in the second of the request must not count');
+        self::assertTrue($state['again']);
+        self::assertFalse(RequiredDocumentService::openCounts(['doc_version' => self::V1, 'opened_at' => 7000], $validFrom, $file));
+        // the next second counts again
+        self::assertTrue(RequiredDocumentService::evaluate(['confirmed_at' => 7001, 'doc_version' => self::V1], $validFrom, $file)['confirmed']);
+        self::assertTrue(RequiredDocumentService::openCounts(['doc_version' => self::V1, 'opened_at' => 7001], $validFrom, $file));
     }
 
     /**

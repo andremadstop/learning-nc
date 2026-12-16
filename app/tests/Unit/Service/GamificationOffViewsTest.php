@@ -344,7 +344,9 @@ class GamificationOffViewsTest extends TestCase {
         $off = $service->updateModeConfig(7, 'teacher', ['classbook' => false]);
         $this->assertFalse($off['classbook'], 'a switched-off classbook is not dropped on save');
 
-        $default = $service->updateModeConfig(7, 'teacher', []);
+        $this->assertFalse($service->updateModeConfig(7, 'teacher', [])['classbook'], 'a later save without the key keeps the stored switch');
+
+        $default = $this->courseService(new FakeDbConnection(), true, $members, $this->noPools())->updateModeConfig(7, 'teacher', []);
         $this->assertTrue($default['classbook'], 'a course saved without the key keeps the classbook');
     }
 

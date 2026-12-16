@@ -112,6 +112,9 @@ class LeitnerController extends Controller {
         } catch (\OCA\Learning\Service\CourseModeClosedException $e) {
             // GitHub #39: the course switched Leitner off for this pool.
             return new DataResponse(['error' => 'This learning mode is switched off for your course', 'gate' => 'mode'], Http::STATUS_FORBIDDEN);
+        } catch (\OCA\Learning\Service\ForbiddenException $e) {
+            // A counting exam runs on the card's pool: no grading until it is over.
+            return new DataResponse(['error' => 'Not available during active exam'], Http::STATUS_FORBIDDEN);
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to submit answer'], 400);
         }

@@ -82,7 +82,7 @@
         <div class="question-number">{{ t('learning', 'Question {n} of {total}', { n: currentQuestionIndex + 1, total: questions.length }) }}</div>
         <QuestionScenario :question="currentQuestion" />
         <img v-if="currentQuestion.image_path" :src="questionImageUrl(currentQuestion.id)" alt="" class="question-image" />
-        <div class="question-text">{{ currentQuestion.text }}</div>
+        <div class="question-text" dir="auto">{{ currentQuestion.text }}</div>
 
         <div v-if="isCurrentMulti && currentQuestion.question_type !== 'pbq'" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
 
@@ -112,6 +112,7 @@
             v-for="answer in currentQuestion.answers"
             :key="answer.id"
             class="answer-btn"
+            dir="auto"
             :class="{ 'answer-selected': isAnswerSelected(answer.id) }"
             :disabled="lockDenied"
             @click="answerQuestion(answer.id)"
@@ -236,21 +237,22 @@
           :class="['review-item', res.isCorrect ? 'review-correct' : 'review-wrong']"
         >
           <QuestionScenario :question="{ scenario: res.scenario }" compact />
-          <div class="review-question">{{ index + 1 }}. {{ res.questionText }}</div>
+          <div class="review-question" dir="auto">{{ index + 1 }}. {{ res.questionText }}</div>
           <!-- Correct answers withheld: right/wrong in words, not only by colour (no other cue is left). -->
           <div v-if="res.answersWithheld" :class="['review-verdict', res.isCorrect ? 'text-success' : 'text-error']" data-test="review-verdict">
             {{ res.isCorrect ? '\u2713 ' + t('learning', 'Correct') : '\u2717 ' + t('learning', 'Wrong') }}
           </div>
           <template v-if="res.isOpen">
             <div class="open-answer-review">
-              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ res.userAnswerText || t('learning', 'Skipped') }}</div>
-              <div v-if="!res.answersWithheld" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ res.correctAnswerText }}</div>
+              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ res.userAnswerText || t('learning', 'Skipped') }}</span></div>
+              <div v-if="!res.answersWithheld" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ res.correctAnswerText }}</span></div>
             </div>
           </template>
           <template v-else-if="res.isMulti && res.answerDetails && res.answersWithheld">
             <!-- Correct answers withheld by the course: only the learner's own selection. -->
             <div class="review-answers-detail">
               <div v-for="(ad, ai) in res.answerDetails" :key="ai"
+                   dir="auto"
                    :class="['review-answer-item', ad.wasSelected ? 'ra-selected' : 'ra-neutral']">
                 <span class="ra-icon">{{ ad.wasSelected ? '\u25CF' : '\u2014' }}</span>
                 {{ ad.text }}
@@ -260,6 +262,7 @@
           <template v-else-if="res.isMulti && res.answerDetails">
             <div class="review-answers-detail">
               <div v-for="(ad, ai) in res.answerDetails" :key="ai"
+                   dir="auto"
                    :class="['review-answer-item', {
                      'ra-correct-selected': ad.isCorrect && ad.wasSelected,
                      'ra-wrong-selected': !ad.isCorrect && ad.wasSelected,
@@ -287,13 +290,13 @@
           <template v-else>
             <div class="review-answer">
               <span class="review-label">{{ t('learning', 'Your answer:') }}</span>
-              <span :class="res.isCorrect ? 'text-success' : 'text-error'">
+              <span :class="res.isCorrect ? 'text-success' : 'text-error'" dir="auto">
                 {{ res.userAnswerText || t('learning', 'Skipped') }}
               </span>
             </div>
             <div v-if="!res.isCorrect && res.correctAnswerText" class="review-answer">
               <span class="review-label">{{ t('learning', 'Correct:') }}</span>
-              <span class="text-success">{{ res.correctAnswerText }}</span>
+              <span class="text-success" dir="auto">{{ res.correctAnswerText }}</span>
             </div>
           </template>
           <div v-if="res.explanation" class="review-explanation">
@@ -381,6 +384,20 @@
         </div>
       </NcModal>
     </div>
+
+    <!-- Submission failed or answers refused: the answers stay in this tab, nothing is scored yet -->
+    <div v-else-if="screen === 'submit-error'" class="submit-error-screen" data-test="submit-error">
+      <NcNoteCard type="error">
+        <p v-if="submitRejectedNumbers.length">
+          {{ t('learning', 'The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.', { questions: submitRejectedNumbers.join(', ') }) }}
+        </p>
+        <p v-else>{{ t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.') }}</p>
+      </NcNoteCard>
+      <div class="start-actions">
+        <NcButton variant="primary" :disabled="isLoading" @click="finishExam({ forceTimedOut: submitForceTimedOut })">{{ t('learning', 'Try again') }}</NcButton>
+        <NcButton v-if="submitRejectedNumbers.length" variant="secondary" :disabled="isLoading" @click="submitWithoutRejected">{{ t('learning', 'Submit without these answers') }}</NcButton>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -410,6 +427,8 @@ import { nextStartText as formatNextStart, waitClock as formatWaitClock, waitCou
 // Seconds before the deadline at which the countdown submits the exam. The server accepts the
 // final batch for TrainingService::EXAM_SUBMIT_GRACE_SECONDS after the deadline.
 const EXAM_AUTO_SUBMIT_LEAD_SECONDS = 5;
+// Most answers the server accepts in one submitBatch request; longer exams are sent in parts.
+const EXAM_BATCH_MAX_ANSWERS = 200;
 
 // GitHub #35: the exam card is sized by the pool, not by a fixed CompTIA preset. At most 90
 // questions, 1.5 minutes per question, capped at TrainingService's 7200-second maximum so the card
@@ -499,7 +518,7 @@ export default {
       resumedFromServer: false,
       lockDenied: false,
       // Audit #36: this tab was read-only when the deadline came. It stays read-only until the
-      // result is in, even if the answering tab frees the lock while it submits.
+      // result is in, even if the answering tab frees the lock once its result is in.
       lockedAtDeadline: false,
       tabLockId: null,
       lockHeartbeat: null,
@@ -513,6 +532,12 @@ export default {
       multiSelections: {},
       openAnswerTexts: {},
       pbqAnswers: {},
+      // Submission state: questions whose answers the server stored (or already had), questions
+      // the learner chose to submit without, refused questions, and the timeout flag for a retry.
+      submittedQuestionIds: {},
+      givenUpQuestionIds: {},
+      submitRejectedIds: [],
+      submitForceTimedOut: false,
       newBadges: [],
       certificateModalOpen: false,
       questionLanguage: this.contentLanguage || '',
@@ -521,6 +546,13 @@ export default {
     };
   },
   computed: {
+    // Position (1-based) of each refused question in the exam, for the error screen.
+    submitRejectedNumbers() {
+      return this.submitRejectedIds
+        .map(id => this.questions.findIndex(q => q.id === id) + 1)
+        .filter(n => n > 0)
+        .sort((a, b) => a - b);
+    },
     examTitle() {
       if (this.practice) {
         return t('learning', 'Course practice exam');
@@ -1214,6 +1246,10 @@ export default {
         this.openAnswerTexts = {};
         this.multiSelections = {};
         this.pbqAnswers = {};
+        this.submittedQuestionIds = {};
+        this.givenUpQuestionIds = {};
+        this.submitRejectedIds = [];
+        this.submitForceTimedOut = false;
         this.detailedResults = [];
         this.resultsData = null;
         this.resumedFromServer = !!r.data.resumed;
@@ -1286,6 +1322,7 @@ export default {
       const normalized = {};
       const restoredOpenTexts = {};
       const restoredMulti = {};
+      const restoredPbq = {};
 
       for (const [qIdRaw, value] of Object.entries(answeredMap)) {
         const qId = Number(qIdRaw);
@@ -1305,12 +1342,18 @@ export default {
           restoredOpenTexts[qId] = text;
           continue;
         }
+        if (typeof value === 'object' && value.pbq) {
+          normalized[qId] = 'pbq_submitted';
+          restoredPbq[qId] = value.answers && typeof value.answers === 'object' ? value.answers : {};
+          continue;
+        }
         normalized[qId] = Number(value);
       }
 
       this.userAnswers = normalized;
       this.openAnswerTexts = restoredOpenTexts;
       this.multiSelections = restoredMulti;
+      this.pbqAnswers = restoredPbq;
     },
     findFirstUnansweredIndex() {
       if (!Array.isArray(this.questions) || this.questions.length === 0) return 0;
@@ -1340,8 +1383,8 @@ export default {
             // Audit #36: the read-only tab holds none of the answers. It must not submit an
             // empty batch and complete the session under the answering tab; it waits for the
             // result instead (the server closes the exam after its grace period). The answering
-            // tab frees the lock as it starts submitting, so this tab stops claiming it: taking
-            // it over would let the next tick complete the exam before that batch has landed.
+            // tab frees the lock once its result is in, so this tab stops claiming it: taking it
+            // over would let the next tick complete the exam before that batch has landed.
             if (!this.lockedAtDeadline) {
               this.lockedAtDeadline = true;
               this.stopLockHeartbeat();
@@ -1573,16 +1616,25 @@ export default {
         this.timerInterval = null;
       }
       this.stopStatusPolling();
-      this.releaseExamLock();
-      this.examEndTime = Math.floor(Date.now() / 1000);
+      // The exam lock is kept until the result is in: after a failed submission this tab still
+      // holds the answers and must be able to send them again.
+      if (this.screen === 'exam') {
+        this.examEndTime = Math.floor(Date.now() / 1000);
+      }
       this.isLoading = true;
+      this.submitForceTimedOut = !!forceTimedOut;
+      this.submitRejectedIds = [];
+      // The result screen shows the loading state; its result appears only once the server sent one.
       this.screen = 'results';
       useOptionalVirtuProfStore()?.setExamMode(false);
 
+      let cr;
+      let batchTimedOut = false;
       try {
-        // Collect answered questions into batch
+        // Collect the answers the server has not stored yet
         const batchAnswers = [];
         for (const q of this.questions) {
+          if (this.submittedQuestionIds[q.id] || this.givenUpQuestionIds[q.id]) continue;
           if (q.question_type === 'pbq') {
             const pbqAns = this.pbqAnswers[q.id];
             if (pbqAns) batchAnswers.push({ questionId: q.id, pbqAnswers: pbqAns });
@@ -1600,28 +1652,72 @@ export default {
           }
         }
 
-        // Submit all answers (exam mode: server won't return correct answers)
-        let batchTimedOut = false;
-        if (batchAnswers.length > 0) {
+        // Submit the answers in parts the server accepts (exam mode: no correct answers returned)
+        const rejected = [];
+        let sessionClosed = false;
+        for (let i = 0; i < batchAnswers.length; i += EXAM_BATCH_MAX_ANSWERS) {
+          const part = batchAnswers.slice(i, i + EXAM_BATCH_MAX_ANSWERS);
+          let br;
           try {
-            await axios.post(generateUrl('/apps/learning/api/training/submitBatch'), {
+            br = await axios.post(generateUrl('/apps/learning/api/training/submitBatch'), {
               sessionId: this.session,
-              answers: batchAnswers,
+              answers: part,
               ...(this.effectiveContentLanguage ? { lang: this.effectiveContentLanguage } : {}),
             });
           } catch (submitErr) {
             if (submitErr.response?.status === 409 && submitErr.response?.data?.timed_out) {
               batchTimedOut = true;
+              break;
+            }
+            // Closed in the meantime (e.g. while a retry was pending): complete returns the
+            // stored result.
+            if (submitErr.response?.status === 400 && submitErr.response?.data?.error === 'Session already completed') {
+              sessionClosed = true;
+              break;
+            }
+            throw submitErr;
+          }
+          // The server answers per entry; an entry with an error was not stored. "Already
+          // answered" means an earlier submission stored it.
+          const refused = new Set();
+          for (const entry of (Array.isArray(br?.data) ? br.data : [])) {
+            if (entry && entry.error && entry.error !== 'Already answered') {
+              refused.add(Number(entry.questionId));
+            }
+          }
+          for (const a of part) {
+            if (refused.has(Number(a.questionId))) {
+              rejected.push(Number(a.questionId));
             } else {
-              throw submitErr;
+              this.submittedQuestionIds[a.questionId] = true;
             }
           }
         }
 
+        if (rejected.length > 0 && !batchTimedOut && !sessionClosed) {
+          // Do not complete: the refused answers would silently count as unanswered.
+          this.submitRejectedIds = rejected;
+          this.screen = 'submit-error';
+          return;
+        }
+
         // Complete session — server returns review data for exam sessions
-        const cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }));
-        this.resultsData = cr.data;
-        this.resultsData.timed_out = !!(cr.data.timed_out || batchTimedOut || forceTimedOut);
+        cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }));
+      } catch (e) {
+        // No result is shown that the server did not return: the answers stay in this tab and
+        // the learner can send them again (the server ignores answers it already stored).
+        showError(t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.'));
+        this.screen = 'submit-error';
+        return;
+      } finally {
+        this.isLoading = false;
+      }
+
+      this.releaseExamLock();
+      this.resultsData = cr.data;
+      this.resultsData.timed_out = !!(cr.data.timed_out || batchTimedOut || forceTimedOut);
+
+      try {
 
         // Build detailed results from server review data
         const reviewMap = {};
@@ -1708,18 +1804,16 @@ export default {
           this.emitBadgeTrigger(cr.data.newly_earned_badges);
         }
       } catch (e) {
+        // The server's result stays on screen; only the review details could not be built.
         showError(t('learning', 'Failed to process results'));
-        this.resultsData = {
-          total_questions: this.questions.length,
-          correct_answers: this.detailedResults.filter(r => r.isCorrect).length,
-          score_percentage: Math.round(this.detailedResults.filter(r => r.isCorrect).length / this.questions.length * 100),
-          timed_out: !!forceTimedOut,
-          attempt_no: this.attemptNo,
-          ...(this.isPracticeAttempt ? { exam_kind: 'practice', pass_percent: (this.practice ? this.practiceConfig : this.poolPractice)?.passPercent, passed: false } : {}),
-        };
-      } finally {
-        this.isLoading = false;
       }
+    },
+
+    submitWithoutRejected() {
+      for (const id of this.submitRejectedIds) {
+        this.givenUpQuestionIds[id] = true;
+      }
+      this.finishExam({ forceTimedOut: this.submitForceTimedOut });
     },
 
     async abortExam() {
@@ -1774,6 +1868,10 @@ export default {
       this.multiSelections = {};
       this.openAnswerTexts = {};
       this.pbqAnswers = {};
+      this.submittedQuestionIds = {};
+      this.givenUpQuestionIds = {};
+      this.submitRejectedIds = [];
+      this.submitForceTimedOut = false;
       this.resultsData = null;
       this.detailedResults = [];
       this.examDeadlineAt = null;

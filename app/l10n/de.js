@@ -4394,5 +4394,9 @@ OC.L10N.register(
     "Dokument öffnen, lesen und bestätigen." : "Dokument öffnen, lesen und bestätigen.",
     "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht." : "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.",
     "Dokument und neue Versionen verwalten." : "Dokument und neue Versionen verwalten.",
+    "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered." : "Der Server hat die Antworten zu diesen Fragen nicht angenommen: {questions}. Wenn du ohne sie abgibst, zählen sie als unbeantwortet.",
+    "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again." : "Deine Antworten konnten nicht übermittelt werden. Sie bleiben in diesem Tab erhalten, und die Prüfung ist noch nicht beendet. Bitte versuche es erneut.",
+    "Try again" : "Erneut versuchen",
+    "Submit without these answers" : "Ohne diese Antworten abgeben",
 },
 "nplurals=2; plural=(n != 1);");

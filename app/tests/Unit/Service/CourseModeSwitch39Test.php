@@ -127,14 +127,16 @@ final class CourseModeSwitch39Test extends TestCase {
         $courseService = $this->createMock(CourseService::class);
         $courseService->method('isPoolModeClosedByCourses')->with(42, 'alice', 'leitner', null)->willReturn(true);
         $item = new FakeQueryBuilder(FakeResult::fromFetch(['id' => 5, 'pool_id' => 42, 'question_id' => 10, 'user_id' => 'alice', 'box' => 1]));
-        $db = new FakeDbConnection([$item]);
+        $courseAccess = new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1]));
+        $db = new FakeDbConnection([$item, $courseAccess]);
 
         try {
             $this->leitner($db, $courseService, owner: false)->answerQuestion(5, 100, 'alice');
             $this->fail('a closed Leitner mode must not judge an answer');
         } catch (CourseModeClosedException $e) {
         }
-        $this->assertCount(1, $db->issuedBuilders, 'no question, answer or update query after the refusal');
+        // the card and the current access to its pool; no question, answer or update query
+        $this->assertCount(2, $db->issuedBuilders, 'no question, answer or update query after the refusal');
     }
 
     public function testTheOwnerOfThePoolKeepsLeitner(): void {
@@ -148,7 +150,7 @@ final class CourseModeSwitch39Test extends TestCase {
     public function testQueueAndItsCountLeaveOutTheClosedPools(): void {
         $courseService = $this->createMock(CourseService::class);
         $courseService->method('getPoolIdsClosedForMode')->with('alice', 'leitner')->willReturn([42]);
-        $count = new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => 3]));
+        $count = new FakeQueryBuilder(FakeResult::fromFetchAll([]));
         $queue = new FakeQueryBuilder(FakeResult::fromFetchAll([]));
         $remediationCount = new FakeQueryBuilder(new FakeResult());
         $remediation = new FakeQueryBuilder(FakeResult::fromFetchAll([]));

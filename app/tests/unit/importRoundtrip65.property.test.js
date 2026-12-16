@@ -65,8 +65,8 @@ describe('csvRecords (property)', () => {
 const fputcsvField = (f) => (/[,"\n\r\t ]/.test(f) ? '"' + f.replace(/"/g, '""') + '"' : f)
 /** CsvFormulaGuard::row(): a field starting with = + - @, a tab or a CR gets a leading tab. */
 const guard = (f) => (f !== '' && '=+-@\t\r'.includes(f[0]) ? '\t' + f : f)
-/** DataMobilityService::exportPoolCsv(), one line per question. */
-function exportCsv(questions) {
+/** The export up to 5.23.0, one line per question and no header: files of this form are still read. */
+function exportCsvWithoutHeader(questions) {
 	return questions.map((q) => {
 		const fields = [q.text, ...q.answers.map((a) => a.text), String(q.correct + 1)]
 		if (q.explanation) {
@@ -74,6 +74,20 @@ function exportCsv(questions) {
 		}
 		return fields.map(guard).map(fputcsvField).join(',')
 	}).join('\n')
+}
+
+/**
+ * DataMobilityService::exportPoolCsv(): a header (question, answer_1 … answer_N, correct,
+ * explanation) and every row padded to its width, so the "correct" column decides (GitHub #65).
+ */
+function exportCsv(questions) {
+	const width = Math.max(2, ...questions.map((q) => q.answers.length))
+	const header = ['question', ...Array.from({ length: width }, (_, i) => `answer_${i + 1}`), 'correct', 'explanation']
+	const rows = questions.map((q) => {
+		const answers = q.answers.map((a) => a.text)
+		return [q.text, ...answers, ...Array(width - answers.length).fill(''), String(q.correct + 1), q.explanation ?? '']
+	})
+	return [header, ...rows].map((fields) => fields.map(guard).map(fputcsvField).join(',')).join('\n')
 }
 
 /*
@@ -120,9 +134,25 @@ const singleChoice = fc.integer({ min: 2, max: 8 }).chain((n) => fc.record({
 }))
 
 describe('CSV export -> import (property)', () => {
-	it('a pool of single-choice questions comes back as the same questions', () => {
+	it('the export with its header: every question comes back unchanged and without a warning, numbers included', () => {
 		fc.assert(fc.property(fc.array(singleChoice, { minLength: 1, maxLength: 5 }), (questions) => {
-			const csv = exportCsv(questions)
+			const result = analyzeCsvImport(exportCsv(questions))
+			expect(result.error).toBeUndefined()
+			expect(result.errors).toEqual([])
+			expect(result.warnings).toEqual([])
+			const nl = (s) => (s === null ? null : s.replace(/\r\n|\r/g, '\n'))
+			expect(result.items.map((i) => i.question)).toEqual(questions.map((q) => ({
+				text: nl(q.text),
+				type: 'single',
+				answers: q.answers.map((a, i) => ({ text: nl(a.text), correct: i === q.correct })),
+				explanation: nl(q.explanation),
+			})))
+		}), params)
+	})
+
+	it('a headerless export from before 5.23.1: single-choice questions come back as the same questions', () => {
+		fc.assert(fc.property(fc.array(singleChoice, { minLength: 1, maxLength: 5 }), (questions) => {
+			const csv = exportCsvWithoutHeader(questions)
 			// Accepted: a leading U+FEFF is read as the file's byte order mark and dropped (both readers).
 			fc.pre(!csv.startsWith('\uFEFF'))
 			const result = analyzeCsvImport(csv)
@@ -147,7 +177,7 @@ describe('CSV export -> import (property)', () => {
 
 describe('CSV export -> import: the three findings of the property (GitHub #65)', () => {
 	const second = { text: 'Second', answers: [{ text: 'x' }, { text: 'y' }], correct: 1, explanation: null }
-	const exported = (q) => analyzeCsvImport(exportCsv([q, second]))
+	const exported = (q) => analyzeCsvImport(exportCsvWithoutHeader([q, second]))
 	it('1. a first question that mentions "Frage" and "Antwort" is not dropped as a header', () => {
 		const r = exported({ text: 'Welche Antwort passt zur Frage?', answers: [{ text: 'A' }, { text: 'B' }], correct: 0, explanation: null })
 		expect(r.items).toHaveLength(2)
@@ -174,7 +204,7 @@ describe('CSV export -> import: the three findings of the property (GitHub #65)'
 	it('3. a numeric explanation is not read as the number of the correct answer when that reading cannot import', () => {
 		// eight answers: the old reading would take nine answers (the number field "1" among them), more than 8
 		const q = { text: 'How many usable hosts has a /30 network?', answers: ['2', '4', '6', '8', '14', '30', '62', '126'].map((t) => ({ text: t })), correct: 0, explanation: '2' }
-		expect(exportCsv([q])).toBe('"How many usable hosts has a /30 network?",2,4,6,8,14,30,62,126,1,2')
+		expect(exportCsvWithoutHeader([q])).toBe('"How many usable hosts has a /30 network?",2,4,6,8,14,30,62,126,1,2')
 		const r = exported(q)
 		expect(r.items[0].question).toEqual({ text: q.text, type: 'single', answers: q.answers.map((a, i) => ({ text: a.text, correct: i === 0 })), explanation: '2' })
 		expect(r.warnings).toEqual([])
@@ -182,8 +212,8 @@ describe('CSV export -> import: the three findings of the property (GitHub #65)'
 	it('ambiguity, warned: without a header "Q,a,b,1,2" is read as before 5.18.0 — three answers, number 2 — with a warning', () => {
 		const q = { text: 'Q', answers: [{ text: 'a' }, { text: 'b' }, { text: '1' }], correct: 1, explanation: null }
 		expect(lastAnswerReadsAsNumber(q)).toBe(true)
-		expect(exportCsv([q])).toBe(exportCsv([{ text: 'Q', answers: [{ text: 'a' }, { text: 'b' }], correct: 0, explanation: '2' }]))
-		const r = analyzeCsvImport(exportCsv([q]))
+		expect(exportCsvWithoutHeader([q])).toBe(exportCsvWithoutHeader([{ text: 'Q', answers: [{ text: 'a' }, { text: 'b' }], correct: 0, explanation: '2' }]))
+		const r = analyzeCsvImport(exportCsvWithoutHeader([q]))
 		expect(r.items[0].question).toEqual({ text: 'Q', type: 'single', answers: [{ text: 'a', correct: false }, { text: 'b', correct: true }, { text: '1', correct: false }], explanation: null })
 		const warning = 'Line 1: Ambiguous numbers — read as correct answer 2 without explanation; if the last number is an explanation, add a header row with a "correct" column'
 		expect(r.warnings).toEqual([warning])
@@ -196,6 +226,18 @@ describe('CSV export -> import: the three findings of the property (GitHub #65)'
 		const hosts = analyzeCsvImport('How many usable hosts has a /30 network?,2,4,1,2\n')
 		expect(hosts.items[0].question).toEqual({ text: 'How many usable hosts has a /30 network?', type: 'single', answers: [{ text: '2', correct: false }, { text: '4', correct: true }, { text: '1', correct: false }], explanation: null })
 		expect(hosts.warnings).toHaveLength(1)
+	})
+	it('the export with its header tells "Q,a,b,1" with number 2 from "Q,a,b" with number 1 and explanation "2"', () => {
+		const numericAnswer = { text: 'Q', answers: [{ text: 'a' }, { text: 'b' }, { text: '1' }], correct: 1, explanation: null }
+		const numericExplanation = { text: 'R', answers: [{ text: 'a' }, { text: 'b' }], correct: 0, explanation: '2' }
+		const csv = exportCsv([numericAnswer, numericExplanation])
+		expect(csv).toBe('question,answer_1,answer_2,answer_3,correct,explanation\nQ,a,b,1,2,\nR,a,b,,1,2')
+		const r = analyzeCsvImport(csv)
+		expect(r.warnings).toEqual([])
+		expect(r.items.map((i) => i.question)).toEqual([
+			{ text: 'Q', type: 'single', answers: [{ text: 'a', correct: false }, { text: 'b', correct: true }, { text: '1', correct: false }], explanation: null },
+			{ text: 'R', type: 'single', answers: [{ text: 'a', correct: true }, { text: 'b', correct: false }], explanation: '2' },
+		])
 	})
 	it('no ambiguity warning when only one reading imports or a header decides', () => {
 		for (const [csv, warns] of [

@@ -37,4 +37,33 @@ class TranslationControllerExamEditorTest extends TestCase {
         $service->expects($this->once())->method('getQuestionTranslations')->with(5, true)->willReturn([]);
         $this->controller(true, $service)->questionTranslations(5);
     }
+
+    /**
+     * The translations of an open question's model answer are solution material too: answer IDs
+     * are sequential, so a learner reached them through GET /api/answers/{id}/translations.
+     */
+    public function testLearnerGetsNoTranslationsOfAModelAnswer(): void {
+        $service = $this->createMock(TranslationService::class);
+        $service->method('verifyAnswerAccess')->willReturn(10);
+        $service->expects($this->never())->method('getAnswerTranslations');
+        $questions = $this->createMock(QuestionService::class);
+        $questions->expects($this->once())->method('mustWithholdModelAnswer')->with(10, 'editor')->willReturn(true);
+        $controller = new TranslationController('learning', $this->createMock(IRequest::class), $service, $questions, 'editor');
+
+        $response = $controller->answerTranslations(100);
+
+        $this->assertSame(200, $response->getStatus());
+        $this->assertSame([], $response->getData());
+    }
+
+    public function testEditorGetsTheTranslationsOfAModelAnswer(): void {
+        $service = $this->createMock(TranslationService::class);
+        $service->method('verifyAnswerAccess')->willReturn(10);
+        $service->expects($this->once())->method('getAnswerTranslations')->with(100)->willReturn(['kept']);
+        $questions = $this->createMock(QuestionService::class);
+        $questions->method('mustWithholdModelAnswer')->willReturn(false);
+        $controller = new TranslationController('learning', $this->createMock(IRequest::class), $service, $questions, 'editor');
+
+        $this->assertSame(['kept'], $controller->answerTranslations(100)->getData());
+    }
 }
