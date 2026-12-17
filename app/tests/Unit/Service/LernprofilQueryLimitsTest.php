@@ -44,7 +44,8 @@ class LernprofilQueryLimitsTest extends TestCase {
 
     public function testEveryPoolGetsItsOwnTrainingQueryAndStats(): void {
         $busy = array_map(fn (int $i) => $this->session(1, 10_000 - $i), range(0, 9));
-        [$service, $db] = $this->serviceWith([$busy, [$this->session(2, 500, 3)], [$this->session(3, 400, 9)]]);
+        // The first query asks for running graded exams (none): their pools get no training stats.
+        [$service, $db] = $this->serviceWith([[], $busy, [$this->session(2, 500, 3)], [$this->session(3, 400, 9)]]);
 
         $stats = (new \ReflectionMethod(LernprofilService::class, 'getTrainingStatsByPool'))
             ->invoke($service, 'learner', [1, 2, 3]);
@@ -55,9 +56,9 @@ class LernprofilQueryLimitsTest extends TestCase {
         $this->assertSame(30.0, $stats[2]['accuracy']);
         $this->assertSame(90.0, $stats[3]['accuracy']);
 
-        $this->assertCount(3, $db->issuedBuilders);
+        $this->assertCount(4, $db->issuedBuilders);
         foreach ([1, 2, 3] as $i => $poolId) {
-            $qb = $db->issuedBuilders[$i];
+            $qb = $db->issuedBuilders[$i + 1];
             $this->assertSame(10, $qb->maxResults);
             $filter = $this->poolFilter($qb);
             $this->assertSame('eq', $filter['type'] ?? null, 'one pool per query, not IN (all pools)');

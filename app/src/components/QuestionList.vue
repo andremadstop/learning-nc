@@ -78,10 +78,13 @@
         <!-- Image display -->
         <img v-if="question.image_path" :src="questionImageUrl(question.id)" :alt="question.text" class="question-image" />
         <div class="question-text">{{ question.text }}</div>
-        <div v-if="question.question_type === 'open'" class="model-answer-display">
-          <span class="model-answer-label">{{ t('learning', 'Musterantwort') }}:</span>
-          {{ question.answers && question.answers.length > 0 ? question.answers[0].text : '' }}
-        </div>
+        <template v-if="question.question_type === 'open'">
+          <!-- a learner without access to the solutions gets the question without its model answer -->
+          <div v-if="question.answers && question.answers.length > 0" class="model-answer-display">
+            <span class="model-answer-label">{{ t('learning', 'Musterantwort') }}:</span>
+            {{ question.answers[0].text }}
+          </div>
+        </template>
         <div v-else class="answers-list">
           <div v-for="answer in question.answers" :key="answer.id" class="answer-item" :class="{ correct: answer.is_correct }">
             <span class="answer-icon">{{ answer.is_correct ? '✓' : '○' }}</span>

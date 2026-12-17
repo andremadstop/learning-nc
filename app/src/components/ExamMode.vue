@@ -82,7 +82,7 @@
         <div class="question-number">{{ t('learning', 'Question {n} of {total}', { n: currentQuestionIndex + 1, total: questions.length }) }}</div>
         <QuestionScenario :question="currentQuestion" />
         <img v-if="currentQuestion.image_path" :src="questionImageUrl(currentQuestion.id)" alt="" class="question-image" />
-        <div class="question-text">{{ currentQuestion.text }}</div>
+        <div class="question-text" dir="auto">{{ currentQuestion.text }}</div>
 
         <div v-if="isCurrentMulti && currentQuestion.question_type !== 'pbq'" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
 
@@ -102,6 +102,7 @@
             :placeholder="t('learning', 'Type your answer...')"
             rows="3"
             class="nc-input open-textarea"
+            dir="auto"
           ></textarea>
           <NcButton variant="primary" @click="submitOpenExamAnswer" :disabled="lockDenied || !openAnswerTexts[currentQuestion.id] || !openAnswerTexts[currentQuestion.id].trim()">
             {{ t('learning', 'Submit Answer') }}
@@ -112,6 +113,7 @@
             v-for="answer in currentQuestion.answers"
             :key="answer.id"
             class="answer-btn"
+            dir="auto"
             :class="{ 'answer-selected': isAnswerSelected(answer.id) }"
             :disabled="lockDenied"
             @click="answerQuestion(answer.id)"
@@ -165,23 +167,26 @@
 
       <div v-if="resultsData" class="results-summary">
         <div class="result-banner" :class="resultBannerClass">
-          <div v-if="scoreOnlyResult" class="result-banner__status">{{ t('learning', 'Prüfung beendet') }}</div>
+          <div v-if="scoreWithheld" class="result-banner__status" data-test="score-withheld">{{ t('learning', 'The result is not shown while an exam on these questions is running.') }}</div>
+          <div v-else-if="scoreOnlyResult" class="result-banner__status">{{ t('learning', 'Prüfung beendet') }}</div>
           <div v-else class="result-banner__status">{{ passedExam ? t('learning', 'Passed') : t('learning', 'Not passed') }}</div>
-          <div v-if="usesPercentScore" class="result-banner__scaled-score">
-            <span ref="examScoreNumber">{{ resultsData.score_percentage }}</span>%
-          </div>
-          <div v-else class="result-banner__scaled-score">
-            <span ref="examScoreNumber">{{ scaledExamScore }}</span>/<span>{{ examMaxScore }}</span>
-          </div>
-          <div v-if="isPracticeResult" class="result-banner__threshold">
-            {{ t('learning', 'Pass mark: {percent}%', { percent: resultsData.pass_percent }) }}
-          </div>
-          <div v-else-if="coursePassMarkApplies" class="result-banner__threshold">
-            {{ t('learning', 'Pass mark: {percent}%', { percent: coursePassMark.threshold }) }}
-          </div>
-          <div v-else-if="!scoreOnlyResult" class="result-banner__threshold">
-            {{ t('learning', 'Passing score: {score}/{max}', { score: examPassScore, max: examMaxScore }) }}
-          </div>
+          <template v-if="!scoreWithheld">
+            <div v-if="usesPercentScore" class="result-banner__scaled-score">
+              <span ref="examScoreNumber">{{ resultsData.score_percentage }}</span>%
+            </div>
+            <div v-else class="result-banner__scaled-score">
+              <span ref="examScoreNumber">{{ scaledExamScore }}</span>/<span>{{ examMaxScore }}</span>
+            </div>
+            <div v-if="isPracticeResult" class="result-banner__threshold">
+              {{ t('learning', 'Pass mark: {percent}%', { percent: resultsData.pass_percent }) }}
+            </div>
+            <div v-else-if="coursePassMarkApplies" class="result-banner__threshold">
+              {{ t('learning', 'Pass mark: {percent}%', { percent: coursePassMark.threshold }) }}
+            </div>
+            <div v-else-if="!scoreOnlyResult" class="result-banner__threshold">
+              {{ t('learning', 'Passing score: {score}/{max}', { score: examPassScore, max: examMaxScore }) }}
+            </div>
+          </template>
         </div>
 
         <!-- GitHub #35: what this attempt means for the course certificate -->
@@ -200,11 +205,11 @@
         </NcNoteCard>
 
         <div class="stats-grid">
-          <div class="stat-item">
+          <div v-if="!scoreWithheld" class="stat-item">
             <div class="stat-value">{{ resultsData.correct_answers }} / {{ resultsData.total_questions }}</div>
             <div class="stat-label">{{ t('learning', 'Correct answers') }}</div>
           </div>
-          <div class="stat-item">
+          <div v-if="!scoreWithheld" class="stat-item">
             <div class="stat-value">{{ resultsData.score_percentage }}%</div>
             <div class="stat-label">{{ t('learning', 'Score') }}</div>
           </div>
@@ -236,21 +241,22 @@
           :class="['review-item', res.isCorrect ? 'review-correct' : 'review-wrong']"
         >
           <QuestionScenario :question="{ scenario: res.scenario }" compact />
-          <div class="review-question">{{ index + 1 }}. {{ res.questionText }}</div>
+          <div class="review-question" dir="auto">{{ index + 1 }}. {{ res.questionText }}</div>
           <!-- Correct answers withheld: right/wrong in words, not only by colour (no other cue is left). -->
           <div v-if="res.answersWithheld" :class="['review-verdict', res.isCorrect ? 'text-success' : 'text-error']" data-test="review-verdict">
             {{ res.isCorrect ? '\u2713 ' + t('learning', 'Correct') : '\u2717 ' + t('learning', 'Wrong') }}
           </div>
           <template v-if="res.isOpen">
             <div class="open-answer-review">
-              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ res.userAnswerText || t('learning', 'Skipped') }}</div>
-              <div v-if="!res.answersWithheld" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ res.correctAnswerText }}</div>
+              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ res.userAnswerText || t('learning', 'Skipped') }}</span></div>
+              <div v-if="!res.answersWithheld" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ res.correctAnswerText }}</span></div>
             </div>
           </template>
           <template v-else-if="res.isMulti && res.answerDetails && res.answersWithheld">
             <!-- Correct answers withheld by the course: only the learner's own selection. -->
             <div class="review-answers-detail">
               <div v-for="(ad, ai) in res.answerDetails" :key="ai"
+                   dir="auto"
                    :class="['review-answer-item', ad.wasSelected ? 'ra-selected' : 'ra-neutral']">
                 <span class="ra-icon">{{ ad.wasSelected ? '\u25CF' : '\u2014' }}</span>
                 {{ ad.text }}
@@ -260,6 +266,7 @@
           <template v-else-if="res.isMulti && res.answerDetails">
             <div class="review-answers-detail">
               <div v-for="(ad, ai) in res.answerDetails" :key="ai"
+                   dir="auto"
                    :class="['review-answer-item', {
                      'ra-correct-selected': ad.isCorrect && ad.wasSelected,
                      'ra-wrong-selected': !ad.isCorrect && ad.wasSelected,
@@ -287,17 +294,17 @@
           <template v-else>
             <div class="review-answer">
               <span class="review-label">{{ t('learning', 'Your answer:') }}</span>
-              <span :class="res.isCorrect ? 'text-success' : 'text-error'">
+              <span :class="res.isCorrect ? 'text-success' : 'text-error'" dir="auto">
                 {{ res.userAnswerText || t('learning', 'Skipped') }}
               </span>
             </div>
             <div v-if="!res.isCorrect && res.correctAnswerText" class="review-answer">
               <span class="review-label">{{ t('learning', 'Correct:') }}</span>
-              <span class="text-success">{{ res.correctAnswerText }}</span>
+              <span class="text-success" dir="auto">{{ res.correctAnswerText }}</span>
             </div>
           </template>
           <div v-if="res.explanation" class="review-explanation">
-            <strong>{{ t('learning', 'Explanation:') }}</strong> {{ res.explanation }}
+            <strong>{{ t('learning', 'Explanation:') }}</strong> <span dir="auto">{{ res.explanation }}</span>
           </div>
           <!-- #66: only the practice review carries rich_feedback (server review policy) -->
           <RichFeedbackPanel :rich="res.richFeedback" :answers="res.reviewAnswers" :selected-ids="res.selectedIds" />
@@ -366,7 +373,7 @@
           <NcButton v-if="resultGuidance.kind !== 'next-pool'" variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
         </div>
       </div>
-      <div v-else class="start-actions">
+      <div v-else-if="!isLoading" class="start-actions">
         <NcButton variant="primary" wide @click="retakeExam">{{ t('learning', 'Retake Exam') }}</NcButton>
         <NcButton variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
       </div>
@@ -381,6 +388,25 @@
         </div>
       </NcModal>
     </div>
+
+    <!-- Submission failed or answers refused: the answers stay in this tab, nothing is scored yet -->
+    <div v-else-if="screen === 'submit-error'" class="submit-error-screen" data-test="submit-error">
+      <NcNoteCard type="error">
+        <p v-if="resultFetchFailed">{{ t('learning', 'The exam is finished, but its result could not be loaded. Please try again.') }}</p>
+        <p v-else-if="submitRejectedNumbers.length">
+          {{ t('learning', 'The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.', { questions: submitRejectedNumbers.join(', ') }) }}
+        </p>
+        <p v-else>{{ t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.') }}</p>
+      </NcNoteCard>
+      <NcNoteCard v-if="pendingSaveFailed && !resultFetchFailed" type="warning">
+        <p>{{ t('learning', 'Your unsent answers could not be kept in this browser. If you go back now, they are lost.') }}</p>
+      </NcNoteCard>
+      <div class="start-actions">
+        <NcButton variant="primary" :disabled="isLoading" @click="retrySubmission">{{ t('learning', 'Try again') }}</NcButton>
+        <NcButton v-if="submitRejectedNumbers.length && !resultFetchFailed" variant="secondary" :disabled="isLoading" @click="submitWithoutRejected">{{ t('learning', 'Submit without these answers') }}</NcButton>
+        <NcButton variant="tertiary" :disabled="isLoading" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -390,6 +416,7 @@ import NcButton from '@nextcloud/vue/components/NcButton';
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar';
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon';
 import axios from '@nextcloud/axios';
+import { getCurrentUser } from '@nextcloud/auth';
 import { generateUrl } from '@nextcloud/router';
 import { showError } from '@nextcloud/dialogs';
 import { celebratePerfectSession } from '../confetti.js';
@@ -410,6 +437,8 @@ import { nextStartText as formatNextStart, waitClock as formatWaitClock, waitCou
 // Seconds before the deadline at which the countdown submits the exam. The server accepts the
 // final batch for TrainingService::EXAM_SUBMIT_GRACE_SECONDS after the deadline.
 const EXAM_AUTO_SUBMIT_LEAD_SECONDS = 5;
+// Most answers the server accepts in one submitBatch request; longer exams are sent in parts.
+const EXAM_BATCH_MAX_ANSWERS = 200;
 
 // GitHub #35: the exam card is sized by the pool, not by a fixed CompTIA preset. At most 90
 // questions, 1.5 minutes per question, capped at TrainingService's 7200-second maximum so the card
@@ -499,8 +528,12 @@ export default {
       resumedFromServer: false,
       lockDenied: false,
       // Audit #36: this tab was read-only when the deadline came. It stays read-only until the
-      // result is in, even if the answering tab frees the lock while it submits.
+      // result is in, even if the answering tab frees the lock once its result is in.
       lockedAtDeadline: false,
+      // The session is completed on the server, only fetching its result failed: the retry fetches it.
+      resultFetchFailed: false,
+      // The unsent answers could not be kept in localStorage: leaving the error screen loses them.
+      pendingSaveFailed: false,
       tabLockId: null,
       lockHeartbeat: null,
       statusPollTimer: null,
@@ -513,6 +546,12 @@ export default {
       multiSelections: {},
       openAnswerTexts: {},
       pbqAnswers: {},
+      // Submission state: questions whose answers the server stored (or already had), questions
+      // the learner chose to submit without, refused questions, and the timeout flag for a retry.
+      submittedQuestionIds: {},
+      givenUpQuestionIds: {},
+      submitRejectedIds: [],
+      submitForceTimedOut: false,
       newBadges: [],
       certificateModalOpen: false,
       questionLanguage: this.contentLanguage || '',
@@ -521,6 +560,13 @@ export default {
     };
   },
   computed: {
+    // Position (1-based) of each refused question in the exam, for the error screen.
+    submitRejectedNumbers() {
+      return this.submitRejectedIds
+        .map(id => this.questions.findIndex(q => q.id === id) + 1)
+        .filter(n => n > 0)
+        .sort((a, b) => a - b);
+    },
     examTitle() {
       if (this.practice) {
         return t('learning', 'Course practice exam');
@@ -709,6 +755,11 @@ export default {
     },
     reviewWithheld() {
       return !!this.resultsData && this.resultsData.review_withheld === true
+    },
+    // The server keeps the score of a practice attempt to itself while a graded exam runs on one
+    // of its pools: no score, no verdict.
+    scoreWithheld() {
+      return !!this.resultsData && this.resultsData.score_percentage === null
     },
     scaledExamScore() {
       if (!this.resultsData || !this.resultsData.total_questions) {
@@ -957,7 +1008,7 @@ export default {
       return this.setupWaitSeconds > 0 ? formatNextStart(this.setupNextStartAt, this.setupNowSeconds, this.setupClockOffset) : ''
     },
     resultBannerClass() {
-      if (this.scoreOnlyResult) return 'result-banner--neutral';
+      if (this.scoreWithheld || this.scoreOnlyResult) return 'result-banner--neutral';
       return this.passedExam ? 'result-banner--passed' : 'result-banner--failed';
     },
     isCurrentMulti() {
@@ -1214,6 +1265,11 @@ export default {
         this.openAnswerTexts = {};
         this.multiSelections = {};
         this.pbqAnswers = {};
+        this.submittedQuestionIds = {};
+        this.givenUpQuestionIds = {};
+        this.submitRejectedIds = [];
+        this.submitForceTimedOut = false;
+        this.resultFetchFailed = false;
         this.detailedResults = [];
         this.resultsData = null;
         this.resumedFromServer = !!r.data.resumed;
@@ -1236,8 +1292,13 @@ export default {
         if (r.data.answered && typeof r.data.answered === 'object') {
           this.restoreAnsweredState(r.data.answered);
         }
-        this.currentQuestionIndex = this.findFirstUnansweredIndex();
         this.startExamLock();
+        // Only the tab that answers the exam takes kept answers back (a read-only tab would
+        // consume them while the answering tab may still need them).
+        if (!this.lockDenied) {
+          this.restorePendingAnswers();
+        }
+        this.currentQuestionIndex = this.findFirstUnansweredIndex();
 
         // Untimed: no countdown at all — the timer would read 0 left and auto-submit after 1 s.
         if (this.isTimed) {
@@ -1286,6 +1347,7 @@ export default {
       const normalized = {};
       const restoredOpenTexts = {};
       const restoredMulti = {};
+      const restoredPbq = {};
 
       for (const [qIdRaw, value] of Object.entries(answeredMap)) {
         const qId = Number(qIdRaw);
@@ -1305,12 +1367,80 @@ export default {
           restoredOpenTexts[qId] = text;
           continue;
         }
+        if (typeof value === 'object' && value.pbq) {
+          normalized[qId] = 'pbq_submitted';
+          restoredPbq[qId] = value.answers && typeof value.answers === 'object' ? value.answers : {};
+          continue;
+        }
         normalized[qId] = Number(value);
       }
 
       this.userAnswers = normalized;
       this.openAnswerTexts = restoredOpenTexts;
       this.multiSelections = restoredMulti;
+      this.pbqAnswers = restoredPbq;
+    },
+    pendingKey() {
+      return this.session ? `learning_exam_pending_${getCurrentUser()?.uid || ''}_${this.session}` : null;
+    },
+    // Answers a failed submission could not send are kept on this device, so that leaving the
+    // error screen does not lose them; the same session, resumed, takes them back.
+    savePendingAnswers() {
+      const key = this.pendingKey();
+      if (!key) {
+        this.pendingSaveFailed = true;
+        return;
+      }
+      const pending = { userAnswers: {}, multiSelections: {}, openAnswerTexts: {}, pbqAnswers: {} };
+      for (const q of this.questions) {
+        // Answers the learner chose to leave out after a refusal are not taken back later.
+        if (this.submittedQuestionIds[q.id] || this.givenUpQuestionIds[q.id]) continue;
+        for (const field of Object.keys(pending)) {
+          if (this[field][q.id] !== undefined && this[field][q.id] !== null) {
+            pending[field][q.id] = this[field][q.id];
+          }
+        }
+      }
+      try {
+        localStorage.setItem(key, JSON.stringify(pending));
+        this.pendingSaveFailed = false;
+      } catch (_e) {
+        // Storage full or blocked: the answers stay in this tab only, and the error screen says so.
+        this.pendingSaveFailed = true;
+      }
+    },
+    clearPendingAnswers() {
+      const key = this.pendingKey();
+      if (!key) return;
+      try {
+        localStorage.removeItem(key);
+      } catch (_e) { /* intentional */ }
+    },
+    // Takes back the answers kept for this session, only where the server stored none. Kept
+    // answers of other sessions stay: the learner may resume those exams later.
+    restorePendingAnswers() {
+      const key = this.pendingKey();
+      if (!key) return;
+      let pending;
+      try {
+        // Read only: a confirmed completion or an abort removes them (clearPendingAnswers), so a
+        // tab closed after restoring, or taken over in the background, loses nothing.
+        pending = JSON.parse(localStorage.getItem(key) || 'null');
+      } catch (_e) {
+        return;
+      }
+      if (!pending || typeof pending !== 'object') return;
+      const fields = ['userAnswers', 'multiSelections', 'openAnswerTexts', 'pbqAnswers'];
+      for (const q of this.questions) {
+        // An answer the server stored wins. A question with only a draft (e.g. a changed PBQ
+        // answer that was not confirmed, which the failed submission sent anyway) comes back too.
+        if (this.userAnswers[q.id] !== undefined) continue;
+        for (const field of fields) {
+          if (pending[field] && typeof pending[field] === 'object' && pending[field][q.id] !== undefined) {
+            this[field][q.id] = pending[field][q.id];
+          }
+        }
+      }
     },
     findFirstUnansweredIndex() {
       if (!Array.isArray(this.questions) || this.questions.length === 0) return 0;
@@ -1340,8 +1470,8 @@ export default {
             // Audit #36: the read-only tab holds none of the answers. It must not submit an
             // empty batch and complete the session under the answering tab; it waits for the
             // result instead (the server closes the exam after its grace period). The answering
-            // tab frees the lock as it starts submitting, so this tab stops claiming it: taking
-            // it over would let the next tick complete the exam before that batch has landed.
+            // tab frees the lock once its result is in, so this tab stops claiming it: taking it
+            // over would let the next tick complete the exam before that batch has landed.
             if (!this.lockedAtDeadline) {
               this.lockedAtDeadline = true;
               this.stopLockHeartbeat();
@@ -1383,7 +1513,14 @@ export default {
         } catch (_e) { /* intentional */ }
       }
       localStorage.setItem(key, JSON.stringify({ tabId: this.tabLockId, ts: now }))
+      const takenOver = this.lockDenied
       this.lockDenied = false
+      // This tab was read-only and now answers the exam (the other tab was closed): it takes
+      // back the answers a failed submission there kept, as a fresh start would.
+      if (takenOver && this.screen === 'exam') {
+        this.restorePendingAnswers()
+        this.currentQuestionIndex = this.findFirstUnansweredIndex()
+      }
       return true
     },
     startExamLock() {
@@ -1448,17 +1585,25 @@ export default {
         this.timerInterval = null
       }
       this.stopStatusPolling()
+      // The server already closed the session: kept answers can never be sent. Drop them before
+      // the lock is released, so no other tab takes the exam over and restores them meanwhile.
+      this.clearPendingAnswers()
       this.releaseExamLock()
       this.examEndTime = Math.floor(Date.now() / 1000)
       this.screen = 'results'
       useOptionalVirtuProfStore()?.setExamMode(false);
       this.isLoading = true
+      this.resultFetchFailed = false
+      this.submitForceTimedOut = !!forceTimedOut
       try {
         const cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }))
         this.resultsData = cr.data
         this.resultsData.timed_out = !!(cr.data.timed_out || forceTimedOut)
       } catch {
-        this.resultsData = { total_questions: this.questions.length, correct_answers: 0, score_percentage: 0, timed_out: !!forceTimedOut }
+        // No invented result: the server stored one, the learner can fetch it again.
+        this.resultsData = null
+        this.resultFetchFailed = true
+        this.screen = 'submit-error'
       } finally {
         this.isLoading = false
       }
@@ -1565,6 +1710,13 @@ export default {
       }
     },
 
+    retrySubmission() {
+      if (this.resultFetchFailed) {
+        return this.fetchCompletedResultOnly(this.submitForceTimedOut);
+      }
+      return this.finishExam({ forceTimedOut: this.submitForceTimedOut });
+    },
+
     async finishExam({ forceTimedOut = false } = {}) {
       // Audit #36: only the tab holding the exam lock (and the answers) may complete it.
       if (this.isLoading || this.lockDenied || this.lockedAtDeadline) return;
@@ -1573,16 +1725,25 @@ export default {
         this.timerInterval = null;
       }
       this.stopStatusPolling();
-      this.releaseExamLock();
-      this.examEndTime = Math.floor(Date.now() / 1000);
+      // The exam lock is kept until the result is in: after a failed submission this tab still
+      // holds the answers and must be able to send them again.
+      if (this.screen === 'exam') {
+        this.examEndTime = Math.floor(Date.now() / 1000);
+      }
       this.isLoading = true;
+      this.submitForceTimedOut = !!forceTimedOut;
+      this.submitRejectedIds = [];
+      // The result screen shows the loading state; its result appears only once the server sent one.
       this.screen = 'results';
       useOptionalVirtuProfStore()?.setExamMode(false);
 
+      let cr;
+      let batchTimedOut = false;
       try {
-        // Collect answered questions into batch
+        // Collect the answers the server has not stored yet
         const batchAnswers = [];
         for (const q of this.questions) {
+          if (this.submittedQuestionIds[q.id] || this.givenUpQuestionIds[q.id]) continue;
           if (q.question_type === 'pbq') {
             const pbqAns = this.pbqAnswers[q.id];
             if (pbqAns) batchAnswers.push({ questionId: q.id, pbqAnswers: pbqAns });
@@ -1600,28 +1761,75 @@ export default {
           }
         }
 
-        // Submit all answers (exam mode: server won't return correct answers)
-        let batchTimedOut = false;
-        if (batchAnswers.length > 0) {
+        // Submit the answers in parts the server accepts (exam mode: no correct answers returned)
+        const rejected = [];
+        let sessionClosed = false;
+        for (let i = 0; i < batchAnswers.length; i += EXAM_BATCH_MAX_ANSWERS) {
+          const part = batchAnswers.slice(i, i + EXAM_BATCH_MAX_ANSWERS);
+          let br;
           try {
-            await axios.post(generateUrl('/apps/learning/api/training/submitBatch'), {
+            br = await axios.post(generateUrl('/apps/learning/api/training/submitBatch'), {
               sessionId: this.session,
-              answers: batchAnswers,
+              answers: part,
               ...(this.effectiveContentLanguage ? { lang: this.effectiveContentLanguage } : {}),
             });
           } catch (submitErr) {
             if (submitErr.response?.status === 409 && submitErr.response?.data?.timed_out) {
               batchTimedOut = true;
+              break;
+            }
+            // Closed in the meantime (e.g. while a retry was pending): complete returns the
+            // stored result.
+            if (submitErr.response?.status === 400 && submitErr.response?.data?.error === 'Session already completed') {
+              sessionClosed = true;
+              break;
+            }
+            throw submitErr;
+          }
+          // The server answers per entry; an entry with an error was not stored. "Already
+          // answered" means an earlier submission stored it.
+          const refused = new Set();
+          for (const entry of (Array.isArray(br?.data) ? br.data : [])) {
+            if (entry && entry.error && entry.error !== 'Already answered') {
+              refused.add(Number(entry.questionId));
+            }
+          }
+          for (const a of part) {
+            if (refused.has(Number(a.questionId))) {
+              rejected.push(Number(a.questionId));
             } else {
-              throw submitErr;
+              this.submittedQuestionIds[a.questionId] = true;
             }
           }
         }
 
+        if (rejected.length > 0 && !batchTimedOut && !sessionClosed) {
+          // Do not complete: the refused answers would silently count as unanswered.
+          this.submitRejectedIds = rejected;
+          this.savePendingAnswers();
+          this.screen = 'submit-error';
+          return;
+        }
+
         // Complete session — server returns review data for exam sessions
-        const cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }));
-        this.resultsData = cr.data;
-        this.resultsData.timed_out = !!(cr.data.timed_out || batchTimedOut || forceTimedOut);
+        cr = await axios.post(generateUrl('/apps/learning/api/training/complete'), this.requestPayload({ sessionId: this.session }));
+      } catch (e) {
+        // No result is shown that the server did not return: the answers stay in this tab and
+        // the learner can send them again (the server ignores answers it already stored).
+        showError(t('learning', 'Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.'));
+        this.savePendingAnswers();
+        this.screen = 'submit-error';
+        return;
+      } finally {
+        this.isLoading = false;
+      }
+
+      this.releaseExamLock();
+      this.clearPendingAnswers();
+      this.resultsData = cr.data;
+      this.resultsData.timed_out = !!(cr.data.timed_out || batchTimedOut || forceTimedOut);
+
+      try {
 
         // Build detailed results from server review data
         const reviewMap = {};
@@ -1689,7 +1897,7 @@ export default {
         if (this.resultsData && this.resultsData.score_percentage >= 90) {
           celebratePerfectSession();
         }
-        if (this.resultsData && this.resultsData.score_percentage < 60) {
+        if (this.resultsData && !this.scoreWithheld && this.resultsData.score_percentage < 60) {
           this.emitVirtuProf('exam-low-score');
         }
         // TRIG-01: If server auto-generated a weakness note (score <70%), show VirtuProf hint
@@ -1698,7 +1906,7 @@ export default {
         }
         // countUp animation
         this.$nextTick(() => {
-          if (this.$refs.examScoreNumber && this.resultsData) {
+          if (this.$refs.examScoreNumber && this.resultsData && !this.scoreWithheld) {
             countUp(this.$refs.examScoreNumber, this.usesPercentScore ? this.resultsData.score_percentage : this.scaledExamScore, 1200);
           }
         });
@@ -1708,18 +1916,16 @@ export default {
           this.emitBadgeTrigger(cr.data.newly_earned_badges);
         }
       } catch (e) {
+        // The server's result stays on screen; only the review details could not be built.
         showError(t('learning', 'Failed to process results'));
-        this.resultsData = {
-          total_questions: this.questions.length,
-          correct_answers: this.detailedResults.filter(r => r.isCorrect).length,
-          score_percentage: Math.round(this.detailedResults.filter(r => r.isCorrect).length / this.questions.length * 100),
-          timed_out: !!forceTimedOut,
-          attempt_no: this.attemptNo,
-          ...(this.isPracticeAttempt ? { exam_kind: 'practice', pass_percent: (this.practice ? this.practiceConfig : this.poolPractice)?.passPercent, passed: false } : {}),
-        };
-      } finally {
-        this.isLoading = false;
       }
+    },
+
+    submitWithoutRejected() {
+      for (const id of this.submitRejectedIds) {
+        this.givenUpQuestionIds[id] = true;
+      }
+      this.finishExam({ forceTimedOut: this.submitForceTimedOut });
     },
 
     async abortExam() {
@@ -1729,6 +1935,7 @@ export default {
       }
       this.stopStatusPolling();
       this.releaseExamLock();
+      this.clearPendingAnswers();
       useOptionalVirtuProfStore()?.setExamMode(false);
       if (this.session) {
         try {
@@ -1759,6 +1966,8 @@ export default {
       }
     },
     retakeExam() {
+      // Not while the answers are being sent: the session and its answers are still needed.
+      if (this.isLoading) return;
       // GitHub #92 (review): the setup screen keeps the wait this result named (also after a
       // pass: the cooldown applies to every counting attempt), with this exam's clock offset.
       const resultNext = Number(this.certification?.attempt_policy?.next_start_at);
@@ -1774,6 +1983,11 @@ export default {
       this.multiSelections = {};
       this.openAnswerTexts = {};
       this.pbqAnswers = {};
+      this.submittedQuestionIds = {};
+      this.givenUpQuestionIds = {};
+      this.submitRejectedIds = [];
+      this.submitForceTimedOut = false;
+      this.resultFetchFailed = false;
       this.resultsData = null;
       this.detailedResults = [];
       this.examDeadlineAt = null;
@@ -2026,6 +2240,7 @@ export default {
 
 /* Results */
 .results-screen { padding: 32px 20px; }
+.submit-error-screen { padding: 32px 20px; max-width: 600px; margin: 0 auto; }
 .results-summary { display: flex; flex-direction: column; align-items: center; margin-bottom: 32px; }
 
 .result-banner {

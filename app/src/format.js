@@ -1,4 +1,5 @@
-import { translate as t } from '@nextcloud/l10n'
+import { getCanonicalLocale, translate as t } from '@nextcloud/l10n'
+import { intlLocale } from './utils/relativeTime.js'
 
 /**
  * Format XP value for display (e.g., 2850 -> "2.8k", 150 -> "150")
@@ -31,4 +32,17 @@ export function formatRelativeDateString(dateStr) {
 	if (diffDays < 7) return t('learning', '{n}d ago', { n: diffDays })
 	if (diffDays < 30) return t('learning', '{n}w ago', { n: Math.floor(diffDays / 7) })
 	return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+/**
+ * A percentage (0-100) in the reader's locale, at most one decimal: "69,2 %" in German,
+ * "69.2%" in English. A missing value is 0.
+ *
+ * @param {number|null|undefined} value percent, not a fraction
+ * @param {string} [locale] defaults to the Nextcloud locale
+ * @return {string}
+ */
+export function formatPercent(value, locale) {
+	return new Intl.NumberFormat(intlLocale(locale || getCanonicalLocale()), { style: 'percent', maximumFractionDigits: 1 })
+		.format(Number(value || 0) / 100)
 }

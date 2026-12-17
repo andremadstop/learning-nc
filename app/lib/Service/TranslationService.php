@@ -111,7 +111,8 @@ class TranslationService {
         }
     }
 
-    public function verifyAnswerAccess(int $answerId, string $userId): void {
+    /** @return int the ID of the answer's question */
+    public function verifyAnswerAccess(int $answerId, string $userId): int {
         $qb = $this->db->getQueryBuilder();
         $qb->select('a.question_id', 'q.pool_id')
            ->from('learning_answers', 'a')
@@ -128,6 +129,7 @@ class TranslationService {
         if (!$this->hasPoolAccess((int)$row['pool_id'], $userId)) {
             throw new \Exception('No access to this answer');
         }
+        return (int)$row['question_id'];
     }
 
     /**

@@ -416,8 +416,11 @@ breaks, and `""` stands for one quote character — the format spreadsheet progr
 A backslash is an ordinary character, also in front of a quote. "Line N" in the import
 report and the 500-question limit count questions, not physical lines; a header row does
 not count towards the limit. A CSV export (`occ learning:export-pool <id> --format=csv`)
-uses the same quoting, so its texts come back as they were; it carries only text, answers,
-one correct answer and the explanation — for a complete round trip use the JSON export. The three-field form `question,model_answer,open` creates a free-text question. A
+uses the same quoting, so its texts come back as they were. It starts with a header row
+(`question,answer_1,…,answer_N,correct,explanation`) and pads every row with empty answer
+fields to that width, so numeric answers and explanations come back unchanged. It carries
+only text, answers, one correct answer (the first one of a multiple-choice question) and the
+explanation — for a complete round trip use the JSON export. The three-field form `question,model_answer,open` creates a free-text question. A
 CSV question always has exactly one correct answer.
 
 **JSON** — the importer accepts:
@@ -798,6 +801,20 @@ The exam itself is deliberately exam-like:
 
 At the end the student sees **Passed** / **Not passed**, the score against the passing
 score, the number of correct answers, and the time taken.
+
+What follows the result is the course's **Review after the exam** setting (course →
+**Administration**):
+
+| Level | What the learner sees after an exam that counts |
+|-------|--------------------------------------------------|
+| **Full** (default) | every question with the learner's answer and the correct one |
+| **Only which questions were wrong** | per question correct or wrong and the learner's own answer, no correct answers |
+| **Score only** | the score, no questions |
+
+The two stricter levels are enforced on the server: the correct answers are never sent to the
+browser, and no automatic weakness note is written from them. Practice runs keep their full
+review. Training, practice runs and the AI assistant on the same questions still show
+solutions; use separate pools if the exam questions must stay closed.
 
 **Training mode** is the opposite: immediate feedback and the explanation text after every
 question. **Leitner** shows only cards that are due, moving them between five boxes.

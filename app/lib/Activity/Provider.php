@@ -6,6 +6,7 @@ use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CoursePoolMapper;
 use OCA\Learning\Service\Notice\NoticeNotificationContent;
+use OCA\Learning\Service\Notice\NoticeTextExcerpt;
 use OCP\Activity\Exceptions\UnknownActivityException;
 use OCP\Activity\IEvent;
 use OCP\Activity\IProvider;
@@ -28,6 +29,9 @@ use OCP\L10N\IFactory;
  * reader who still leads the course; name and course then open the course's member list.
  */
 class Provider implements IProvider {
+    /** Characters of a notice's text in the subject (the activity email shows nothing else) */
+    public const SUBJECT_EXCERPT_LENGTH = 120;
+
     private IFactory $l10nFactory;
     private IURLGenerator $urlGenerator;
     private IDBConnection $db;
@@ -196,6 +200,8 @@ class Provider implements IProvider {
      * email shows the subject only, so both have to be there), the excerpt of the explanatory text
      * as the message, read now and only for a reader who still reaches the course and is assigned
      * (NoticeNotificationContent). The excerpt is plain text and never part of the template.
+     * For the activity email the subject also ends in a shorter excerpt
+     * (SUBJECT_EXCERPT_LENGTH), a rich parameter like every name; without a text it stays as it was.
      *
      * @param array<string, mixed> $params
      */
@@ -211,16 +217,27 @@ class Provider implements IProvider {
         $date = $notices !== null && $view !== null
             ? $notices->formatDue($dueAt, $view['timezone'], $l)
             : ($dueAt > 0 ? gmdate('Y-m-d', $dueAt) : '');
-        $template = match ($event->getSubject()) {
-            ActivityPublisher::SUBJECT_NOTICE_VERSION => $l->t('%1$s: Neue Version, bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
-            ActivityPublisher::SUBJECT_NOTICE_REMINDER => $l->t('Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
-            default => $l->t('%1$s: Bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
-        };
-        $this->courseSubject($event, $template, $courseId, $courseTitle, $reachable, '', [
-            'date' => $this->highlight((string)$dueAt, $date, null),
-        ]);
-        if ($reachable && $view !== null && $view['excerpt'] !== null) {
-            $event->setParsedMessage($view['excerpt']);
+        $excerpt = $reachable && $view !== null && $view['excerpt'] !== null ? $view['excerpt'] : null;
+        // The activity email shows the subject only, so a short excerpt of the text ends it.
+        $short = $excerpt !== null ? NoticeTextExcerpt::truncate($excerpt, self::SUBJECT_EXCERPT_LENGTH) : '';
+        $more = ['date' => $this->highlight((string)$dueAt, $date, null)];
+        if ($short !== '') {
+            $template = match ($event->getSubject()) {
+                ActivityPublisher::SUBJECT_NOTICE_VERSION => $l->t('%1$s: Neue Version, bitte bis %2$s lesen und bestätigen – „%3$s“', ['{course}', '{date}', '{excerpt}']),
+                ActivityPublisher::SUBJECT_NOTICE_REMINDER => $l->t('Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“', ['{course}', '{date}', '{excerpt}']),
+                default => $l->t('%1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“', ['{course}', '{date}', '{excerpt}']),
+            };
+            $more['excerpt'] = $this->highlight('excerpt', $short, null);
+        } else {
+            $template = match ($event->getSubject()) {
+                ActivityPublisher::SUBJECT_NOTICE_VERSION => $l->t('%1$s: Neue Version, bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
+                ActivityPublisher::SUBJECT_NOTICE_REMINDER => $l->t('Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
+                default => $l->t('%1$s: Bitte bis %2$s lesen und bestätigen', ['{course}', '{date}']),
+            };
+        }
+        $this->courseSubject($event, $template, $courseId, $courseTitle, $reachable, '', $more);
+        if ($excerpt !== null) {
+            $event->setParsedMessage($excerpt);
         }
     }
 

@@ -613,9 +613,10 @@ class RequiredDocumentService {
 
     /**
      * "Ask everyone to confirm again" (instructor, checked by the caller): confirmations from
-     * before now no longer count for this document. Stored on the document (course_documents),
-     * so it survives making the file optional and required again (GitHub #75). Recorded in the
-     * compliance chain with the instructor as actor.
+     * before now no longer count for this document. Times have whole seconds, so confirm_after is
+     * the next second: a confirmation or an open in the second of the request came before it.
+     * Stored on the document (course_documents), so it survives making the file optional and
+     * required again (GitHub #75). Recorded in the compliance chain with the instructor as actor.
      *
      * @return array<string, mixed> the registry row with the new confirm_after
      * @throws \InvalidArgumentException a legacy path row has no document to store it on
@@ -626,10 +627,10 @@ class RequiredDocumentService {
             throw new \InvalidArgumentException('The required document has no document id');
         }
         $courseId = (int)$video->getCourseId();
-        $now = $this->timeFactory->getTime();
+        $confirmAfter = $this->timeFactory->getTime() + 1;
         $this->db->beginTransaction();
         try {
-            if ($this->documentMapper->setConfirmAfter($courseId, $documentId, $now) === 0) {
+            if ($this->documentMapper->setConfirmAfter($courseId, $documentId, $confirmAfter) === 0) {
                 throw new \InvalidArgumentException('The required document is not in this course');
             }
             $this->auditService->logComplianceEvent(ComplianceEventTypes::CONTENT_RECONFIRM_REQUESTED, $instructorId, [
@@ -642,6 +643,6 @@ class RequiredDocumentService {
             $this->db->rollBack();
             throw $e;
         }
-        return $video->jsonSerialize() + ['confirm_after' => $now];
+        return $video->jsonSerialize() + ['confirm_after' => $confirmAfter];
     }
 }

@@ -110,6 +110,7 @@ class NoticeReportServiceTest extends TestCase {
         });
         $notices = $this->createMock(NoticeMapper::class);
         $notices->method('findByCourse')->willReturnCallback(fn (): Notice => $this->notice);
+        $notices->method('findByCourses')->willReturnCallback(fn (): array => [$this->notice]);
         $ledger = $this->createMock(NoticeAssignmentMapper::class);
         $ledger->method('findByCourse')->willReturnCallback(function (): array {
             if ($this->ledgerTableMissing) {
@@ -131,14 +132,18 @@ class NoticeReportServiceTest extends TestCase {
         )));
         $dueMapper = $this->createMock(NoticeDueMapper::class);
         $dueMapper->method('findByCourseAndUsers')->willReturnCallback(fn (): array => $this->dues);
+        $dueMapper->method('findByCoursesAndUser')->willReturnCallback(fn (): array => $this->dues);
         $v2 = NoticeVersion::fromRow(['id' => 72, 'document_id' => 7, 'version_no' => 2, 'published_at' => 2000, 'content_sha256' => str_repeat('b', 64), 'change_note' => 'Neu: Abschnitt 3']);
         $dueService = $this->createMock(NoticeDueService::class);
         $dueService->method('currentVersions')->willReturn([7 => $v2]);
+        $dueService->method('currentVersionsByCourses')->willReturn([42 => [7 => $v2]]);
         $video = CourseVideo::fromRow(['id' => 70, 'course_id' => 42, 'source_type' => 'document', 'document_id' => 7, 'title' => 'Hausordnung']);
         $videos = $this->createMock(CourseVideoMapper::class);
         $videos->method('findDocumentRowsByCourse')->willReturn([7 => $video]);
+        $videos->method('findDocumentRowsByCourses')->willReturn([42 => [7 => $video]]);
         $docs = $this->createMock(CourseDocumentMapper::class);
         $docs->method('findByCourseId')->willReturn([CourseDocument::fromRow(['id' => 7, 'file_name' => 'hausordnung.pdf'])]);
+        $docs->method('findByCourseIds')->willReturn([CourseDocument::fromRow(['id' => 7, 'course_id' => 42, 'file_name' => 'hausordnung.pdf'])]);
         $docs->method('confirmAfterByIds')->willReturnCallback(fn (): array => $this->confirmAfter === null ? [] : [7 => $this->confirmAfter]);
         $documentService = $this->createMock(DocumentService::class);
         $required = $this->createMock(RequiredDocumentService::class);
@@ -195,12 +200,12 @@ class NoticeReportServiceTest extends TestCase {
             'id' => count($this->ledger) + 1, 'course_id' => 42, 'user_id' => $uid, 'direct' => true,
             'first_assigned_at' => 1000, 'assigned_at' => 1000, 'left_at' => $leftAt, 'left_reason' => $leftAt === null ? null : 'removed',
         ]);
-        $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 1000, 'due_at' => self::DUE]);
+        $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'course_id' => 42, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 1000, 'due_at' => self::DUE]);
     }
 
     /** A confirmation of notice version $versionNo; $token is the file token it was given with (judged by nobody). */
     private function confirmed(string $uid, int $at, ?int $versionNo = 2, string $token = 'v2'): void {
-        $this->confirmRows[] = ['user_id' => $uid, 'content_id' => 70, 'document_id' => 7, 'confirmed_at' => $at, 'doc_version' => $token, 'notice_version_no' => $versionNo];
+        $this->confirmRows[] = ['course_id' => 42, 'user_id' => $uid, 'content_id' => 70, 'document_id' => 7, 'confirmed_at' => $at, 'doc_version' => $token, 'notice_version_no' => $versionNo];
     }
 
     /** @return array<string, string|null> member_ref => status of document 7 */
@@ -550,7 +555,7 @@ class NoticeReportServiceTest extends TestCase {
                 'id' => count($this->ledger) + 1, 'course_id' => 42, 'user_id' => $uid, 'direct' => false,
                 'first_assigned_at' => 1000, 'assigned_at' => 3000, 'left_at' => null, 'left_reason' => null,
             ]);
-            $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 3000, 'due_at' => self::NOW + 5000]);
+            $this->dues[] = NoticeDue::fromRow(['id' => count($this->dues) + 1, 'course_id' => 42, 'user_id' => $uid, 'document_id' => 7, 'version_no' => 2, 'period_start' => 3000, 'due_at' => self::NOW + 5000]);
         }
         $this->confirmAfter = 2000;
         $this->confirmed('lea', 2100); // v2, before she left and came back

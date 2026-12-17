@@ -25,6 +25,7 @@ class LernprofilAnsweredFlagTest extends TestCase {
         $db = new FakeDbConnection([
             $this->rows([['pool_id' => 1], ['pool_id' => 2]]),                  // resolvePoolIds
             $this->rows($leitnerRows),                                           // Leitner boxes
+            $this->rows([]),                                                     // running graded exams
             $this->rows([]),                                                     // training pool 1
             $this->rows([['pool_id' => 2, 'correct_answers' => 4, 'total_questions' => 8, 'completed_at' => 100]]),
             $this->rows([]),                                                     // exam pool 1
@@ -59,7 +60,8 @@ class LernprofilAnsweredFlagTest extends TestCase {
     /** Six untouched pools rank at 50 % above an answered pool at 25 %; the cap must not drop it. */
     public function testTheDisplayListKeepsAnAnsweredPoolBehindManyUntouchedOnes(): void {
         $ids = [1, 2, 3, 4, 5, 6, 7];
-        $builders = [$this->rows(array_map(static fn (int $id): array => ['pool_id' => $id], $ids)), $this->rows([])];
+        // pool ids, Leitner boxes, running graded exams
+        $builders = [$this->rows(array_map(static fn (int $id): array => ['pool_id' => $id], $ids)), $this->rows([]), $this->rows([])];
         foreach ($ids as $id) {                                                  // training per pool
             $builders[] = $this->rows($id === 7 ? [['pool_id' => 7, 'correct_answers' => 6, 'total_questions' => 8, 'completed_at' => 100]] : []);
         }

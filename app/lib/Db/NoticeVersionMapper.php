@@ -18,6 +18,29 @@ class NoticeVersionMapper extends QBMapper {
     }
 
     /**
+     * @param list<int> $courseIds
+     * @return array<int, array<int, NoticeVersion>> course id => document id => newest version
+     */
+    public function latestByCourses(array $courseIds): array {
+        $latest = [];
+        foreach (array_chunk(array_values(array_unique($courseIds)), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->orderBy('id', 'ASC');
+            foreach ($this->findEntities($qb) as $version) {
+                $courseId = (int)$version->getCourseId();
+                $documentId = (int)$version->getDocumentId();
+                if (!isset($latest[$courseId][$documentId]) || (int)$version->getVersionNo() > (int)$latest[$courseId][$documentId]->getVersionNo()) {
+                    $latest[$courseId][$documentId] = $version;
+                }
+            }
+        }
+        return $latest;
+    }
+
+    /**
      * @return list<NoticeVersion>
      */
     public function findByCourse(int $courseId): array {

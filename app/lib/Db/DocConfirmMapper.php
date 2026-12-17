@@ -50,6 +50,57 @@ class DocConfirmMapper {
     }
 
     /**
+     * Notice-only batch reader for one learner. As in latestByUsers(..., true), the highest
+     * notice version wins, then its newest confirmation, including confirmations on old
+     * registry rows. Documents without a registry row cannot contribute a confirmation.
+     *
+     * Read by course and user, then restrict to the requested documents in PHP: no unbounded
+     * document IN list, even when a course contains more than 1000 documents.
+     *
+     * @param array<int, array<int, int>> $documentOfByCourse course id => content id => document id
+     * @return array<int, array<int, array{confirmed_at: int, doc_version: string|null, notice_version_no: int|null}>> course id => content id => row
+     */
+    public function latestNoticeByCoursesForUser(string $uid, array $documentOfByCourse): array {
+        $contentOf = [];
+        foreach ($documentOfByCourse as $courseId => $documentOf) {
+            foreach ($documentOf as $contentId => $documentId) {
+                $contentOf[$courseId][$documentId] = (int)$contentId;
+            }
+        }
+        $latest = [];
+        foreach (array_chunk(array_keys($contentOf), 999) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('course_id', 'document_id', 'confirmed_at', 'doc_version', 'notice_version_no')
+                ->from(self::TABLE)
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)));
+            $result = $qb->executeQuery();
+            while ($row = $result->fetch()) {
+                $courseId = (int)$row['course_id'];
+                // Notice documents always have ids; legacy path-only confirmations do not count.
+                $cid = $row['document_id'] !== null ? ($contentOf[$courseId][(int)$row['document_id']] ?? null) : null;
+                if ($cid === null) {
+                    continue;
+                }
+                $at = (int)$row['confirmed_at'];
+                $noticeVersionNo = isset($row['notice_version_no']) ? (int)$row['notice_version_no'] : null;
+                $known = $latest[$courseId][$cid] ?? null;
+                $knownNo = $known === null ? null : ($known['notice_version_no'] ?? 0);
+                if ($known === null || ($noticeVersionNo ?? 0) > $knownNo
+                    || (($noticeVersionNo ?? 0) === $knownNo && $at > $known['confirmed_at'])) {
+                    $latest[$courseId][$cid] = [
+                        'confirmed_at' => $at,
+                        'doc_version' => $row['doc_version'] !== null ? (string)$row['doc_version'] : null,
+                        'notice_version_no' => $noticeVersionNo,
+                    ];
+                }
+            }
+            $result->closeCursor();
+        }
+        return $latest;
+    }
+
+    /**
      * The newest confirmation per (user, registry row) of one course. A row with a document id
      * gets the newest confirmation of that document in the course, given on any registry row
      * (also on one that was removed since); a row without one gets those given on itself.

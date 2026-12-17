@@ -59,7 +59,7 @@ final class LeitnerTutorReviewTest extends TestCase {
         $this->pools->method('find')->willReturn(new Pool());
         $update = new FakeQueryBuilder(null, 1);
         $db = new FakeDbConnection([
-            $this->row($this->item()), $this->row(['question_type' => 'open']),
+            $this->row($this->item()), $this->row(false), $this->row(['question_type' => 'open']),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['text' => 'firewall']])),
             $this->row(false),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['text' => 'firewall']])),

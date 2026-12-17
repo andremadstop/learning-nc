@@ -95,6 +95,12 @@ export default {
 			type: Number,
 			required: true,
 		},
+		// The course's exam date as the course list carries it ('' or null: none). The readiness
+		// endpoint is not asked for it: it answers 400 for a course without an exam date.
+		examDate: {
+			type: String,
+			default: '',
+		},
 	},
 
 	data() {
@@ -103,7 +109,6 @@ export default {
 			loadError: false,
 			schedule: [],
 			chaptersInScope: [],
-			examDate: '',
 			progressMap: {},
 		}
 	},
@@ -151,10 +156,9 @@ export default {
 			this.loading = true
 			this.loadError = false
 			try {
-				const [scheduleRes, progressRes, readinessRes] = await Promise.allSettled([
+				const [scheduleRes, progressRes] = await Promise.allSettled([
 					axios.get(generateUrl('/apps/learning/api/courses/{courseId}/schedule', { courseId: this.courseId })),
 					axios.get(generateUrl('/apps/learning/api/courses/{courseId}/my-progress', { courseId: this.courseId })),
-					axios.get(generateUrl('/apps/learning/api/readiness/{courseId}', { courseId: this.courseId })),
 				])
 
 				if (scheduleRes.status === 'fulfilled') {
@@ -173,10 +177,6 @@ export default {
 						? progressRes.value.data
 						: (progressRes.value.data?.pools || [])
 					this.progressMap = buildChapterProgressMap(pools)
-				}
-
-				if (readinessRes.status === 'fulfilled') {
-					this.examDate = readinessRes.value.data?.exam_date || ''
 				}
 			} finally {
 				this.loading = false

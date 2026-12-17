@@ -413,6 +413,27 @@ class TrainingServiceTest extends TestCase {
         $this->assertSame(['id' => 9], $db->executedStatements[0]['params']);
     }
 
+    /**
+     * A resumed exam restores the stored answers. A PBQ row stores an object
+     * ({pbq, answers, points, max_points}); it was flattened into an integer list and read by the
+     * client as multiple-choice IDs, so the PBQ answer was lost on resume.
+     */
+    public function testResumeMapReturnsAPbqAnswerAsPbqObject(): void {
+        $rows = new FakeQueryBuilder(new FakeResult([
+            ['question_id' => 10, 'answer_id' => null, 'answer_ids' => json_encode(['pbq' => true, 'answers' => ['q1' => '443'], 'points' => 1, 'max_points' => 1])],
+            ['question_id' => 11, 'answer_id' => null, 'answer_ids' => json_encode([3, 4])],
+            ['question_id' => 12, 'answer_id' => 7, 'answer_ids' => null],
+        ]));
+        $service = $this->createService(db: new FakeDbConnection([$rows]));
+
+        $method = new \ReflectionMethod(TrainingService::class, 'getSessionUserAnswersMap');
+        $map = $method->invoke($service, 9);
+
+        $this->assertSame(['pbq' => true, 'answers' => ['q1' => '443']], $map[10]);
+        $this->assertSame([3, 4], $map[11]);
+        $this->assertSame(7, $map[12]);
+    }
+
     private function timedExamSession(int $secondsPastDeadline): array {
         return [
             'id' => 9,
@@ -1732,6 +1753,9 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(FakeResult::fromFetch($this->completedPracticeSession(1, 2, 50))),
             new FakeQueryBuilder(FakeResult::fromFetchAll([])),
             new FakeQueryBuilder(FakeResult::fromFetchAll([$running])),
+            // the score check walks the attempt's pools again: 42 free, 43 with the running exam
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([$running])),
             $reviewQuery,
         ]);
         $service = $this->createService(db: $db, questionMapper: $this->practiceQuestionMapper());
@@ -1741,6 +1765,10 @@ class TrainingServiceTest extends TestCase {
         $this->assertTrue($result['review_withheld']);
         $this->assertSame([], $result['review']);
         $this->assertSame([], $reviewQuery->selects, 'the review query must never run');
+        // The score and the verdict hold the answers taken on pool 43 during its exam.
+        $this->assertNull($result['correct_answers']);
+        $this->assertNull($result['score_percentage']);
+        $this->assertNull($result['passed']);
     }
 
     /**
@@ -1964,6 +1992,7 @@ class TrainingServiceTest extends TestCase {
         $db = new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch($session)),   // verifySessionOwnership
             new FakeQueryBuilder(FakeResult::fromFetchAll([])),      // review level: the pool is in no course
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)), // review: user answers
             $answersQuery,                                           // review: all answers, once
         ]);
@@ -1971,7 +2000,7 @@ class TrainingServiceTest extends TestCase {
 
         $result = $service->completeSession(700, 'alice');
 
-        $this->assertCount(4, $db->issuedBuilders, 'no query per answered question');
+        $this->assertCount(5, $db->issuedBuilders, 'no query per answered question');
         $review = array_column($result['review'], null, 'questionId');
         $this->assertSame([100], $review[10]['correct_answer_ids']);
         $this->assertSame(['Yes'], $review[10]['correct_answer_texts']);
@@ -2041,8 +2070,8 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(FakeResult::fromFetch(false)),                                      // not answered yet
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),              // type
             new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => '1'])),                      // chosen answer
-            new FakeQueryBuilder(new FakeResult(), 1),                                               // insert
             new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 100, 'text' => 'A']])),          // correct answers
+            new FakeQueryBuilder(new FakeResult(), 1),                                               // insert
         ];
     }
 
@@ -2092,6 +2121,7 @@ class TrainingServiceTest extends TestCase {
         $counting = $this->createService(db: new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch(['exam_kind' => null] + $this->completedPracticeSession(1, 2, 50))),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])), // course review level: full
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll([$uaRow])),
             new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
         ]), richFeedbackService: $none)->completeSession(600, 'alice');
@@ -2130,6 +2160,7 @@ class TrainingServiceTest extends TestCase {
         $result = $this->createService(db: new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch($session)),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])),       // exam_review NULL = full
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
             new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
         ]))->completeSession(710, 'alice');
@@ -2150,6 +2181,7 @@ class TrainingServiceTest extends TestCase {
         $result = $this->createService(db: new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch($session)),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'wrong']])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
             new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
         ]))->completeSession(710, 'alice');
@@ -2200,6 +2232,7 @@ class TrainingServiceTest extends TestCase {
         $result = $this->createService(db: new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch($session)),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => 'wrong']])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 120, 'question_id' => 12, 'text' => 'SecretModelAnswer', 'is_correct' => '1']])),
         ]))->completeSession(710, 'alice');
@@ -2233,6 +2266,7 @@ class TrainingServiceTest extends TestCase {
         $result = $this->createService(db: new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch(['course_id' => null] + $session)),
             new FakeQueryBuilder(FakeResult::fromFetchAll([])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll($uaRows)),
             new FakeQueryBuilder(FakeResult::fromFetchAll($answers)),
         ]))->completeSession(710, 'alice');
@@ -2300,6 +2334,7 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(new FakeResult(), 1),
             new FakeQueryBuilder(FakeResult::fromFetch(['completed_at' => 200] + $open)),
             new FakeQueryBuilder(FakeResult::fromFetchAll([['exam_review' => null]])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // no other exam running on the pool
             new FakeQueryBuilder(FakeResult::fromFetchAll([])),           // review: no answers
             new FakeQueryBuilder(FakeResult::fromFetch(['avg_pct' => 0])),
             new FakeQueryBuilder(new FakeResult(), 1),                    // audit event
@@ -2308,7 +2343,7 @@ class TrainingServiceTest extends TestCase {
         $result = $this->createService(db: $db, streakService: $streak, xpService: $xp, noteGeneratorService: $notes)->completeSession(721, 'alice');
 
         $this->assertSame(['generated' => true, 'path' => '/Learning/note.md'], $result['auto_note']);
-        $this->assertCount(8, $db->issuedBuilders, 'the auto-note gate read the course level');
+        $this->assertCount(9, $db->issuedBuilders, 'the auto-note gate read the course level');
     }
 
     private function createService(

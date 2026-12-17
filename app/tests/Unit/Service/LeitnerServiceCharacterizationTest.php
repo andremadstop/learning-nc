@@ -10,6 +10,7 @@ use OCA\Learning\Service\BadgeService;
 use OCA\Learning\Service\CourseModeClosedException;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\FsrsService;
+use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\LeitnerService;
 use OCA\Learning\Service\LernprofilService;
 use OCA\Learning\Service\RichFeedbackService;
@@ -232,26 +233,29 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
     }
 
     #[DataProvider('examCases')]
-    public function testActiveExamSuppressesAllSolutionTexts(string $type, bool $preview): void {
+    public function testActiveExamRefusesTheAnswerBeforeGrading(string $type, bool $preview): void {
         [$db] = $this->database($type, true, $this->item(), $preview, true);
         $this->pools->method('find')->willReturn(new Pool());
         $this->feedback->expects($this->never())->method('forQuestion');
-        $response = $this->answer($this->service($db), $type, true, 3, $preview);
-        foreach (['correct_answer_id', 'correct_answer_ids', 'correct_answer_text', 'correct_answer_texts',
-            'user_answer_text', 'rich_feedback', 'explanation'] as $key) {
-            $this->assertArrayNotHasKey($key, $response);
+        $this->xp->expects($this->never())->method('incrementLeitnerXp');
+        try {
+            $this->answer($this->service($db), $type, true, 3, $preview);
+            $this->fail('A running counting exam must refuse the answer (5.23.1: no yes/no oracle)');
+        } catch (ForbiddenException $e) {
+            $this->assertSame('Not available during active exam', $e->getMessage());
         }
-        $this->assertTrue($response['correct']);
-        $this->assertSame($preview ? 0 : 1, $db->commitCalls, 'Existing answerQuestion still records reviews during an exam');
-        $exam = $db->issuedBuilders[array_key_last($db->issuedBuilders)];
-        $conditions = $this->conditions($exam);
+        $this->assertSame(0, $db->beginTransactionCalls, 'Nothing is recorded during an exam');
+        $this->assertCount(2, $db->issuedBuilders, 'Refused before the question is read');
+        $conditions = $this->conditions($db->issuedBuilders[1]);
         $this->assertSame(5, $conditions['pool_id']);
         $this->assertSame('alice', $conditions['user_id']);
         $this->assertSame('exam', $conditions['mode']);
     }
 
     public function testClosedCourseModeStopsBeforeScoringOrWriting(): void {
-        $db = new FakeDbConnection([new FakeQueryBuilder(FakeResult::fromFetch($this->item()))]);
+        // 5.23.1: a course-only learner first passes the course-membership check (second query).
+        $db = new FakeDbConnection([new FakeQueryBuilder(FakeResult::fromFetch($this->item())),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 1]))]);
         $this->pools->method('find')->willThrowException(new DoesNotExistException('not owner'));
         $this->shares->method('findByPoolAndUser')->willReturn(null);
         $this->courses->expects($this->once())->method('isPoolModeClosedByCourses')->with(5, 'alice', 'leitner', null)->willReturn(true);
@@ -262,7 +266,7 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
             $this->answer($this->service($db));
             $this->fail('Closed Leitner mode must reject the answer');
         } catch (CourseModeClosedException $e) {
-            $this->assertCount(1, $db->issuedBuilders);
+            $this->assertCount(2, $db->issuedBuilders);
             $this->assertSame(0, $db->beginTransactionCalls);
         }
     }
@@ -288,8 +292,13 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
 
     /** @return array{FakeDbConnection, FakeQueryBuilder, FakeQueryBuilder} */
     private function database(string $type, bool $correct, array $item, bool $preview = false, bool $exam = false, int $affected = 1, int $cardsToday = 1): array {
+        // 5.23.1: answerQuestion() refuses a pool with a running counting exam before it grades.
         $builders = [new FakeQueryBuilder(FakeResult::fromFetch($item)),
-            new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => $type]))];
+            new FakeQueryBuilder(FakeResult::fromFetch($exam ? ['id' => 99, 'time_limit_seconds' => 0] : false))];
+        if ($exam) {
+            return [new FakeDbConnection($builders), new FakeQueryBuilder(null, $affected), new FakeQueryBuilder(null, 1)];
+        }
+        $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => $type]));
         if ($type === 'open') {
             $builders[] = new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 11, 'text' => 'firewall']]));
         } elseif ($type === 'multi') {
@@ -302,6 +311,10 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
                 ]]) ]));
         } else {
             $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => $correct]));
+            if ($correct) {
+                // 5.23.1: a chosen correct answer still counts only if it is the question's only correct one.
+                $builders[] = new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 11]]));
+            }
         }
         $update = new FakeQueryBuilder(null, $affected);
         $stats = new FakeQueryBuilder(null, 1);
@@ -313,7 +326,7 @@ final class LeitnerServiceCharacterizationTest extends TestCase {
             $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => $cardsToday]));
             $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(['daily_goal' => 20]));
         }
-        $builders[] = new FakeQueryBuilder(FakeResult::fromFetch($exam ? ['id' => 99, 'time_limit_seconds' => 0] : false));
+        $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(false));
         $builders[] = new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 11, 'text' => 'Model'], ['id' => 12, 'text' => 'Second model']]));
         return [new FakeDbConnection($builders), $update, $stats];
     }

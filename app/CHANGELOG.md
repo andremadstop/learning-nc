@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.23.1] - 2026-12-16 — Fixes: exams, games, practice and notices
+
+> **Administrators:** no migration. A review of answer and score leaks; nothing to do after the
+> update.
+
+### Fixed
+- **Nothing reveals answers or the score during a running graded exam.** While a learner has a
+  graded exam running on a pool, training, Leitner, duel, gameshow, the bot modes and practice
+  attempts on that pool no longer tell right from wrong, and completing or reading such a
+  session withholds its score, pass verdict, XP and level change. The learner's history and
+  per-pool statistics leave those sessions out until the exam ends; the result screen says the
+  result follows after the running exam instead of showing "null %". The review of an earlier
+  graded exam is not handed out again while another exam runs on its pool.
+- **Access is checked on every pool a session touches**, also for practice attempts that span
+  several pools, for Leitner cards that already exist, and for joining, accepting and rematching
+  a duel or gameshow. A practice attempt whose pool left the course is replaced by a new one
+  instead of blocking further attempts.
+- **The personal data export** withholds correctness and score for questions on a pool with a
+  running graded exam, and for graded exams whose course shows the score only. It now includes
+  the learner's own multiple-choice, open and PBQ answers.
+- **Multiple choice is graded as a whole:** a multiple-choice question answered with a single
+  option no longer counts as correct.
+- **Games use single-choice questions only.** Duel, gameshow and league draw only questions with
+  exactly one correct option, so open questions no longer show their model answer as a button
+  and questions with several correct options no longer appear where they cannot be answered.
+- **Exam submit:** exams with more than 200 answers are sent in parts. A failed submission keeps
+  the answers and offers to try again instead of an invented result; answers the server refuses
+  are shown. Answers that could not be sent are kept in the browser for that exam and come back
+  when it is opened again, also in another tab; if the browser cannot keep them, the error
+  screen says that going back loses them.
+- The model answer of an open question and hidden instructor notes no longer reach learners
+  through the question and translation reads.
+- Notices: the activity email carries a short excerpt of the notice text in its subject; the
+  course list reads the notice states with a fixed number of queries; a confirmation in the
+  same second as "ask everyone to confirm again" no longer counts.
+- Smaller fixes: the dashboard timeline of enrolled courses appears again; a partial save of the
+  mode settings keeps the other modes; the CSV pool export has a header row; the course list
+  shows the instructor's display name; text direction follows the content in questions,
+  answers and explanations; percentages in the heatmap are localised.
+
 ## [5.23.0] - 2026-12-15 — Notices: documents to read and confirm
 
 > **Administrators:** three migrations (six new tables for notices, new columns on courses, course

@@ -18,6 +18,27 @@ class NoticeDueMapper extends QBMapper {
     }
 
     /**
+     * @param list<int> $courseIds
+     * @return list<NoticeDue>
+     */
+    public function findByCoursesAndUser(array $courseIds, string $uid): array {
+        $out = [];
+        // Leave one parameter for the learner id.
+        foreach (array_chunk(array_values(array_unique($courseIds)), 999) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($uid)))
+                ->orderBy('id', 'ASC');
+            foreach ($this->findEntities($qb) as $due) {
+                $out[] = $due;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * @return list<NoticeDue>
      */
     public function findByCourse(int $courseId): array {

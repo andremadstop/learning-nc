@@ -78,7 +78,7 @@
         <QuestionConceal :conceal="questionConcealed" :question-key="currentQuestion.id">
           <QuestionScenario :question="currentQuestion" />
           <img v-if="currentQuestion.image_path" :src="questionImageUrl(currentQuestion.id)" :alt="currentQuestion.image_alt || t('learning', 'Diagram for question')" class="question-image" />
-          <div class="question-text">{{ currentQuestion.text }}</div>
+          <div class="question-text" dir="auto">{{ currentQuestion.text }}</div>
 
           <div v-if="isMultiSelect" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
           <!-- #66: the hint, only while the question is still open -->
@@ -98,7 +98,7 @@
               — {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}
             </NcNoteCard>
             <NcNoteCard v-if="currentQuestion.explanation" type="info">
-              <strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span>
+              <strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span>
             </NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentQuestion.note_visible && currentQuestion.instructor_note" type="info">
@@ -110,7 +110,7 @@
           </div>
 
           <div v-else-if="!answered && isOpenQuestion" class="open-answer-area">
-            <textarea v-model="openAnswer" :placeholder="t('learning', 'Type your answer...')" rows="3" class="nc-input open-textarea" :disabled="submitting"></textarea>
+            <textarea v-model="openAnswer" dir="auto" :placeholder="t('learning', 'Type your answer...')" rows="3" class="nc-input open-textarea" :disabled="submitting"></textarea>
             <NcButton variant="primary" @click="submitOpenAnswer" :disabled="submitting || !openAnswer.trim()">
               {{ t('learning', 'Submit Answer') }}
             </NcButton>
@@ -123,6 +123,7 @@
                   :key="answer.id"
                   @click="toggleMultiAnswer(answer.id)"
                   class="answer-btn"
+                  dir="auto"
                   :class="{ 'answer-selected': selectedAnswerIds.includes(answer.id) }"
                   :aria-pressed="selectedAnswerIds.includes(answer.id) ? 'true' : 'false'"
                   :disabled="submitting"
@@ -134,7 +135,7 @@
                 </div>
               </template>
               <template v-else>
-                <button v-for="answer in currentQuestion.answers" :key="answer.id" @click="submitAnswer(answer.id)" class="answer-btn" :aria-pressed="selectedAnswerId === answer.id ? 'true' : 'false'" :disabled="submitting">{{ answer.text }}</button>
+                <button v-for="answer in currentQuestion.answers" :key="answer.id" @click="submitAnswer(answer.id)" class="answer-btn" dir="auto" :aria-pressed="selectedAnswerId === answer.id ? 'true' : 'false'" :disabled="submitting">{{ answer.text }}</button>
               </template>
             </template>
             <div v-else class="no-answers">
@@ -145,10 +146,10 @@
           <div v-else-if="answered && isOpenQuestion" class="answer-feedback">
             <NcNoteCard :type="isCorrect ? 'success' : 'error'">{{ isCorrect ? t('learning', 'Correct!') : t('learning', 'Incorrect') }}</NcNoteCard>
             <div class="open-answer-review">
-              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ lastOpenAnswer }}</div>
-              <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ displayCorrectAnswerTexts[0] || '' }}</div>
+              <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ lastOpenAnswer }}</span></div>
+              <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ displayCorrectAnswerTexts[0] || '' }}</span></div>
             </div>
-            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentQuestion.note_visible && currentQuestion.instructor_note" type="info">
               <strong>{{ t('learning', 'Note:') }}</strong> {{ currentQuestion.instructor_note }}
@@ -173,6 +174,7 @@
             <div class="answer-buttons-review">
               <div v-for="answer in currentQuestion.answers" :key="'fb-' + answer.id"
                    class="answer-btn-review"
+                   dir="auto"
                    :class="{
                      'answer-user-selected': isMultiSelect ? lastSelectedAnswerIds.includes(answer.id) : lastSelectedAnswerId === answer.id,
                      'answer-correct': isRightOption(answer),
@@ -183,9 +185,9 @@
             </div>
             <div class="correct-answer">
               <strong>{{ displayCorrectAnswerTexts.length > 1 ? t('learning', 'Correct answers:') : t('learning', 'Correct answer:') }}</strong>
-              {{ displayCorrectAnswerTexts.join(', ') }}
+              <span dir="auto">{{ displayCorrectAnswerTexts.join(', ') }}</span>
             </div>
-            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentQuestion.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"
                                :answers="currentQuestion.answers || []"
                                :selected-ids="isMultiSelect ? lastSelectedAnswerIds : (lastSelectedAnswerId !== null ? [lastSelectedAnswerId] : [])" />
@@ -215,7 +217,9 @@
       <h3>{{ t('learning', 'Training Complete!') }}</h3>
       <div v-if="streak.current_streak > 0" class="streak-banner"><span class="streak-flames"><span v-for="i in Math.min(streak.current_streak, 7)" :key="i" class="streak-flame" :style="{ animationDelay: (i * 0.1) + 's' }">&#x1F525;</span></span> {{ t('learning', 'Day {n}!', { n: streak.current_streak }) }}</div>
       <div v-if="results.is_personal_best" class="personal-best-banner">{{ t('learning', 'Personal Best!') }}</div>
-      <div class="score-display">
+      <!-- While a graded exam runs on this pool, the server keeps the score to itself. -->
+      <p v-if="scoreWithheld" class="score-withheld" data-test="score-withheld">{{ t('learning', 'The result is not shown while an exam on these questions is running.') }}</p>
+      <div v-else class="score-display">
         <div class="score-circle"><span class="score-number" ref="scoreNumber">{{ results.score_percentage }}%</span></div>
         <p>{{ t('learning', '{n} out of {total} correct', { n: results.correct_answers, total: results.total_questions }) }}</p>
         <div v-if="results.improvement && results.improvement !== 0" class="improvement-label" :class="results.improvement > 0 ? 'improvement-up' : 'improvement-down'">
@@ -384,6 +388,9 @@ export default {
     },
   },
   computed: {
+    scoreWithheld() {
+      return !!this.results && this.results.score_percentage === null;
+    },
     currentQuestion() { return this.questions[this.currentIndex] || null; },
     // #66: the chosen answers, for the spoken explanation of each
     mediaSelectedIds() {
@@ -752,7 +759,7 @@ export default {
         }
         // Animate score count-up
         this.$nextTick(() => {
-          if (this.$refs.scoreNumber) {
+          if (this.$refs.scoreNumber && !this.scoreWithheld) {
             countUp(this.$refs.scoreNumber, this.results.score_percentage, 1200, '%');
           }
         });
@@ -879,6 +886,7 @@ export default {
 .training-results { text-align: center; padding: 60px 20px; }
 .training-results h3 { font-size: 32px; margin-bottom: 36px; font-weight: 700; color: var(--color-main-text); }
 .score-display { margin-bottom: 36px; }
+.score-withheld { margin: 0 auto 36px; max-width: 480px; font-size: 16px; color: var(--color-text-maxcontrast); }
 .score-circle { width: 180px; height: 180px; border-radius: 50%; background: var(--color-primary-element); color: var(--color-primary-element-text); display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; box-shadow: 0 8px 24px rgba(0,100,180,0.3); }
 .score-number { font-size: 48px; font-weight: 700; }
 .score-display p { font-size: 16px; color: var(--color-text-maxcontrast); }

@@ -169,7 +169,7 @@ class RequiredDocumentRebindTest extends TestCase {
         $service->confirm($first, 'anna');
 
         $this->now = 11000;
-        $this->assertSame(11000, $service->requestReconfirm($first, 'teacher')['confirm_after']);
+        $this->assertSame(11001, $service->requestReconfirm($first, 'teacher')['confirm_after'], 'the next second: the second of the request came before it');
         $this->assertFalse($service->isConfirmed($course, $first, 'anna'));
 
         $this->now = 12000;

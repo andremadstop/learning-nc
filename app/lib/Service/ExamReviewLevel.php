@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Service;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+
 /**
  * How much a learner sees after a graded exam (course setting learning_courses.exam_review).
  *
@@ -29,6 +32,34 @@ final class ExamReviewLevel {
     public static function stricter(string $a, string $b): string {
         $rank = [self::FULL => 0, self::WRONG => 1, self::SCORE => 2];
         return ($rank[self::normalize($a)] >= $rank[self::normalize($b)]) ? self::normalize($a) : self::normalize($b);
+    }
+
+    /**
+     * The level of a graded exam: the setting of its course, or without one (course id 0) the
+     * strictest level of every course that contains the pool; FULL when there is no course.
+     * One place for TrainingService (review) and DataExportService (own-data export).
+     */
+    public static function ofGradedExam(IDBConnection $db, int $courseId, int $poolId): string {
+        $qb = $db->getQueryBuilder();
+        if ($courseId > 0) {
+            $qb->select('c.exam_review')
+               ->from('learning_courses', 'c')
+               ->where($qb->expr()->eq('c.id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)));
+        } else {
+            $qb->select('c.exam_review')
+               ->from('learning_course_pools', 'cp')
+               ->innerJoin('cp', 'learning_courses', 'c', $qb->expr()->eq('cp.course_id', 'c.id'))
+               ->where($qb->expr()->eq('cp.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)));
+        }
+        $result = $qb->executeQuery();
+        $rows = $result->fetchAll();
+        $result->closeCursor();
+        $level = self::FULL;
+        foreach ($rows as $row) {
+            $value = $row['exam_review'] ?? null;
+            $level = self::stricter($level, is_string($value) ? $value : self::FULL);
+        }
+        return $level;
     }
 
     public static function isValid(?string $value): bool {

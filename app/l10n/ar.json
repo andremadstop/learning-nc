@@ -3096,6 +3096,7 @@
         "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.": "تُسحب الأسئلة عشوائيًا من جميع مجموعات الأسئلة في هذه الدورة، باختيار جديد في كل محاولة. لا توجد ملاحظات حتى النهاية، ثم مراجعة مع الشروح. لا تُحتسب الاختبارات التجريبية للشهادة.",
         "Start practice exam": "ابدأ الاختبار التجريبي",
         "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished.": "المراجعة مخفية ما دام لديك اختبار جارٍ في هذه الدورة، لأنها ستكشف الإجابات. ستتوفر مجددًا بعد انتهاء ذلك الاختبار.",
+        "The result is not shown while an exam on these questions is running.": "لا تُعرض النتيجة ما دام هناك اختبار جارٍ على هذه الأسئلة.",
         "Zeitlimit (Minuten, 0 = ohne Zeitlimit)": "الحد الزمني (بالدقائق، 0 = بدون حد زمني)",
         "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%": "الأسئلة: {questions} · الحد الزمني: {minutes} د · درجة النجاح: {percent}%",
         "Questions: {questions} · no time limit · pass mark: {percent}%": "الأسئلة: {questions} · بدون حد زمني · درجة النجاح: {percent}%",
@@ -4661,6 +4662,9 @@
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s: يرجى القراءة والتأكيد في موعد أقصاه %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s: نسخة جديدة، يرجى القراءة والتأكيد في موعد أقصاه %2$s",
         "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "تذكير – %1$s: يرجى القراءة والتأكيد في موعد أقصاه %2$s",
+        "%1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s: يرجى القراءة والتأكيد في موعد أقصاه %2$s – «%3$s»",
+        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s: نسخة جديدة، يرجى القراءة والتأكيد في موعد أقصاه %2$s – «%3$s»",
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "تذكير – %1$s: يرجى القراءة والتأكيد في موعد أقصاه %2$s – «%3$s»",
         "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
             "تذكير المعلّقين (%n)",
             "تذكير المعلّقين (%n)",
@@ -4739,6 +4743,12 @@
         "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut.": "افتح المستند واقرأه وأكّد أنك قرأته. لا يمكنك التأكيد إلا بعد فتحه. عند صدور نسخة جديدة تؤكّدها من جديد.",
         "Dokument öffnen, lesen und bestätigen.": "افتح المستند واقرأه وأكّده.",
         "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.": "هذا هو المستند الذي يقرؤه ويؤكّده جميع المعيَّنين. مع كل نسخة جديدة يؤكّد الجميع من جديد. من أكّد يظهر في «التعيين والتقرير».",
-        "Dokument und neue Versionen verwalten.": "إدارة المستند ونسخه الجديدة."
+        "Dokument und neue Versionen verwalten.": "إدارة المستند ونسخه الجديدة.",
+        "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.": "لم يقبل الخادم الإجابات عن هذه الأسئلة: {questions}. إذا أرسلت من دونها، فستُحتسب دون إجابة.",
+        "The exam is finished, but its result could not be loaded. Please try again.": "انتهى الاختبار، لكن تعذّر تحميل نتيجته. يُرجى المحاولة مرة أخرى.",
+        "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "تعذّر إرسال إجاباتك. إنها محفوظة في علامة التبويب هذه، ولم ينتهِ الاختبار بعد. يُرجى المحاولة مرة أخرى.",
+        "Try again": "حاول مرة أخرى",
+        "Submit without these answers": "إرسال من دون هذه الإجابات",
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "تعذّر حفظ إجاباتك غير المرسلة في هذا المتصفح. إذا عدت الآن، فستُفقد."
     }
 }

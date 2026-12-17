@@ -40,6 +40,8 @@ class TrainingService {
     private VideoProgressService $videoProgressService;
     private TelosService $telosService;
     private RichFeedbackService $richFeedbackService;
+    /** @var array<int, list<int>> practice session id => its pools, per request (sessionPoolIds()) */
+    private array $practiceSessionPoolIds = [];
 
     /** GitHub #47: exam time per question when the course sets the count but no minutes (= ExamMode.vue). */
     public const EXAM_SECONDS_PER_QUESTION = 90;
@@ -351,6 +353,44 @@ class TrainingService {
     }
 
     /**
+     * The pools a session touches. A practice exam is stored on one anchor pool (the lowest pool
+     * id of its questions) but spans the pools of its drawn question list; every other session
+     * has its one pool.
+     *
+     * @return list<int>
+     */
+    private function sessionPoolIds(array $session): array {
+        if (!$this->isPracticeSession($session)) {
+            return [(int)$session['pool_id']];
+        }
+        // One completion or status read asks several times; the question list of a session is
+        // fixed once it is drawn.
+        $sessionId = (int)($session['id'] ?? 0);
+        if ($sessionId > 0 && isset($this->practiceSessionPoolIds[$sessionId])) {
+            return $this->practiceSessionPoolIds[$sessionId];
+        }
+        $poolIds = [(int)$session['pool_id'] => true];
+        foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($session)) as $q) {
+            $poolIds[(int)$q->getPoolId()] = true;
+        }
+        $poolIds = array_keys($poolIds);
+        if ($sessionId > 0) {
+            $this->practiceSessionPoolIds[$sessionId] = $poolIds;
+        }
+        return $poolIds;
+    }
+
+    /** Whether a counting exam runs on any pool the session touches (see sessionPoolIds()). */
+    private function hasActiveExamOnSessionPools(array $session, string $userId): bool {
+        foreach ($this->sessionPoolIds($session) as $poolId) {
+            if ($this->hasActiveExamOnPool($poolId, $userId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether a question may be answered in this session. Ordinary sessions: it must belong to the
      * session's pool. A practice exam spans several pools, so its own server-drawn question list is
      * the authority — and an empty list is refused rather than read as "anything goes".
@@ -482,7 +522,9 @@ class TrainingService {
         if ($suppressAnswerMetadata) {
             return array_map(fn(array $question): array => $this->sanitizeQuestionForAttempt($question), $translatedQuestions);
         }
-        return $translatedQuestions;
+        // A hidden instructor note is for the pool's editors, who read it in the question editor;
+        // the training view shows only visible notes, so a hidden one never leaves the server.
+        return array_map(static fn(array $question): array => QuestionService::withholdHiddenNote($question), $translatedQuestions);
     }
 
     private function getSessionUserAnswersMap(int $sessionId): array {
@@ -507,6 +549,9 @@ class TrainingService {
 
             if (isset($answerIds['text']) && is_string($answerIds['text'])) {
                 $map[$questionId] = ['answerText' => $answerIds['text']];
+            } elseif (!empty($answerIds['pbq'])) {
+                // A PBQ row stores {pbq, answers, points, max_points}; the client restores only the answers.
+                $map[$questionId] = ['pbq' => true, 'answers' => is_array($answerIds['answers'] ?? null) ? $answerIds['answers'] : []];
             } elseif (!empty($answerIds)) {
                 $map[$questionId] = array_values(array_map('intval', $answerIds));
             } elseif ($answerId !== null) {
@@ -714,6 +759,31 @@ class TrainingService {
         return $session;
     }
 
+    /**
+     * Owning a session is not enough to answer it or to load its live questions: the pool access
+     * it was started with can be withdrawn (course membership or share removed) while the session
+     * is still open. Same rule as startSession(): owner, share recipient or course member — for
+     * every pool the session touches, so a practice exam is not kept open by its anchor pool alone.
+     */
+    private function assertSessionPoolAccess(array $session, string $userId): void {
+        if (!$this->hasAccessToSessionPools($session, $userId)) {
+            throw new \Exception('Pool not found or no access');
+        }
+    }
+
+    private function hasAccessToSessionPools(array $session, string $userId): bool {
+        foreach ($this->sessionPoolIds($session) as $poolId) {
+            if (!$this->hasSessionPoolAccess($poolId, $userId)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private function hasSessionPoolAccess(int $poolId, string $userId): bool {
+        return $this->hasDirectPoolAccess($poolId, $userId) || $this->hasCoursePoolAccess($poolId, $userId);
+    }
+
     public function startSession(
         int $poolId,
         string $userId,
@@ -733,6 +803,11 @@ class TrainingService {
         $directAccess = $this->hasDirectPoolAccess($poolId, $userId);
         if (!$directAccess && !$this->hasCoursePoolAccess($poolId, $userId)) {
             throw new \Exception('Pool not found or no access');
+        }
+        // Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
+        // behind outstanding required pools. A pool reachable only through courses keeps that lock.
+        if ($courseId === null && !$directAccess && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId)) {
+            throw new \Exception('Required pools must be completed first');
         }
 
         // VIDEO-03 gate: a course may require its videos/documents to be completed before the quiz
@@ -1061,7 +1136,13 @@ class TrainingService {
             if (!$timeoutInfo['timed_out'] && $timeoutInfo['past_deadline']) {
                 throw new \Exception('Exam timed out');
             }
-            if (!$timeoutInfo['timed_out']) {
+            if (!$timeoutInfo['timed_out'] && !$this->hasAccessToSessionPools($timeoutInfo['session'], $userId)) {
+                // A pool of the attempt is no longer reachable (taken out of the course, say): its
+                // answers are refused, so the attempt could never be finished, and resuming it
+                // would lock the learner out of practice for good. It is discarded like an abort
+                // (it never counts) and a new one is drawn from the course as it is now.
+                $this->abortSession((int)$active['id'], $userId);
+            } elseif (!$timeoutInfo['timed_out']) {
                 // The attempt was drawn earlier; a pool may have left the course since. Its own
                 // pools are what the oracle guard has to look at.
                 foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($timeoutInfo['session'])) as $q) {
@@ -1337,6 +1418,7 @@ class TrainingService {
 
     public function submitAnswer(int $sessionId, int $questionId, ?int $answerId, string $userId, ?array $answerIds = null, ?string $answerText = null, ?array $pbqAnswers = null, ?string $lang = null): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
+        $this->assertSessionPoolAccess($session, $userId);
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'submit_answer');
         $session = $timeoutInfo['session'];
         if ($timeoutInfo['timed_out']) {
@@ -1590,6 +1672,13 @@ class TrainingService {
         }
 
         $isCorrect = filter_var($row['is_correct'], FILTER_VALIDATE_BOOLEAN);
+        $correctRows = null;
+        if ($isCorrect) {
+            // Exact set, as in the multi-select path: one correct option of a question with several
+            // correct options is not the full answer.
+            $correctRows = $this->getAllCorrectAnswers($questionId);
+            $isCorrect = QuestionService::isExactSingleAnswer(array_map(static fn(array $r): int => (int)$r['id'], $correctRows), (int)$answerId);
+        }
 
         $qb = $this->db->getQueryBuilder();
         $qb->insert('learning_user_answers')
@@ -1616,7 +1705,7 @@ class TrainingService {
         }
 
         // Return all correct answers info
-        $correctRows = $this->getAllCorrectAnswers($questionId);
+        $correctRows ??= $this->getAllCorrectAnswers($questionId);
         $translatedCorrectRows = $this->translationService->translateAnswerRows($correctRows, $contentLanguage);
         $correctIds = array_map(fn($r) => (int)$r['id'], $correctRows);
         $correctTexts = array_map(fn($r) => $r['text'], $translatedCorrectRows);
@@ -1642,7 +1731,8 @@ class TrainingService {
     /**
      * TRIG-02: Count wrong answers for this user on this pool in the last 30 days.
      *
-     * Used to detect the "5 wrong answers on same topic" threshold.
+     * Used to detect the "5 wrong answers on same topic" threshold. Counted by the question's own
+     * pool: a practice attempt is stored on one anchor pool but answers questions of several.
      * Never throws — returns 0 on error.
      */
     private function countRecentWrongAnswersOnPool(string $userId, int $poolId): int {
@@ -1653,8 +1743,9 @@ class TrainingService {
             $qb->select($qb->createFunction('COUNT(ua.id) AS cnt'))
                ->from('learning_user_answers', 'ua')
                ->innerJoin('ua', 'learning_sessions', 's', $expr->eq('ua.session_id', 's.id'))
+               ->innerJoin('ua', 'learning_questions', 'q', $expr->eq('ua.question_id', 'q.id'))
                ->where($expr->eq('s.user_id', $qb->createNamedParameter($userId)))
-               ->andWhere($expr->eq('s.pool_id', $qb->createNamedParameter($poolId)))
+               ->andWhere($expr->eq('q.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)))
                ->andWhere($expr->eq('ua.is_correct', $qb->createNamedParameter(false, \PDO::PARAM_BOOL)))
                ->andWhere($expr->gte('ua.answered_at', $qb->createNamedParameter($cutoff)));
             $result = $qb->executeQuery();
@@ -1668,6 +1759,7 @@ class TrainingService {
 
     public function submitBatch(int $sessionId, array $answers, string $userId, ?string $lang = null): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
+        $this->assertSessionPoolAccess($session, $userId);
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'submit_batch');
         $session = $timeoutInfo['session'];
         if ($timeoutInfo['timed_out']) {
@@ -1953,6 +2045,13 @@ class TrainingService {
             }
 
             $isCorrect = filter_var($row['is_correct'], FILTER_VALIDATE_BOOLEAN);
+            $correctRows = null;
+            if ($isCorrect) {
+                // Exact set, as in the multi-select path: one correct option of a question with
+                // several correct options is not the full answer.
+                $correctRows = $this->getAllCorrectAnswers($questionId);
+                $isCorrect = QuestionService::isExactSingleAnswer(array_map(static fn(array $r): int => (int)$r['id'], $correctRows), (int)$answerId);
+            }
 
             $qb = $this->db->getQueryBuilder();
             $qb->insert('learning_user_answers')
@@ -1978,7 +2077,7 @@ class TrainingService {
                     'suppressed' => true,
                 ];
             } else {
-                $correctRows = $this->getAllCorrectAnswers($questionId);
+                $correctRows ??= $this->getAllCorrectAnswers($questionId);
                 $translatedCorrectRows = $this->translationService->translateAnswerRows($correctRows, $contentLanguage);
                 $correctIds = array_map(fn($r) => (int)$r['id'], $correctRows);
                 $correctTexts = array_map(fn($r) => $r['text'], $translatedCorrectRows);
@@ -2228,7 +2327,7 @@ class TrainingService {
             $response['timed_out'] = $timedOut;
             $response['exam_deadline_at'] = $deadlineAt;
             $response['attempt_no'] = isset($session['attempt_no']) ? (int)$session['attempt_no'] : null;
-            return $response;
+            return $this->withScoreWithheldDuringExam($response, $session, $userId);
         }
 
         $now = time();
@@ -2339,11 +2438,64 @@ class TrainingService {
         // The note is built from the wrong answers and their solutions, so a course that withholds
         // the correct answers after a graded exam (ExamReviewLevel) gets none: it would hand them
         // out through the learner's files instead of the review.
-        if ($mode === 'exam' && $response['score_percentage'] < self::EXAM_LOW_SCORE_THRESHOLD
+        // Nor does a practice attempt whose score is withheld while a counting exam runs on one of
+        // its pools: the note would tell the score was low and write out the solutions.
+        $scoreWithheld = $this->isScoreWithheldDuringExam($session, $userId);
+        if ($mode === 'exam' && !$scoreWithheld && $response['score_percentage'] < self::EXAM_LOW_SCORE_THRESHOLD
             && $this->examReviewLevel($session) === ExamReviewLevel::FULL) {
             $response['auto_note'] = $this->tryAutoGenerateExamNote($userId, $poolId);
         }
 
+        return $scoreWithheld ? $this->withoutScore($response) : $response;
+    }
+
+    /**
+     * The completion result of a session other than a counting exam — a training or a practice
+     * attempt — while a counting exam runs on a pool it touches: its score holds the answers taken
+     * during the exam, so the score and everything derived from it (the practice verdict
+     * included) stay on the server (see getSessionStatus()). Only the response changes; the
+     * session, XP, badges and the audit log keep the real values.
+     *
+     * @param array<string, mixed> $response
+     * @param array<string, mixed> $session
+     * @return array<string, mixed>
+     */
+    private function withScoreWithheldDuringExam(array $response, array $session, string $userId): array {
+        return $this->isScoreWithheldDuringExam($session, $userId) ? $this->withoutScore($response) : $response;
+    }
+
+    /** See withScoreWithheldDuringExam(); a counting exam itself never qualifies. */
+    private function isScoreWithheldDuringExam(array $session, string $userId): bool {
+        if (($session['mode'] ?? 'training') === 'exam' && !$this->isPracticeSession($session)) {
+            return false;
+        }
+        return $this->hasActiveExamOnSessionPools($session, $userId);
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     * @return array<string, mixed>
+     */
+    private function withoutScore(array $response): array {
+        $response['correct_answers'] = null;
+        $response['score_percentage'] = null;
+        if (array_key_exists('passed', $response)) {
+            $response['passed'] = null;
+        }
+        // Session XP is counted from the correct answers (XpService::calculateSessionXp()).
+        if (array_key_exists('xp_earned', $response)) {
+            $response['xp_earned'] = null;
+        }
+        // So does the level change: near a level boundary it shows how much XP the session brought.
+        if (array_key_exists('level_before', $response)) {
+            $response['level_before'] = null;
+            $response['level_after'] = null;
+        }
+        if (array_key_exists('average_accuracy', $response)) {
+            $response['average_accuracy'] = null;
+            $response['is_personal_best'] = false;
+            $response['improvement'] = 0;
+        }
         return $response;
     }
 
@@ -2402,7 +2554,11 @@ class TrainingService {
             'attempt_no' => isset($session['attempt_no']) ? (int)$session['attempt_no'] : null,
         ];
 
-        return $this->withExamReview($response, $session, $userId, $contentLanguage);
+        return $this->withScoreWithheldDuringExam(
+            $this->withExamReview($response, $session, $userId, $contentLanguage),
+            $session,
+            $userId
+        );
     }
 
     /**
@@ -2432,6 +2588,14 @@ class TrainingService {
                 $response['review_withheld'] = true;
                 return $response;
             }
+            // Calling complete on an earlier graded exam must not hand out the answer key while
+            // another exam runs on its pool, nor once the pool is out of reach. The learner's own
+            // result of that exam stays readable.
+            if ($this->hasActiveExamOnSessionPools($session, $userId) || !$this->hasAccessToSessionPools($session, $userId)) {
+                $response['review'] = [];
+                $response['review_withheld'] = true;
+                return $response;
+            }
             $review = $this->getSessionReview($sessionId, $lang);
             if ($level === ExamReviewLevel::WRONG) {
                 $review = array_map(static fn(array $e): array => ExamReviewLevel::reduceEntry($e, $level), $review);
@@ -2448,16 +2612,12 @@ class TrainingService {
         // Integer comparison: the rounded score_percentage would pass 74.6 % against 75 %.
         $response['passed'] = $total > 0 && $correct * 100 >= $passPercent * $total;
 
-        $involvedPools = [];
-        foreach ($this->questionMapper->findByIds($this->getSessionQuestionIds($session)) as $q) {
-            $involvedPools[(int)$q->getPoolId()] = true;
-        }
-        foreach (array_keys($involvedPools) as $poolId) {
-            if ($this->hasActiveExamOnPool($poolId, $userId)) {
-                $response['review'] = [];
-                $response['review_withheld'] = true;
-                return $response;
-            }
+        // Nor is it handed out for a pool the user can no longer reach (membership or share
+        // withdrawn): the review holds that pool's correct answers and explanations.
+        if ($this->hasActiveExamOnSessionPools($session, $userId) || !$this->hasAccessToSessionPools($session, $userId)) {
+            $response['review'] = [];
+            $response['review_withheld'] = true;
+            return $response;
         }
         $response['review'] = $this->getSessionReview($sessionId, $lang, true);
         $response['review_withheld'] = false;
@@ -2477,33 +2637,26 @@ class TrainingService {
             return ExamReviewLevel::FULL;
         }
         $courseId = isset($session['course_id']) ? (int)$session['course_id'] : 0;
-        $qb = $this->db->getQueryBuilder();
-        if ($courseId > 0) {
-            $qb->select('c.exam_review')
-               ->from('learning_courses', 'c')
-               ->where($qb->expr()->eq('c.id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)));
-        } else {
-            $qb->select('c.exam_review')
-               ->from('learning_course_pools', 'cp')
-               ->innerJoin('cp', 'learning_courses', 'c', $qb->expr()->eq('cp.course_id', 'c.id'))
-               ->where($qb->expr()->eq('cp.pool_id', $qb->createNamedParameter((int)($session['pool_id'] ?? 0), IQueryBuilder::PARAM_INT)));
-        }
-        $result = $qb->executeQuery();
-        $rows = $result->fetchAll();
-        $result->closeCursor();
-        $level = ExamReviewLevel::FULL;
-        foreach ($rows as $row) {
-            $value = $row['exam_review'] ?? null;
-            $level = ExamReviewLevel::stricter($level, is_string($value) ? $value : ExamReviewLevel::FULL);
-        }
-        return $level;
+        return ExamReviewLevel::ofGradedExam($this->db, $courseId, (int)($session['pool_id'] ?? 0));
     }
 
     public function getSessionStatus(int $sessionId, string $userId, ?string $lang = null, bool $includeQuestions = false): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
+        if ($includeQuestions) {
+            // The live questions come from the pool as it is now; the status itself stays readable.
+            $this->assertSessionPoolAccess($session, $userId);
+        }
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'status');
         $session = $timeoutInfo['session'];
         $contentLanguage = $this->resolveContentLanguage($lang, $userId);
+
+        // The score of an open exam, or of any other session while a counting exam runs on its pool
+        // (finished or not: a session completed during the exam holds the answers taken then),
+        // stays on the server: one answer per batch and the change of correct_answers would tell
+        // whether it was right. The result of an exam comes with completeSession().
+        $isExam = ($session['mode'] ?? 'training') === 'exam';
+        $withholdScore = ($isExam && empty($session['completed_at']))
+            || $this->isScoreWithheldDuringExam($session, $userId);
 
         $deadlineAt = $this->getExamDeadlineAt($session);
         $now = time();
@@ -2523,7 +2676,7 @@ class TrainingService {
             'remaining_seconds' => $remaining,
             'attempt_no' => isset($session['attempt_no']) ? (int)$session['attempt_no'] : null,
             'total_questions' => (int)$session['total_questions'],
-            'correct_answers' => (int)$session['correct_answers'],
+            'correct_answers' => $withholdScore ? null : (int)$session['correct_answers'],
             'answered' => $this->getSessionUserAnswersMap((int)$session['id']),
         ];
 

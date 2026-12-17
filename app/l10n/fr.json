@@ -3096,6 +3096,7 @@
         "Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.": "Les questions sont tirées au hasard dans tous les pools de ce cours, avec une nouvelle sélection à chaque tentative. Aucun retour avant la fin, puis une correction avec explications. Les examens blancs ne comptent pas pour le certificat.",
         "Start practice exam": "Commencer l'examen blanc",
         "The review is hidden while you have an exam running in this course, because it would show the answers. It is available again once that exam is finished.": "La correction est masquée tant qu'un examen est en cours pour vous dans ce cours, car elle révélerait les réponses. Elle sera de nouveau disponible une fois cet examen terminé.",
+        "The result is not shown while an exam on these questions is running.": "Le résultat n'est pas affiché tant qu'un examen portant sur ces questions est en cours.",
         "Zeitlimit (Minuten, 0 = ohne Zeitlimit)": "Limite de temps (minutes, 0 = sans limite)",
         "Questions: {questions} · time limit: {minutes} min · pass mark: {percent}%": "Questions : {questions} · limite de temps : {minutes} min · seuil : {percent} %",
         "Questions: {questions} · no time limit · pass mark: {percent}%": "Questions : {questions} · sans limite de temps · seuil : {percent} %",
@@ -4593,6 +4594,9 @@
         "%1$s: Bitte bis %2$s lesen und bestätigen": "%1$s : veuillez lire et confirmer au plus tard le %2$s",
         "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen": "%1$s : nouvelle version, veuillez lire et confirmer au plus tard le %2$s",
         "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen": "Rappel – %1$s : veuillez lire et confirmer au plus tard le %2$s",
+        "%1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s : veuillez lire et confirmer au plus tard le %2$s – « %3$s »",
+        "%1$s: Neue Version, bitte bis %2$s lesen und bestätigen – „%3$s“": "%1$s : nouvelle version, veuillez lire et confirmer au plus tard le %2$s – « %3$s »",
+        "Erinnerung – %1$s: Bitte bis %2$s lesen und bestätigen – „%3$s“": "Rappel – %1$s : veuillez lire et confirmer au plus tard le %2$s – « %3$s »",
         "_%n offene Person erinnern_::_Alle %n Offenen erinnern_": [
             "Relancer %n personne en attente",
             "Relancer les %n personnes en attente"
@@ -4659,6 +4663,12 @@
         "Öffne das Dokument, lies es und bestätige, dass du es gelesen hast. Bestätigen kannst du erst nach dem Öffnen. Kommt eine neue Version, bestätigst du sie erneut.": "Ouvrez le document, lisez-le et confirmez que vous l’avez lu. Vous ne pouvez confirmer qu’après l’avoir ouvert. Si une nouvelle version arrive, vous la confirmez à nouveau.",
         "Dokument öffnen, lesen und bestätigen.": "Ouvrir, lire et confirmer le document.",
         "Hier liegt das Dokument, das alle Zugewiesenen lesen und bestätigen. Mit einer neuen Version bestätigen alle erneut. Wer bestätigt hat, steht unter Zuweisung & Bericht.": "Voici le document que toutes les personnes affectées lisent et confirment. Avec une nouvelle version, tout le monde confirme à nouveau. Qui a confirmé figure sous Affectation et rapport.",
-        "Dokument und neue Versionen verwalten.": "Gérer le document et ses nouvelles versions."
+        "Dokument und neue Versionen verwalten.": "Gérer le document et ses nouvelles versions.",
+        "The server did not accept the answers to these questions: {questions}. If you submit without them, they count as unanswered.": "Le serveur n’a pas accepté les réponses à ces questions : {questions}. Si vous soumettez sans elles, elles comptent comme sans réponse.",
+        "The exam is finished, but its result could not be loaded. Please try again.": "L’examen est terminé, mais son résultat n’a pas pu être chargé. Veuillez réessayer.",
+        "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Vos réponses n’ont pas pu être envoyées. Elles sont conservées dans cet onglet et l’examen n’est pas encore terminé. Veuillez réessayer.",
+        "Try again": "Réessayer",
+        "Submit without these answers": "Soumettre sans ces réponses",
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Vos réponses non envoyées n’ont pas pu être conservées dans ce navigateur. Si vous revenez en arrière maintenant, elles seront perdues."
     }
 }

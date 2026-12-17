@@ -97,8 +97,10 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
                 'next_review' => 0, 'correct_count' => 0, 'incorrect_count' => 1, 'last_rating' => null,
                 'stability' => null, 'difficulty' => null, 'last_reviewed' => null,
             ])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)), // active exam check before grading
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),
             new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => true])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 3]])), // the correct options
             new FakeQueryBuilder(null, 1), // CAS update of the item
             new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => 1])), // cards today
             new FakeQueryBuilder(FakeResult::fromFetch(['daily_goal' => 20])),
@@ -126,41 +128,65 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
     }
 
     /** @param array<int, array<string, mixed>> $items keyed by item id */
-    private function assertOnlyTheExamPoolIsStripped(array $items): void {
-        $this->assertArrayNotHasKey('hint', $items[1]);
-        $this->assertArrayNotHasKey('explanation', $items[1], 'the explanation is an answer oracle during the exam');
-        $this->assertSame(['items' => [['label' => 'A']]], $items[1]['pbq_config'], 'the PBQ solution keys are removed');
-
+    private function assertOnlyTheFreePoolIsServed(array $items): void {
+        $this->assertSame([2], array_keys($items), 'a card of the exam pool takes no answer, so the queue leaves it out');
         $this->assertSame('Free pool hint', $items[2]['hint']);
         $this->assertSame('Free pool explanation', $items[2]['explanation']);
         $this->assertSame('secret', $items[2]['pbq_config']['expected']);
     }
 
-    /**
-     * #66 + pre-existing: the Smart Queue withholds hint, explanation and PBQ solution of a pool
-     * with a running counting exam, as getDueQuestions() does — and only of that pool.
-     */
-    public function testTheSmartQueueStripsTheItemsOfAPoolWithARunningExam(): void {
-        $db = new FakeDbConnection([
+    /** @return list<FakeQueryBuilder> the due items, then the exam check per pool, then the answers */
+    private function queueQueries(): array {
+        return [
             new FakeQueryBuilder(FakeResult::fromFetchAll($this->rowsOfAnExamPoolAndAFreePool())),
-            new FakeQueryBuilder(FakeResult::fromFetchAll([])), // answers
             new FakeQueryBuilder(FakeResult::fromFetch(['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0])), // exam on pool 1
             new FakeQueryBuilder(FakeResult::fromFetch(false)), // none on pool 2
-        ]);
-
-        $this->assertOnlyTheExamPoolIsStripped(array_column($this->service($db)->getSmartQueue('alice', 10), null, 'id'));
+            new FakeQueryBuilder(FakeResult::fromFetchAll([])), // answers
+        ];
     }
 
-    /** Pre-existing, next to #66: the remediation queue had no exam guard at all. */
-    public function testTheRemediationQueueStripsTheItemsOfAPoolWithARunningExam(): void {
-        $db = new FakeDbConnection([
-            new FakeQueryBuilder(FakeResult::fromFetchAll($this->rowsOfAnExamPoolAndAFreePool())),
-            new FakeQueryBuilder(FakeResult::fromFetchAll([])), // answers
-            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0])), // exam on pool 1
-            new FakeQueryBuilder(FakeResult::fromFetch(false)), // none on pool 2
-        ]);
+    /**
+     * #66 + review: answerQuestion() refuses every card of a pool with a running counting exam, so
+     * the Smart Queue leaves those cards out (before the limit) instead of serving cards that only
+     * fail. The cards of other pools stay as they are.
+     */
+    public function testTheSmartQueueLeavesOutTheCardsOfAPoolWithARunningExam(): void {
+        $db = new FakeDbConnection($this->queueQueries());
 
-        $this->assertOnlyTheExamPoolIsStripped(array_column($this->service($db)->getRemediationQueue('alice', 10), null, 'id'));
+        $this->assertOnlyTheFreePoolIsServed(array_column($this->service($db)->getSmartQueue('alice', 10), null, 'id'));
+    }
+
+    public function testTheSmartQueueFillsItsLimitFromTheOtherPools(): void {
+        $db = new FakeDbConnection($this->queueQueries());
+
+        $this->assertSame([2], array_column($this->service($db)->getSmartQueue('alice', 1), 'id'));
+    }
+
+    public function testTheRemediationQueueLeavesOutTheCardsOfAPoolWithARunningExam(): void {
+        $db = new FakeDbConnection($this->queueQueries());
+
+        $this->assertOnlyTheFreePoolIsServed(array_column($this->service($db)->getRemediationQueue('alice', 10), null, 'id'));
+    }
+
+    /** The counts match their queues: a card the queue leaves out is not counted. */
+    public function testTheQueueCountsLeaveOutThePoolsWithARunningExam(): void {
+        $exam = new FakeQueryBuilder(FakeResult::fromFetch(['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0]));
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['pool_id' => 1, 'cnt' => 4], ['pool_id' => 2, 'cnt' => 3]])),
+            $exam,
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+        $this->assertSame(3, $this->service($db)->getQueueCount('alice'));
+
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetchAll(array_map(
+                static fn(array $row): array => ['pool_id' => $row['pool_id'], 'correct_count' => 0, 'incorrect_count' => 3],
+                $this->rowsOfAnExamPoolAndAFreePool()
+            ))),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+        ]);
+        $this->assertSame(1, $this->service($db)->getRemediationCount('alice'));
     }
 
     /** @return list<FakeQueryBuilder> a correct single-choice Leitner answer up to the reveal */
@@ -171,12 +197,15 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
                 'next_review' => 0, 'correct_count' => 1, 'incorrect_count' => 1, 'last_rating' => null,
                 'stability' => null, 'difficulty' => null, 'last_reviewed' => null,
             ])),
+            // active exam check before grading
+            new FakeQueryBuilder(FakeResult::fromFetch($examRunsOnPool ? ['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0] : false)),
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),
             new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => true])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 3]])), // the correct options
             new FakeQueryBuilder(null, 1), // CAS update of the item
             new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => 1])), // cards today
             new FakeQueryBuilder(FakeResult::fromFetch(['daily_goal' => 20])),
-            new FakeQueryBuilder(FakeResult::fromFetch($examRunsOnPool ? ['id' => 9, 'started_at' => time() - 60, 'time_limit_seconds' => 0] : false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)), // active exam check before the reveal
             new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 3, 'text' => 'A']])),
         ];
     }
@@ -196,10 +225,9 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
         $rich = $this->createMock(RichFeedbackService::class);
         $rich->expects($this->never())->method('forQuestion');
 
-        $response = $this->service(new FakeDbConnection($this->answerQueries(true)), null, null, $rich)->answerQuestion(77, 3, 'alice');
-
-        $this->assertArrayNotHasKey('rich_feedback', $response);
-        $this->assertArrayNotHasKey('correct_answer_ids', $response);
+        // Since the exam check moved before the grading, the answer is refused outright.
+        $this->expectException(\OCA\Learning\Service\ForbiddenException::class);
+        $this->service(new FakeDbConnection($this->answerQueries(true)), null, null, $rich)->answerQuestion(77, 3, 'alice');
     }
 
     /**
@@ -220,6 +248,7 @@ final class LeitnerQueueAndBadgeTest extends TestCase {
             'question_type' => 'open', 'pbq_config' => null]];
         $db = new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetchAll($rows)),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)), // no exam on pool 1
             new FakeQueryBuilder(FakeResult::fromFetchAll([
                 ['id' => 90, 'question_id' => 10, 'text' => 'model answer', 'is_correct' => 1, 'position' => 0],
             ])),

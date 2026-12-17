@@ -93,7 +93,7 @@ final class GameshowSprintBonusTest extends TestCase {
             $sessionMapper,
             $playerMapper,
             $answerMapper,
-            new FakeDbConnection([new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => 1]))]),
+            new FakeDbConnection([self::answerKeyBuilder(), self::answerKeyBuilder()]),
             $this->createMock(LoggerInterface::class),
             $translation,
             $this->createMock(IConfig::class),
@@ -113,5 +113,22 @@ final class GameshowSprintBonusTest extends TestCase {
 
         $this->assertCount(1, $stored);
         return $stored[0];
+    }
+
+    /**
+     * learning_answers for the game: the chosen answer is correct, and answer 501+i is the only
+     * correct answer of question 10+i (QuestionService::isSingleAnswerExactlyCorrect reads it).
+     */
+    private static function answerKeyBuilder(): FakeQueryBuilder {
+        return new class extends FakeQueryBuilder {
+            public function executeQuery(): FakeResult {
+                foreach (array_merge($this->whereCalls, $this->andWhereCalls) as $condition) {
+                    if (($condition['left'] ?? null) === 'question_id' && in_array('id', $this->selects, true)) {
+                        return FakeResult::fromFetchAll([['id' => 491 + (int)$condition['right']['value']]]);
+                    }
+                }
+                return FakeResult::fromFetch(['is_correct' => 1]);
+            }
+        };
     }
 }

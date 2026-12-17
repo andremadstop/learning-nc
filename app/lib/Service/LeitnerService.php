@@ -48,6 +48,16 @@ class LeitnerService {
         $this->fsrsService = $fsrsService;
     }
 
+    /**
+     * Without a course id resolveCoursePoolContext() is skipped, and with it the lock of pools
+     * behind outstanding required pools. A pool reachable only through courses keeps that lock.
+     */
+    private function assertNotLockedWithoutCourse(?int $courseId, int $poolId, string $userId): void {
+        if ($courseId === null && $this->isLockedByRequiredPoolsWithoutCourse($poolId, $userId)) {
+            throw new \Exception('Required pools must be completed first');
+        }
+    }
+
     private function resolveCourseQuestionIds(?int $courseId, int $poolId, string $userId): ?array {
         if ($courseId === null) {
             return null;
@@ -341,54 +351,84 @@ class LeitnerService {
         $result = $qb->executeQuery();
         $items = $result->fetchAll();
         $result->closeCursor();
+        $items = $this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($items, $userId), $userId);
 
         $this->attachRetrievability($items);
         $this->sortItemsByRetrievability($items);
         $items = array_slice($items, 0, $limit);
         $this->hydrateQueueItems($items);
 
-        return $this->stripItemsOfRunningExams($this->translateQueueItems($items, $contentLanguage), $userId);
+        return $this->translateQueueItems($items, $contentLanguage);
     }
 
+    /** @var array<string, bool> per-request memo of hasActiveExamOnPool, keyed "user\npool" */
+    private array $poolExamRunning = [];
+
     /**
-     * The Smart Queue and the remediation queue span all of the user's pools, so neither has the
-     * per-pool exam guard of getDueQuestions(). An item of a pool with a running counting exam
-     * loses what getDueQuestions() withholds there: explanation, hint (#66) and the PBQ solution
-     * keys. Without this, a second tab during the exam read the explanations and PBQ solutions of
-     * that pool's due items. One exam check per pool.
+     * The Smart Queue and the remediation queue span all of the user's pools. answerQuestion()
+     * refuses every card of a pool with a running counting exam, so the queues and their counts
+     * leave those cards out (before the limit), as getDueQuestions() does for its pool. Serving
+     * them with explanation, hint (#66) and PBQ solution keys stripped still left cards that
+     * could only fail. One exam check per pool.
      *
-     * @param list<array<string, mixed>> $items
+     * @param list<array<string, mixed>> $rows rows with pool_id
      * @return list<array<string, mixed>>
      */
-    private function stripItemsOfRunningExams(array $items, string $userId): array {
-        $examByPool = [];
-        foreach ($items as &$item) {
-            $poolId = (int)($item['pool_id'] ?? 0);
-            $examByPool[$poolId] ??= $this->hasActiveExamOnPool($poolId, $userId);
-            if (!$examByPool[$poolId]) {
-                continue;
-            }
-            unset($item['explanation'], $item['hint']);
-            if (array_key_exists('pbq_config', $item)) {
-                $item['pbq_config'] = PbqSolutionStripper::strip($item['pbq_config']);
-            }
-        }
-        unset($item);
-        return $items;
+    private function withoutPoolsOfRunningExams(array $rows, string $userId): array {
+        return array_values(array_filter($rows, function (array $row) use ($userId): bool {
+            $poolId = (int)($row['pool_id'] ?? 0);
+            return !($this->poolExamRunning[$userId . "\n" . $poolId] ??= $this->hasActiveExamOnPool($poolId, $userId));
+        }));
     }
 
     public function getQueueCount(string $userId): int {
         $now = time();
         $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->createFunction('COUNT(*) as cnt'))
+        $qb->select('pool_id', $qb->createFunction('COUNT(*) as cnt'))
            ->from('learning_leitner_items')
            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-           ->andWhere($qb->expr()->lte('next_review', $qb->createNamedParameter($now)));
+           ->andWhere($qb->expr()->lte('next_review', $qb->createNamedParameter($now)))
+           ->groupBy('pool_id');
         $this->excludeClosedPools($qb, 'pool_id', $userId);
         $result = $qb->executeQuery();
-        $count = (int)$result->fetch()['cnt'];
+        $rows = $result->fetchAll();
         $result->closeCursor();
-        return $count;
+        // Counted per pool so the count leaves out the same pools as the queue.
+        return array_sum(array_map(
+            static fn(array $row): int => (int)$row['cnt'],
+            $this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($rows, $userId), $userId)
+        ));
+    }
+
+    /** @var array<string, bool> per-request memo of hasPoolAccess, keyed "user\npool" */
+    private array $poolReachable = [];
+
+    /**
+     * Leitner cards stay behind when a course membership or a share is withdrawn. The queues and
+     * their counts serve only cards of pools the user can still reach (owner, share, course) and
+     * that no outstanding required pool locks (isLockedByRequiredPoolsWithoutCourse()).
+     *
+     * @param list<array<string, mixed>> $rows rows with pool_id
+     * @return list<array<string, mixed>>
+     */
+    private function withoutUnreachablePools(array $rows, string $userId): array {
+        return array_values(array_filter($rows, function (array $row) use ($userId): bool {
+            $poolId = (int)($row['pool_id'] ?? 0);
+            return $this->poolReachable[$userId . "\n" . $poolId] ??= $this->hasPoolAccess($poolId, $userId)
+                && !$this->isLockedByRequiredPoolsWithoutCourse($poolId, $userId);
+        }));
+    }
+
+    /**
+     * Cards made before a course's required pools became outstanding stay behind. Like the due
+     * queue without a course id (assertNotLockedWithoutCourse()), the cross-pool queues, their
+     * counts and the answers leave out a pool the user reaches only through courses that lock it
+     * behind outstanding required pools. Owners, share recipients and the course's instructors
+     * keep it.
+     */
+    private function isLockedByRequiredPoolsWithoutCourse(int $poolId, string $userId): bool {
+        return !$this->hasDirectPoolAccess($poolId, $userId)
+            && $this->courseService->isPoolLockedByRequiredPools($poolId, $userId);
     }
 
     public function getDueQuestions(int $poolId, string $userId, int $limit = 10, ?string $lang = null, ?int $courseId = null): array {
@@ -396,6 +436,7 @@ class LeitnerService {
             throw new \Exception('Pool not found or no access');
         }
         $this->assertLeitnerOpen($poolId, $userId, $courseId);
+        $this->assertNotLockedWithoutCourse($courseId, $poolId, $userId);
 
         $limit = max(1, min($limit, 100));
         $contentLanguage = $this->resolveContentLanguage($lang, $userId);
@@ -403,7 +444,6 @@ class LeitnerService {
         if ($courseQuestionIds === []) {
             return [];
         }
-
         $now = time();
 
         $qb = $this->db->getQueryBuilder();
@@ -428,23 +468,14 @@ class LeitnerService {
         $items = array_slice($items, 0, $limit);
         $this->hydrateQueueItems($items);
 
-        $items = $this->translateQueueItems($items, $contentLanguage);
-
-        // AUDIT v5.2.1 (pre-live review, finding D): while an exam is active on this pool, the
-        // spaced-repetition due-queue must not become an oracle — withhold explanations and PBQ
-        // solution config (PbqSolutionStripper, as in TrainingService::sanitizeQuestionForAttempt).
-        // Constructed attack (queue + exam on the same pool concurrently), but cheap to close.
+        // AUDIT v5.2.1 (finding D) and review: while a counting exam runs on this pool the due
+        // queue must not become an oracle, and answerQuestion() refuses its cards anyway. So it
+        // serves none (it used to strip explanations and PBQ solution keys and serve them).
         if ($this->hasActiveExamOnPool($poolId, $userId)) {
-            foreach ($items as &$item) {
-                unset($item['explanation'], $item['hint']);
-                if (array_key_exists('pbq_config', $item)) {
-                    $item['pbq_config'] = PbqSolutionStripper::strip($item['pbq_config']);
-                }
-            }
-            unset($item);
+            return [];
         }
 
-        return $items;
+        return $this->translateQueueItems($items, $contentLanguage);
     }
 
     public function answerQuestion(int $itemId, ?int $answerId, string $userId, ?array $answerIds = null, ?string $answerText = null, ?array $pbqAnswers = null, ?int $rating = null, bool $preview = false, ?string $lang = null): array {
@@ -466,8 +497,20 @@ class LeitnerService {
         if (!$item) {
             throw new \Exception('Item not found');
         }
+        // A card of a pool the user can no longer reach (course membership or share withdrawn)
+        // takes no answer: grading it would keep the pool's answers readable.
+        if (!$this->hasPoolAccess((int)$item['pool_id'], $userId)) {
+            throw new \Exception('Item not found');
+        }
         // GitHub #39: the answer reveals the solution, so a closed Leitner mode takes none.
         $this->assertLeitnerOpen((int)$item['pool_id'], $userId);
+        // Nor does a pool behind outstanding required pools (a preview included).
+        $this->assertNotLockedWithoutCourse(null, (int)$item['pool_id'], $userId);
+        // No grading at all while a counting exam runs on the pool: withholding only the correct
+        // ids still left `correct` as a yes/no oracle, and a preview answer writes nothing.
+        if ($this->hasActiveExamOnPool((int)$item['pool_id'], $userId)) {
+            throw new ForbiddenException('Not available during active exam');
+        }
 
         $questionId = (int)$item['question_id'];
 
@@ -548,7 +591,12 @@ class LeitnerService {
                 throw new \Exception('Answer not found for this question');
             }
 
-            $correct = filter_var($ansRow['is_correct'], FILTER_VALIDATE_BOOLEAN);
+            $correct = QuestionService::isSingleAnswerExactlyCorrect(
+                $this->db,
+                $questionId,
+                (int)$answerId,
+                filter_var($ansRow['is_correct'], FILTER_VALIDATE_BOOLEAN)
+            );
         }
 
         if ($preview) {
@@ -911,6 +959,7 @@ class LeitnerService {
         $result = $qb->executeQuery();
         $items = $result->fetchAll();
         $result->closeCursor();
+        $items = $this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($items, $userId), $userId);
 
         // Filter by <30% accuracy in PHP (avoids platform-specific float division in SQL), and
         // only then apply the limit: with the LIMIT in SQL, items with many errors but ≥30%
@@ -934,26 +983,27 @@ class LeitnerService {
             $this->stripOpenAnswers($items);
         }
 
-        return $this->stripItemsOfRunningExams($this->translateQueueItems($items, $contentLanguage), $userId);
+        return $this->translateQueueItems($items, $contentLanguage);
     }
 
     public function getRemediationCount(string $userId): int {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('correct_count', 'incorrect_count')
+        $qb->select('pool_id', 'correct_count', 'incorrect_count')
            ->from('learning_leitner_items')
            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
            ->andWhere($qb->expr()->gte('incorrect_count', $qb->createNamedParameter(3)))
            ->andWhere($qb->expr()->lte('box', $qb->createNamedParameter(2)));
         $this->excludeClosedPools($qb, 'pool_id', $userId);
         $result = $qb->executeQuery();
+        $rows = $result->fetchAll();
+        $result->closeCursor();
         $count = 0;
-        while ($row = $result->fetch()) {
+        foreach ($this->withoutPoolsOfRunningExams($this->withoutUnreachablePools($rows, $userId), $userId) as $row) {
             $total = (int)$row['correct_count'] + (int)$row['incorrect_count'];
             if ($total > 0 && ((int)$row['correct_count'] / $total) < 0.3) {
                 $count++;
             }
         }
-        $result->closeCursor();
         return $count;
     }
 
@@ -962,6 +1012,7 @@ class LeitnerService {
             throw new \Exception('Pool not found or no access');
         }
         $this->assertLeitnerOpen($poolId, $userId, $courseId);
+        $this->assertNotLockedWithoutCourse($courseId, $poolId, $userId);
 
         $courseQuestionIds = $this->resolveCourseQuestionIds($courseId, $poolId, $userId);
         if ($courseQuestionIds === []) {

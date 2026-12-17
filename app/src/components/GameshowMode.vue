@@ -822,7 +822,8 @@ export default {
 
       try {
         const r = await axios.get(generateUrl('/apps/learning/api/pools/' + this.selectedPoolId + '/questions'));
-        const allQuestions = (r.data || []).filter(q => q.answers && q.answers.length > 0);
+        // One click per question, graded exactly: only single-choice questions.
+        const allQuestions = (r.data || []).filter(q => q.answers && q.answers.length > 0 && (q.question_type ?? 'single') === 'single');
         if (allQuestions.length === 0) {
           this.error = t('learning', 'Keine Fragen im Pool gefunden.');
           this.botMode = false;

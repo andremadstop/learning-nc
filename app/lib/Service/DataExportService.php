@@ -193,7 +193,7 @@ class DataExportService {
      */
     private function exportSessions(string $userId): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('id', 'pool_id', 'mode', 'total_questions', 'correct_answers', 'started_at', 'completed_at')
+        $qb->select('id', 'pool_id', 'mode', 'exam_kind', 'total_questions', 'correct_answers', 'started_at', 'completed_at', 'question_order_json')
             ->from('learning_sessions')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->orderBy('started_at', 'DESC');
@@ -202,12 +202,21 @@ class DataExportService {
         $rows = $result->fetchAll();
         $result->closeCursor();
 
-        return array_map(static function (array $row): array {
+        // The score of a running counting exam is not out yet, and neither is the score of any
+        // other session on its pool, finished or not: it holds the answers taken during the exam,
+        // so two exports would tell whether an answer was right (same rule as exportAnswers()).
+        // A practice attempt is stored on one anchor pool but spans the pools of its question list.
+        $runningExamPools = $rows === [] ? [] : array_flip(ExamLock::activePoolIds($this->db, $userId));
+        $practicePools = $runningExamPools === [] ? [] : ExamLock::practiceSessionPools($this->db, $rows);
+        return array_map(static function (array $row) use ($runningExamPools, $practicePools): array {
+            $sessionPools = $practicePools[(int)$row['id']] ?? [(int)$row['pool_id']];
+            $withheld = self::isOpenCountingExam($row)
+                || array_intersect_key($runningExamPools, array_flip($sessionPools)) !== [];
             return [
                 'id' => (int)$row['id'],
                 'pool_id' => (int)$row['pool_id'],
                 'type' => (string)$row['mode'],
-                'score' => (int)$row['correct_answers'],
+                'score' => $withheld ? null : (int)$row['correct_answers'],
                 'total_questions' => (int)$row['total_questions'],
                 'started_at' => (int)$row['started_at'],
                 'completed_at' => $row['completed_at'] !== null ? (int)$row['completed_at'] : null,
@@ -220,25 +229,84 @@ class DataExportService {
      */
     private function exportAnswers(string $userId): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('ua.question_id', 'ua.answer_id', 'ua.is_correct', 'ua.answered_at', 's.id AS session_id')
+        $qb->select('ua.question_id', 'ua.answer_id', 'ua.answer_ids', 'ua.is_correct', 'ua.answered_at', 's.id AS session_id',
+                's.pool_id', 's.mode', 's.exam_kind', 's.course_id', 's.completed_at', 'q.pool_id AS question_pool_id')
             ->from('learning_user_answers', 'ua')
             ->innerJoin('ua', 'learning_sessions', 's', $qb->expr()->eq('ua.session_id', 's.id'))
+            ->leftJoin('ua', 'learning_questions', 'q', $qb->expr()->eq('ua.question_id', 'q.id'))
             ->where($qb->expr()->eq('s.user_id', $qb->createNamedParameter($userId)))
             ->orderBy('ua.answered_at', 'DESC');
 
         $result = $qb->executeQuery();
         $rows = $result->fetchAll();
         $result->closeCursor();
+        if ($rows === []) {
+            return [];
+        }
 
-        return array_map(static function (array $row): array {
+        // Whether an answer was right stays out of the export where the app itself withholds it:
+        // every answer on a pool with a running counting exam (the exam included) — the pool of
+        // the question, since a practice attempt spans several pools and is stored on one of
+        // them —, and a graded exam whose course shows the score only (ExamReviewLevel::SCORE).
+        // Otherwise one answer and one export would tell it during the exam. The own answer
+        // (answer_id) stays.
+        $runningExamPools = array_flip(ExamLock::activePoolIds($this->db, $userId));
+        $withheldBySession = [];
+        return array_map(function (array $row) use ($runningExamPools, &$withheldBySession): array {
+            $sessionId = (int)$row['session_id'];
+            $withheldBySession[$sessionId] ??= isset($runningExamPools[(int)$row['pool_id']])
+                || self::isOpenCountingExam($row)
+                || (self::isCountingExam($row)
+                    && ExamReviewLevel::ofGradedExam($this->db, (int)($row['course_id'] ?? 0), (int)$row['pool_id']) === ExamReviewLevel::SCORE);
+            $questionPoolId = isset($row['question_pool_id']) ? (int)$row['question_pool_id'] : null;
+            $withheld = $withheldBySession[$sessionId]
+                || ($questionPoolId !== null && isset($runningExamPools[$questionPoolId]));
             return [
-                'session_id' => (int)$row['session_id'],
+                'session_id' => $sessionId,
                 'question_id' => (int)$row['question_id'],
-                'answer_id' => (int)$row['answer_id'],
-                'correct' => (bool)$row['is_correct'],
+                // Multi-select, open and PBQ answers have no single answer: null, not 0.
+                'answer_id' => $row['answer_id'] === null ? null : (int)$row['answer_id'],
+                'correct' => $withheld ? null : (bool)$row['is_correct'],
                 'created_at' => (int)$row['answered_at'],
+                'response' => self::exportResponse($row['answer_ids'] ?? null),
             ];
         }, $rows);
+    }
+
+    /** A graded exam (ExamLock: mode exam, no exam_kind); practice attempts never count. */
+    private static function isCountingExam(array $row): bool {
+        return ($row['mode'] ?? null) === 'exam' && ($row['exam_kind'] ?? null) === null;
+    }
+
+    private static function isOpenCountingExam(array $row): bool {
+        return self::isCountingExam($row) && ($row['completed_at'] ?? null) === null;
+    }
+
+    /**
+     * The user's own input stored in learning_user_answers.answer_ids: free text of an open
+     * question, the chosen answer IDs of a multi-select question, the PBQ input. The PBQ grading
+     * stored with it (points, max_points) is left out. Null when nothing readable is stored.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function exportResponse(mixed $raw): ?array {
+        if (!is_string($raw) || $raw === '') {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        if (array_is_list($data)) {
+            return ['type' => 'ids', 'ids' => array_map('intval', $data)];
+        }
+        if (($data['pbq'] ?? false) === true) {
+            return ['type' => 'pbq', 'answers' => $data['answers'] ?? null];
+        }
+        if (array_key_exists('text', $data)) {
+            return ['type' => 'text', 'text' => (string)$data['text']];
+        }
+        return null;
     }
 
     /**

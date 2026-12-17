@@ -124,7 +124,8 @@ final class NoticeNotificationFlowTest extends TestCase {
         $entries = $this->streamEntries(self::LEARNER);
         $this->assertCount(1, $entries);
         $this->assertStringStartsWith('Hausordnung WP5: Bitte bis ', (string)$entries[0]['subject']);
-        $this->assertStringEndsWith(' lesen und bestätigen', (string)$entries[0]['subject']);
+        // the subject ends in a short excerpt of the text, because the email shows the subject only
+        $this->assertStringEndsWith(' lesen und bestätigen – „' . self::EXCERPT . '“', (string)$entries[0]['subject']);
         $this->assertSame(self::EXCERPT, $entries[0]['message']);
 
         // the email: the activity app puts the subject only into it, and the subject carries
@@ -133,11 +134,12 @@ final class NoticeNotificationFlowTest extends TestCase {
         $this->assertCount(1, $digest);
         $this->assertStringContainsString('Hausordnung WP5', $digest[0]);
         $this->assertStringContainsString('lesen und bestätigen', $digest[0]);
+        $this->assertStringContainsString(self::EXCERPT, $digest[0], 'the email carries the text');
         $this->assertStringNotContainsString('<script', $digest[0]);
 
         // the bell, as the Notifier prepares it for the person
         $bell = $this->bell('notice_assigned', ['course_id' => $this->courseId, 'due_at' => $dueAt], true);
-        $this->assertSame($entries[0]['subject'], $bell->getParsedSubject(), 'bell and stream say the same');
+        $this->assertStringStartsWith($bell->getParsedSubject(), (string)$entries[0]['subject'], 'bell and stream say the same; the bell shows the text as its message');
         $this->assertSame(self::EXCERPT, $bell->getParsedMessage());
 
         // a new version: a second activity naming the document; the older version's bell is done

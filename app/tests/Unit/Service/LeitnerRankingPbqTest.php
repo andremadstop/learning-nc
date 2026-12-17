@@ -57,6 +57,7 @@ final class LeitnerRankingPbqTest extends TestCase {
                 'id' => 77, 'question_id' => 10, 'pool_id' => 5, 'user_id' => 'alice', 'box' => 1,
                 'next_review' => 0, 'correct_count' => 0, 'incorrect_count' => 0, 'last_rating' => null,
             ])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)), // no counting exam on the pool
             new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'pbq'])),
             new FakeQueryBuilder(FakeResult::fromFetch([
                 'pbq_subtype' => 'ranking',

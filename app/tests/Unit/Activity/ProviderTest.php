@@ -419,16 +419,83 @@ class ProviderTest extends TestCase {
         $parsed = $this->render('notice_version_published', ['course_id' => 7, 'course_title' => 'Brandschutz', 'document_id' => 5, 'version_no' => 2, 'due_at' => 1_766_000_000], 'learner', $provider);
 
         $this->assertSame('Bitte <b>lesen</b> {course}', $parsed['message']);
-        $this->assertSame('{course}: Neue Version, bitte bis {date} lesen und bestätigen', $parsed['rich']);
+        // The excerpt also ends the subject, as a parameter only
+        $this->assertSame('{course}: Neue Version, bitte bis {date} lesen und bestätigen – „{excerpt}“', $parsed['rich']);
+        $this->assertSame('Bitte <b>lesen</b> {course}', $parsed['richParams']['excerpt']['name']);
         $this->assertSame('17. Dezember 2025 (Europe/Berlin)', $parsed['richParams']['date']['name']);
-        $this->assertSame('Brandschutz: Neue Version, bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen', $parsed['subject']);
+        $this->assertSame('Brandschutz: Neue Version, bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen – „Bitte <b>lesen</b> {course}“', $parsed['subject']);
         $this->assertSame([[7, 'learner', 5, 2]], $asked, 'read for that reader and that version');
+    }
+
+    /**
+     * The activity email shows the subject only, never the message. With an explanatory text
+     * the subject of each notice activity ends in a short excerpt of it, as a rich parameter of
+     * type highlight (escaped by the email, never part of the template).
+     *
+     * @return array<string, array{string, array<string, int>, string, string}>
+     */
+    public static function noticeSubjectsWithExcerpt(): array {
+        return [
+            'assigned' => ['notice_assigned', [], '{course}: Bitte bis {date} lesen und bestätigen – „{excerpt}“',
+                'Brandschutz: Bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen – „Bitte die Fluchtwege prüfen.“'],
+            'version' => ['notice_version_published', ['document_id' => 5, 'version_no' => 2], '{course}: Neue Version, bitte bis {date} lesen und bestätigen – „{excerpt}“',
+                'Brandschutz: Neue Version, bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen – „Bitte die Fluchtwege prüfen.“'],
+            'reminder' => ['notice_reminder', [], 'Erinnerung – {course}: Bitte bis {date} lesen und bestätigen – „{excerpt}“',
+                'Erinnerung – Brandschutz: Bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen – „Bitte die Fluchtwege prüfen.“'],
+        ];
+    }
+
+    /** @param array<string, int> $more */
+    #[\PHPUnit\Framework\Attributes\DataProvider('noticeSubjectsWithExcerpt')]
+    public function testANoticeSubjectEndsInTheExcerptForTheActivityEmail(string $subject, array $more, string $template, string $plain): void {
+        $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => 'Bitte die Fluchtwege prüfen.']));
+        $parsed = $this->render($subject, ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000] + $more, 'learner', $provider);
+
+        $this->assertSame($plain, $parsed['subject']);
+        $this->assertSame($template, $parsed['rich']);
+        $this->assertSame(['type' => 'highlight', 'id' => 'excerpt', 'name' => 'Bitte die Fluchtwege prüfen.'], $parsed['richParams']['excerpt']);
+        foreach ($parsed['richParams'] as $parameter) {
+            foreach ($parameter as $value) {
+                $this->assertIsString($value);
+            }
+        }
+        // the stream keeps the longer text as the message
+        $this->assertSame('Bitte die Fluchtwege prüfen.', $parsed['message']);
+    }
+
+    /** The subject gets at most 120 characters of the text, cut at a word, then "…". */
+    public function testTheExcerptInTheSubjectIsShort(): void {
+        $long = rtrim(str_repeat('Wort ', 60)); // 299 characters
+        $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => $long]));
+        $parsed = $this->render('notice_assigned', ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000], 'learner', $provider);
+
+        $short = rtrim(str_repeat('Wort ', 24)) . '…';
+        $this->assertSame($short, $parsed['richParams']['excerpt']['name']);
+        $this->assertStringEndsWith('– „' . $short . '“', $parsed['subject']);
+        $this->assertSame($long, $parsed['message'], 'the stream message is not shortened');
+    }
+
+    /**
+     * The text is the instructor's Markdown: in the subject it is plain text in one line, and
+     * nothing of it reaches the rich template.
+     */
+    public function testTheExcerptInTheSubjectIsPlainTextInOneLine(): void {
+        $excerpt = \OCA\Learning\Service\Notice\NoticeTextExcerpt::fromMarkdown("# Hinweis\n\n**Bitte** <b>lesen</b> und [hier](https://x.example) {course}\n- Punkt");
+        $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => $excerpt]));
+        $parsed = $this->render('notice_assigned', ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000], 'learner', $provider);
+
+        $this->assertSame('Hinweis Bitte lesen und hier {course} Punkt', $parsed['richParams']['excerpt']['name']);
+        $this->assertSame('{course}: Bitte bis {date} lesen und bestätigen – „{excerpt}“', $parsed['rich']);
+        $this->assertSame('Brandschutz: Bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen – „Hinweis Bitte lesen und hier {course} Punkt“', $parsed['subject']);
+        $this->assertDoesNotMatchRegularExpression('~[\r\n<>*#]~', $parsed['subject']);
     }
 
     public function testANoticeActivityOfACourseTheReaderNoLongerReachesShowsNoText(): void {
         $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => 'Geheim']));
         $parsed = $this->render('notice_assigned', ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000], 'someone-else', $provider);
         $this->assertArrayNotHasKey('message', $parsed);
+        $this->assertStringNotContainsString('Geheim', $parsed['subject']);
+        $this->assertArrayNotHasKey('excerpt', $parsed['richParams'] ?? []);
         $this->assertSame('https://nc.example/apps/learning', $parsed['link']);
     }
 
@@ -436,7 +503,10 @@ class ProviderTest extends TestCase {
         $provider = $this->makeProvider([], $db, $this->noticeContent(['excerpt' => null]));
         $parsed = $this->render('notice_reminder', ['course_id' => 7, 'course_title' => 'Brandschutz', 'due_at' => 1_766_000_000], 'learner', $provider);
         $this->assertArrayNotHasKey('message', $parsed);
-        $this->assertStringStartsWith('Erinnerung – Brandschutz: Bitte bis 17. Dezember 2025', $parsed['subject']);
+        // without a text the subject stays as it was
+        $this->assertSame('Erinnerung – Brandschutz: Bitte bis 17. Dezember 2025 (Europe/Berlin) lesen und bestätigen', $parsed['subject']);
+        $this->assertSame('Erinnerung – {course}: Bitte bis {date} lesen und bestätigen', $parsed['rich']);
+        $this->assertArrayNotHasKey('excerpt', $parsed['richParams']);
     }
 
     /**

@@ -94,6 +94,10 @@ final class DuelServerTimeAndEmptyPoolTest extends TestCase {
     private function service(DuelSessionMapper $sessionMapper, DuelAnswerMapper $answerMapper, FakeDbConnection $db): DuelService {
         $translation = $this->createMock(TranslationService::class);
         $translation->method('normalizeLang')->willReturn(null);
+        // The player still has access to the session's pool and no exam running on it.
+        $questions = $this->createMock(QuestionService::class);
+        $questions->method('hasPoolAccess')->willReturn(true);
+        $questions->method('hasDirectPoolAccess')->willReturn(true);
         return new DuelService(
             $sessionMapper,
             $answerMapper,
@@ -104,7 +108,7 @@ final class DuelServerTimeAndEmptyPoolTest extends TestCase {
             $translation,
             $this->createMock(IConfig::class),
             $this->createMock(CourseService::class),
-            $this->createMock(QuestionService::class)
+            $questions
         );
     }
 }

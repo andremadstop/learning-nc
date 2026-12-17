@@ -19,6 +19,24 @@ class NoticeMapper extends QBMapper {
     }
 
     /**
+     * @param list<int> $courseIds
+     * @return list<Notice>
+     */
+    public function findByCourses(array $courseIds): array {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($courseIds)), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            foreach ($this->findEntities($qb) as $row) {
+                $out[] = $row;
+            }
+        }
+        return $out;
+    }
+
+    /**
      * The settings row of a notice course.
      *
      * @throws DoesNotExistException the course is no notice course (or its row is missing)

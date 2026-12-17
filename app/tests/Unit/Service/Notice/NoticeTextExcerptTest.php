@@ -72,4 +72,32 @@ final class NoticeTextExcerptTest extends TestCase {
     public function testInvalidUtf8GivesNoExcerpt(): void {
         $this->assertNull(NoticeTextExcerpt::fromMarkdown("ab\xC3\x28"));
     }
+
+    /**
+     * The activity email shows the subject only, so the subject carries a shorter excerpt.
+     * truncate() cuts plain text like fromMarkdown() does, at any length.
+     */
+    public function testTruncateKeepsShortTextAndCutsLongTextAtAWord(): void {
+        $this->assertSame('Kurz und gut.', NoticeTextExcerpt::truncate('Kurz und gut.', 120));
+        $exact = str_repeat('a', 120);
+        $this->assertSame($exact, NoticeTextExcerpt::truncate($exact, 120));
+
+        $cut = NoticeTextExcerpt::truncate(str_repeat('Wort ', 60), 120);
+        $this->assertSame(rtrim(str_repeat('Wort ', 24)) . '…', $cut);
+        $this->assertLessThanOrEqual(121, mb_strlen($cut));
+        // a 300-character excerpt that already ends in "…" gets one ellipsis, not two
+        $twice = NoticeTextExcerpt::truncate((string)NoticeTextExcerpt::fromMarkdown(str_repeat('Wort ', 100)), 120);
+        $this->assertSame(1, substr_count($twice, '…'));
+    }
+
+    public function testTruncateCutsTextWithoutSpacesWhereItIsAndStaysValidUtf8(): void {
+        $text = str_repeat('请阅读并确认本文件内容道', 20);
+        $cut = NoticeTextExcerpt::truncate($text, 120);
+        $this->assertTrue(mb_check_encoding($cut, 'UTF-8'));
+        $this->assertSame(mb_substr($text, 0, 120) . '…', $cut);
+    }
+
+    public function testTruncateLeavesNoLineBreak(): void {
+        $this->assertSame('a b c', NoticeTextExcerpt::truncate("a\nb\r\n\tc", 120));
+    }
 }

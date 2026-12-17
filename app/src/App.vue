@@ -121,6 +121,7 @@
             <StudentDashboard
               v-if="appInitialized"
               :tools-available="enabledTools.length > 0"
+              :enabled-tools="enabledTools"
               :gamification-enabled="gamificationEnabled"
               :focus-section="String(route.query?.section || '')"
               @openSmartQueue="openSmartQueue"

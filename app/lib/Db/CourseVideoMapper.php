@@ -94,6 +94,45 @@ class CourseVideoMapper extends QBMapper {
         return $out;
     }
 
+    /**
+     * Batch equivalent of findDocumentRowsByCourse(): same ordering, legacy video_ref mapping
+     * and dormant-document exclusion. Both reads are bounded by course ids, not document count.
+     *
+     * @param list<int> $courseIds
+     * @return array<int, array<int, CourseVideo>> course id => document id => first registry row
+     */
+    public function findDocumentRowsByCourses(array $courseIds): array {
+        $out = [];
+        foreach (array_chunk(array_values(array_unique($courseIds)), 1000) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('*')
+                ->from($this->getTableName())
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->orderBy('sort_order', 'ASC')
+                ->addOrderBy('id', 'ASC');
+            $rows = $this->findEntities($qb);
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('id', 'course_id')
+                ->from('learning_course_documents')
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)))
+                ->andWhere($qb->expr()->isNotNull('removed_at'));
+            $result = $qb->executeQuery();
+            $removed = [];
+            while ($row = $result->fetch()) {
+                $removed[(int)$row['course_id']][(int)$row['id']] = true;
+            }
+            $result->closeCursor();
+            foreach ($rows as $video) {
+                $courseId = (int)$video->getCourseId();
+                $documentId = self::documentIdOf($video);
+                if ($documentId !== null && !isset($removed[$courseId][$documentId]) && !isset($out[$courseId][$documentId])) {
+                    $out[$courseId][$documentId] = $video;
+                }
+            }
+        }
+        return $out;
+    }
+
     /** The course_documents id of a document row (document_id, or the video_ref of an older row). */
     public static function documentIdOf(CourseVideo $video): ?int {
         if ($video->getSourceType() !== 'document') {

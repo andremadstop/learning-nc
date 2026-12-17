@@ -98,7 +98,7 @@
               <button class="link-btn" @click="goToView('pools')">
                 {{ t('learning', 'Meine Pools') }}
               </button>
-              <button v-if="toolsAvailable" class="link-btn" @click="goToView('werkzeuge')">
+              <button v-if="offerTools" class="link-btn" @click="goToView('werkzeuge')">
                 {{ t('learning', 'Werkzeuge') }}
               </button>
             </div>
@@ -174,7 +174,7 @@
               {{ enrolledCourses[0].title }}
             </span>
           </div>
-          <CourseTimeline v-if="timelineCourseId" :course-id="timelineCourseId" />
+          <CourseTimeline v-if="timelineCourseId" :course-id="timelineCourseId" :exam-date="timelineExamDate" />
         </div>
       </div>
 
@@ -200,6 +200,8 @@ import GlobalFeed from './GlobalFeed.vue'
 import CourseTimeline from './CourseTimeline.vue'
 import CheatSheetExport from './CheatSheetExport.vue'
 import { RECENT_BADGE_LIMIT, earnedAtSeconds, recentEarnedBadges } from '../utils/recentBadges.js'
+import { courseToolIds } from '../utils/toolCatalog.js'
+import { isNoticeCourse } from '../utils/courseView.js'
 
 /** GitHub #101: the ?section= of /dashboard that opens the achievements. */
 export const ACHIEVEMENTS_SECTION = 'achievements'
@@ -218,6 +220,9 @@ export default {
   props: {
     // Codeberg #7: an admin who switched every tool off should not be offered a tools link.
     toolsAvailable: { type: Boolean, default: true },
+    // The admin's tool selection (App.vue enabledTools): with it, the link is offered only when
+    // one of the learner's courses offers a tool (courseToolIds(), the rule of every other view).
+    enabledTools: { type: Array, default: null },
     // GitHub #36: the admin's global gamification switch (App.vue). Off hides the daily
     // challenge, the streak and the level; due cards, the schedule and the feed stay.
     gamificationEnabled: { type: Boolean, default: true },
@@ -228,11 +233,14 @@ export default {
   emits: ['openRemediation', 'openSmartQueue', 'switchView'],
   data() {
     return {
-      loading: false,
+      // true from the first render: the widgets (the tools link among them) wait for the data
+      loading: true,
       queueCount: 0,
       remediationCount: 0,
       maintenanceStats: null,
       enrolledCourses: [],
+      // the learner's courses from GET /api/courses (enrolled, not as instructor), for the tools link
+      learnerCourses: [],
       selectedTimelineCourse: null,
       badges: [],
       badgesLoadFailed: false,
@@ -267,8 +275,21 @@ export default {
       if (this.selectedTimelineCourse) return this.selectedTimelineCourse
       return this.enrolledCourses.length > 0 ? this.enrolledCourses[0].id : null
     },
+    timelineExamDate() {
+      const course = this.enrolledCourses.find((c) => c.id === this.timelineCourseId)
+      return course?.exam_date || ''
+    },
     showTimeline() {
       return this.enrolledCourses.length > 0
+    },
+    offerTools() {
+      if (!this.toolsAvailable) {
+        return false
+      }
+      if (this.learnerCourses.length === 0) {
+        return true
+      }
+      return this.learnerCourses.some((course) => courseToolIds(course, this.enabledTools).length > 0)
     },
     streakCurrent() {
       return this.userState.streak.current_streak || 0
@@ -346,8 +367,11 @@ export default {
     async loadEnrolledCourses() {
       try {
         const r = await axios.get(generateUrl('/apps/learning/api/courses'))
-        const courses = r.data?.courses || r.data || []
-        this.enrolledCourses = Array.isArray(courses) ? courses.filter((c) => !c.is_instructor) : []
+        // GET /api/courses answers {own, enrolled}; the learner's courses are the enrolled ones
+        const enrolled = Array.isArray(r.data?.enrolled) ? r.data.enrolled : []
+        this.learnerCourses = enrolled.filter((c) => c && c.member_role !== 'instructor')
+        // a notice has no schedule
+        this.enrolledCourses = this.learnerCourses.filter((c) => !isNoticeCourse(c))
       } catch (e) { /* optional */ }
     },
 
