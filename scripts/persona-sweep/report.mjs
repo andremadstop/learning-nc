@@ -133,7 +133,9 @@ const freshEyes = {
 writeFileSync(join(RUN, `stations${suffix}.json`), JSON.stringify(freshEyes, null, 2))
 console.log(`report: ${stations.length} stations, ${withFindings.length} with findings → ${join(RUN, `report${suffix}.md`)}`)
 if (DEVICE !== 'desktop') {
-	const phoneFindings = stations.flatMap((s) => s.findings).filter((f) => f.kind.startsWith('mobile-') || (f.kind === 'detector' && /PHONE PROBE/.test(f.detail)))
+	// A station that broke off never reached its screen, so the probe never measured it: on the
+	// phone that counts as a failure too (a control that a phone user cannot tap is an app bug).
+	const phoneFindings = stations.flatMap((s) => s.findings).filter((f) => f.kind.startsWith('mobile-') || f.kind === 'station-error' || (f.kind === 'detector' && /PHONE PROBE/.test(f.detail)))
 	const selfTest = stations.find((s) => s.phoneSelfTest)
 	if (!selfTest) { console.log('phone gate: the probe self-test did not run — the phone result is unproven'); process.exitCode = 1 }
 	if (phoneFindings.length) { console.log(`phone gate: ${phoneFindings.length} phone layout findings (${DEVICE}) — FAIL`); process.exitCode = 1 }

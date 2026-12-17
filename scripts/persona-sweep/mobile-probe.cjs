@@ -40,6 +40,7 @@ function probe(opts) {
 		const s = getComputedStyle(el)
 		const r = el.getBoundingClientRect()
 		return (r.width <= 1 && r.height <= 1) || (s.position === 'absolute' && (s.clip === 'rect(0px, 0px, 0px, 0px)' || s.clipPath === 'inset(50%)'))
+			|| el.classList.contains('hidden-visually') || r.right < -1000 || r.left > 5000
 	}
 	const label = (el) => (el.getAttribute('aria-label') || el.innerText || el.textContent || el.getAttribute('title') || el.getAttribute('placeholder') || '')
 		.replace(/\s+/g, ' ').trim().slice(0, 60)
@@ -52,6 +53,11 @@ function probe(opts) {
 		const ox = getComputedStyle(el).overflowX
 		return (ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1
 	}
+	// A sideways scroll container is only a design when it says so: a tab strip, a wrapper around a
+	// table, code, or a container marked data-scroll-x. overflow-y:auto makes overflow-x compute to
+	// auto as well, so "it can scroll sideways" alone would excuse every vertical panel whose
+	// content runs past the right edge (Andre's pool editor, 2026-12-17).
+	const swipeStrip = (el) => el.matches('[role=tablist], [data-scroll-x], pre, code') || !!el.querySelector(':scope > table, :scope > * > table')
 	const hidesX = (el) => {
 		const ox = getComputedStyle(el).overflowX
 		return ox === 'hidden' || ox === 'clip'
@@ -75,7 +81,11 @@ function probe(opts) {
 	for (const el of all) {
 		const r = el.getBoundingClientRect()
 		// 2./3. outside the screen, or cut off by an ancestor that hides overflow
-		if (r.right > vw + 1 || r.left < -1) {
+		// Entirely outside the screen is an off-canvas drawer (closed navigation, a sidebar slid away),
+		// not content cut off; decoration (aria-hidden, no pointer events, no text) does not count.
+		const offCanvas = r.left >= vw - 1 || r.right <= 1
+		const decoration = el.closest('[aria-hidden=true]') || (getComputedStyle(el).pointerEvents === 'none' && !el.textContent.trim())
+		if (!offCanvas && !decoration && (r.right > vw + 1 || r.left < -1)) {
 			// A deliberate swipe strip is a scroll container INSIDE the app area. The app area and
 			// Nextcloud's containers around it scroll vertically; holding a too wide child there is
 			// the defect, not a design.
@@ -83,7 +93,8 @@ function probe(opts) {
 			let clipper = null
 			for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
 				const inside = root.contains(a) && a !== root
-				if (inside && scrollsX(a)) { holder = a; break }
+				if (inside && scrollsX(a) && swipeStrip(a)) { holder = a; break }
+				if (inside && scrollsX(a)) { add('mobile-overflow', a, `${describe(a)} scrolls sideways: ${a.scrollWidth} px content in ${a.clientWidth} px`); holder = a; break }
 				if ((hidesX(a) || (!inside && scrollsX(a))) && !clipper) clipper = a
 			}
 			// Only the outermost offender per branch: its children stick out because it does.
@@ -161,6 +172,11 @@ function plantDefects(rootSel) {
 		'<div style="overflow:hidden;width:120px"><span style="display:inline-block;width:900px;white-space:nowrap">Selftest clipped</span></div>',
 		'<input type="text" placeholder="Selftest small font" style="font-size:12px">',
 		'<button style="width:16px;height:16px;padding:0;min-height:0;min-width:0">x</button>',
+		// a vertical panel whose content runs past the right edge: must be reported
+		'<div style="height:80px;overflow-y:auto;width:200px"><p style="width:900px;margin:0">Selftest panel overflow</p><p>more</p><p>more</p><p>more</p></div>',
+		// an off-canvas drawer and a tab strip that swipes: must NOT be reported
+		'<nav style="position:fixed;top:0;left:100vw;width:300px;height:100px">Selftest drawer</nav>',
+		'<div role="tablist" style="display:flex;overflow-x:auto;width:200px"><button role="tab" style="flex:0 0 300px;min-height:44px">Selftest swipe tab</button></div>',
 	].join('')
 	root.prepend(box)
 	return 'persona-mobile-selftest'
@@ -178,6 +194,8 @@ function selfTestMisses(findings) {
 	if (!has('mobile-clipped', 'Selftest clipped')) misses.push('content clipped by overflow:hidden')
 	if (!has('mobile-zoom', 'Selftest small font')) misses.push('12 px text field')
 	if (!findings.some((f) => f.kind === 'mobile-tap' && /16 × 16/.test(f.detail))) misses.push('16 × 16 px button')
+	if (!findings.some((f) => f.kind === 'mobile-overflow' && /scrolls sideways/.test(f.detail) && /<div>/.test(f.detail) && !/app-content/.test(f.detail))) misses.push('vertical panel with content past its right edge')
+	if (findings.some((f) => /Selftest drawer|Selftest swipe tab/.test(f.detail))) misses.push('OVER-REPORTS: off-canvas drawer or swipe tab strip reported')
 	return misses
 }
 

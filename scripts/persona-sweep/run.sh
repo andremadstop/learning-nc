@@ -295,7 +295,7 @@ sweep() {
 	# Playwright and its test runner come from app/node_modules (no second install); NODE_PATH lets
 	# the files here resolve @playwright/test from there.
 	(cd "$REPO_ROOT/app" && PERSONA_STATE="$STATE" NODE_PATH="$REPO_ROOT/app/node_modules" PERSONA_WEBKIT_WS="$ws" \
-		npx playwright test -c "$HERE/sweep.config.cjs") || rc=$?
+		npx playwright test -c "$HERE/sweep.config.cjs" "$@") || rc=$?
 	PERSONA_STATE="$STATE" node "$HERE/report.mjs" || rc=$?
 	echo "persona-sweep: report in $run/report.md, fresh-eyes input in $run/stations.json (see $HERE/FRESH-EYES.md)"
 	return "$rc"
@@ -303,7 +303,9 @@ sweep() {
 
 case "$CMD" in
 	up) up ;;
-	sweep) sweep ;;
+	# extra arguments go to playwright test, e.g. --grep 'instructor:'; such a part run writes the
+	# -filtered files like PERSONA_STATIONS, so it never overwrites the full run's report
+	sweep) shift; if [ $# -gt 0 ]; then export PERSONA_STATIONS="${PERSONA_STATIONS:-.}"; fi; sweep "$@" ;;
 	down) down ;;
 	all)
 		[ "${KEEP:-}" = 1 ] || trap 'down || true' EXIT

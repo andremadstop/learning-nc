@@ -309,7 +309,11 @@ async function station(page, rec, name, fn) {
 		await fn()
 		await settle(page)
 	} catch (e) {
-		rec.add('station-error', String(e.message || e).split('\n')[0].slice(0, 300))
+		// first line plus what Playwright waited for and what stood in the way (the call log), so a
+		// click that fails only on the phone names its target and the element covering it
+		const lines = String(e.message || e).split('\n')
+		const why = lines.filter((l) => /waiting for|intercepts pointer|not visible|outside of the viewport|not stable|resolved to/.test(l)).slice(0, 3).map((l) => l.trim())
+		rec.add('station-error', [lines[0], ...why].join(' · ').slice(0, 600))
 	}
 	rec.current.url = shortUrl(page.url())
 	await checkPage(page, rec).catch((e) => rec.add('station-error', 'page check failed: ' + e.message))
@@ -969,13 +973,20 @@ test('learner passes both exams, opens, prints and downloads the certificate', a
 		await page.emulateMedia({ media: 'print' })
 		await page.screenshot({ path: path.join(SHOTS, 'guide-certificate-print.png'), fullPage: true })
 		// GitHub #80: the page size the stylesheet asks for (A4 landscape), as Chrome's print dialog uses it
-		await page.pdf({ path: path.join(DOWNLOADS, 'certificate-print.pdf'), preferCSSPageSize: true, printBackground: true })
+		// page.pdf exists in headless Chromium only; the phone run (WebKit) leaves the printed PDF to
+		// the desktop run and to scripts/pdf-gate.sh, which prints in WebKit on a phone too.
+		if (PHONE) (rec.current.notes ||= []).push('print PDF: not applicable in WebKit (desktop run and pdf-gate.sh cover it)')
+		else {
+			await page.pdf({ path: path.join(DOWNLOADS, 'certificate-print.pdf'), preferCSSPageSize: true, printBackground: true })
+			const pdfSize = fs.statSync(path.join(DOWNLOADS, 'certificate-print.pdf')).size
+			if (pdfSize < 5000) rec.add('print', `printed PDF is only ${pdfSize} bytes`)
+		}
 		await page.emulateMedia({ media: 'screen' })
-		const pdfSize = fs.statSync(path.join(DOWNLOADS, 'certificate-print.pdf')).size
-		if (pdfSize < 5000) rec.add('print', `printed PDF is only ${pdfSize} bytes`)
 		// C10: in Nextcloud (html absolute, body fixed) the named A4-landscape page was dropped (Letter portrait)
-		const paper = (execFileSync('pdfinfo', [path.join(DOWNLOADS, 'certificate-print.pdf')], { encoding: 'utf8' }).match(/Page size:\s+([\d.]+) x ([\d.]+)/) || []).slice(1).map((v) => Math.round(Number(v)))
-		if (paper[0] !== 842 || paper[1] !== 595) rec.add('print', `the printed certificate is ${paper.join(' × ')} pt, not A4 landscape (842 × 595) (#80)`)
+		if (!PHONE) {
+			const paper = (execFileSync('pdfinfo', [path.join(DOWNLOADS, 'certificate-print.pdf')], { encoding: 'utf8' }).match(/Page size:\s+([\d.]+) x ([\d.]+)/) || []).slice(1).map((v) => Math.round(Number(v)))
+			if (paper[0] !== 842 || paper[1] !== 595) rec.add('print', `the printed certificate is ${paper.join(' × ')} pt, not A4 landscape (842 × 595) (#80)`)
+		}
 	})
 	await station(page, rec, 'Certificate: download', async () => {
 		// GitHub #95: the JSON file sits behind a closed "Technical details" disclosure
@@ -2667,6 +2678,12 @@ test('certificate presentation: backgrounds, PDF, technical details (#93, #94, #
 			if (look.adjust !== 'exact') rec.add('print', `the background layer prints with print-color-adjust "${look.adjust}" (browsers drop it unless "exact")`)
 		}
 		const file = path.join(DOWNLOADS, 'certificate-background-print.pdf')
+		if (PHONE) {
+			await page.emulateMedia({ media: 'screen' })
+			;(rec.current.notes ||= []).push('print PDF: not applicable in WebKit (desktop run and pdf-gate.sh cover it)')
+			await page.evaluate(() => { document.getElementById('learning-certificate-print-root')?.remove(); document.documentElement.classList.remove('learning-certificate-printing') })
+			return
+		}
 		await page.pdf({ path: file, preferCSSPageSize: true, printBackground: true })
 		await page.emulateMedia({ media: 'screen' })
 		const m = pdfFacts(file)
