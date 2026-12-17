@@ -16,6 +16,11 @@
 #                     PERSONA_STATIONS=<regex>  `sweep`: only these stations (findings-filtered.json,
 #                                       report-filtered.md, stations-filtered.json, shots-filtered/)
 #                     PERSONA_DEBUG=1   `sweep`: log every button the click-through finds
+#                     PERSONA_DEVICE=iphone|iphone-se  `sweep`: every station on that phone in WebKit
+#                                       (Safari's engine) with the phone layout probe
+#                                       (mobile-probe.cjs: sideways scroll, cut-off content, control
+#                                       text that does not fit, tap targets, iOS zoom); results in
+#                                       gamification-<mode>-<device>/, any phone finding fails
 #                     PERSONA_OUT=<dir> `up`/`down`: state and seed of the instance there instead of out/ (used by
 #                                       scripts/screenshots, so that its instance and a persona run
 #                                       never share a state file)
@@ -234,11 +239,45 @@ up() {
 	echo "persona-sweep: up at $url (state in $STATE)"
 }
 
+# The phone run's WebKit: Playwright's WebKit build links against Ubuntu's libraries (libicu74,
+# libflite1), which this host does not have, so it runs in Playwright's container and only serves
+# the browser (run-server, host network), exactly as scripts/pdf-gate.sh does. Same pinned image,
+# this checkout's playwright-core and the WebKit revision it asks for, read only.
+WEBKIT_IMAGE="${PERSONA_WEBKIT_IMAGE:-mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27}"
+webkit_server() {
+	local modules revision browsers webkit
+	modules="$(realpath "$REPO_ROOT/app/node_modules")"
+	revision="$(node -e "const b=require('$modules/playwright-core/browsers.json').browsers.find(x=>x.name==='webkit');process.stdout.write(b.revision)")"
+	browsers="${PLAYWRIGHT_BROWSERS_PATH:-$HOME/.cache/ms-playwright}"
+	webkit="$browsers/webkit-$revision"
+	[ -x "$webkit/pw_run.sh" ] || { echo "persona-sweep: WebKit $revision missing in $browsers — run: (cd app && npx playwright install webkit)" >&2; exit 1; }
+	WEBKIT_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
+	WEBKIT_NAME="learning-persona-webkit-$$"
+	# replaces the `all` trap, so it repeats its teardown
+	trap 'docker rm -f "$WEBKIT_NAME" >/dev/null 2>&1 || true; if [ "$CMD" = all ] && [ "${KEEP:-}" != 1 ]; then down || true; fi' EXIT
+	docker run -d --rm --name "$WEBKIT_NAME" --network host --init \
+		-v "$modules:/pw/node_modules:ro" \
+		-v "$webkit:/ms-playwright/webkit-$revision:ro" \
+		-e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+		"$WEBKIT_IMAGE" node /pw/node_modules/playwright-core/cli.js run-server --host 127.0.0.1 --port "$WEBKIT_PORT" >/dev/null
+	for _ in $(seq 1 60); do
+		docker logs "$WEBKIT_NAME" 2>&1 | grep -q 'Listening on' && return 0
+		docker inspect "$WEBKIT_NAME" >/dev/null 2>&1 || { echo "persona-sweep: the WebKit container stopped" >&2; exit 1; }
+		sleep 0.5
+	done
+	echo "persona-sweep: the WebKit server did not start" >&2; docker logs "$WEBKIT_NAME" >&2; exit 1
+}
+
 sweep() {
 	[ -f "$STATE" ] || { echo "persona-sweep: no instance — run '$0 up' first" >&2; exit 2; }
 	local mode run
 	mode="$(sed -n "s/^GAMIFICATION='\(.*\)'$/\1/p" "$STATE")"
 	run="$OUT/gamification-${mode:-off}"
+	case "${PERSONA_DEVICE:-desktop}" in
+		desktop) ;;
+		iphone|iphone-se) run="$run-$PERSONA_DEVICE" ;;
+		*) echo "PERSONA_DEVICE must be desktop, iphone or iphone-se" >&2; exit 2 ;;
+	esac
 	if [ -n "${PERSONA_STATIONS:-}" ]; then
 		rm -rf -- "$run/shots-filtered" "$run/findings-filtered.json" "$run/report-filtered.md" "$run/stations-filtered.json"
 		mkdir -p "$run/shots-filtered"
@@ -248,10 +287,14 @@ sweep() {
 	fi
 	rm -rf -- "$OUT/auth" "$OUT/pw-results"
 	mkdir -p "$OUT/auth" "$run/downloads"
-	local rc=0
+	local rc=0 ws=""
+	if [ "${PERSONA_DEVICE:-desktop}" != desktop ]; then
+		webkit_server
+		ws="ws://127.0.0.1:$WEBKIT_PORT/"
+	fi
 	# Playwright and its test runner come from app/node_modules (no second install); NODE_PATH lets
 	# the files here resolve @playwright/test from there.
-	(cd "$REPO_ROOT/app" && PERSONA_STATE="$STATE" NODE_PATH="$REPO_ROOT/app/node_modules" \
+	(cd "$REPO_ROOT/app" && PERSONA_STATE="$STATE" NODE_PATH="$REPO_ROOT/app/node_modules" PERSONA_WEBKIT_WS="$ws" \
 		npx playwright test -c "$HERE/sweep.config.cjs") || rc=$?
 	PERSONA_STATE="$STATE" node "$HERE/report.mjs" || rc=$?
 	echo "persona-sweep: report in $run/report.md, fresh-eyes input in $run/stations.json (see $HERE/FRESH-EYES.md)"

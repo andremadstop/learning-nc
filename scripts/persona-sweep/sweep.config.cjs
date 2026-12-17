@@ -3,6 +3,8 @@
 const { defineConfig } = require('@playwright/test')
 const path = require('path')
 
+const phone = (process.env.PERSONA_DEVICE || 'desktop') !== 'desktop'
+
 module.exports = defineConfig({
 	testDir: __dirname,
 	testMatch: /persona\.sweep\.cjs$/,
@@ -19,7 +21,11 @@ module.exports = defineConfig({
 		acceptDownloads: true,
 		actionTimeout: 10_000,
 		navigationTimeout: 30_000,
-		// --lang: native widgets (date inputs) follow the browser UI language, not the page locale.
-		launchOptions: { executablePath: process.env.PERSONA_CHROMIUM || '/usr/bin/chromium', args: ['--lang=en-GB'] },
+		// A phone run (PERSONA_DEVICE=iphone|iphone-se) uses Playwright's WebKit, the engine of Safari
+		// on the iPhone (cd app && npx playwright install webkit). The desktop run stays on the
+		// system Chromium; --lang: native widgets (date inputs) follow the browser UI language.
+		...(phone
+			? { browserName: 'webkit', ...(process.env.PERSONA_WEBKIT_WS ? { connectOptions: { wsEndpoint: process.env.PERSONA_WEBKIT_WS } } : {}) }
+			: { launchOptions: { executablePath: process.env.PERSONA_CHROMIUM || '/usr/bin/chromium', args: ['--lang=en-GB'] } }),
 	},
 })

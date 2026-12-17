@@ -14,6 +14,15 @@ const { execFileSync } = require('child_process')
 const fs = require('fs')
 const path = require('path')
 const { expectedReason, axeFindings, stationText, pickAnswerIndex, REFUSED_LOGO_STATION, REFUSED_BACKGROUND_STATION, ACHIEVEMENT_LINK_STATION, DEAD_LINK_STATION_PREFIX } = require('./lib.cjs')
+const mobileProbe = require('./mobile-probe.cjs')
+
+// PERSONA_DEVICE=iphone|iphone-se: every station on that phone (WebKit, set in sweep.config.cjs)
+// with the phone layout probe (mobile-probe.cjs); results in gamification-<mode>-<device>/.
+const DEVICE = process.env.PERSONA_DEVICE || 'desktop'
+if (DEVICE !== 'desktop' && !mobileProbe.DEVICES[DEVICE]) throw new Error(`PERSONA_DEVICE must be desktop, ${Object.keys(mobileProbe.DEVICES).join(', ')}`)
+const PHONE = DEVICE === 'desktop' ? null : mobileProbe.DEVICES[DEVICE]
+const { name: _phoneName, ...PHONE_CONTEXT } = PHONE || {}
+const DEVICE_CONTEXT = PHONE ? PHONE_CONTEXT : { viewport: { width: 1400, height: 900 } }
 
 const state = {}
 for (const line of fs.readFileSync(process.env.PERSONA_STATE, 'utf8').split('\n')) {
@@ -21,7 +30,7 @@ for (const line of fs.readFileSync(process.env.PERSONA_STATE, 'utf8').split('\n'
 	if (m) state[m[1]] = m[2]
 }
 const OUT = path.join(__dirname, 'out')
-const RUN = path.join(OUT, `gamification-${state.GAMIFICATION === 'on' ? 'on' : 'off'}`)
+const RUN = path.join(OUT, `gamification-${state.GAMIFICATION === 'on' ? 'on' : 'off'}${PHONE ? '-' + DEVICE : ''}`)
 const DOWNLOADS = path.join(RUN, 'downloads')
 const AUTH = path.join(OUT, 'auth')
 // A filtered run (PERSONA_STATIONS) writes its own findings and screenshots and leaves the full
@@ -101,7 +110,16 @@ class Recorder {
 			if (/^Failed to load resource/.test(text) && !isAppUrl(m.location()?.url || '')) return
 			this.add('console', text.replace(/\s+/g, ' ').slice(0, 300))
 		})
-		page.on('pageerror', (e) => this.add('pageerror', String(e.message || e).slice(0, 300)))
+		// WebKit reports a ResizeObserver that settles in a second pass as an uncaught error; Chromium
+		// stays silent about the same benign loop (spec: "undelivered notifications"). Not the app's.
+		page.on('pageerror', (e) => {
+			const msg = String(e.message || e)
+			if (/^ResizeObserver loop/.test(msg)) return
+			// WebKit names a request it cancels on navigation ("… due to access control checks");
+			// Nextcloud's notifications app polls in the header. Core's request, not the app's.
+			if (/\/apps\/notifications\/.*access control checks/.test(msg)) return
+			this.add('pageerror', msg.slice(0, 300))
+		})
 	}
 
 	begin(name) {
@@ -174,6 +192,11 @@ async function checkPage(page, rec) {
 	if (res.mainTextLength < 40) rec.add('empty', `main area has only ${res.mainTextLength} characters: "${res.mainText}"`)
 	rec.current.text = stationText(res.visibleText)
 	for (const f of await runAxe(page)) rec.add(f.kind, f.detail)
+	if (PHONE) {
+		const m = await page.evaluate(mobileProbe.probe, { root: '#app-content', max: 40 })
+		for (const f of m.findings) rec.add(f.kind, f.detail)
+		rec.current.phone = { viewport: m.viewport, controlsUnder44px: m.small44 }
+	}
 }
 
 /**
@@ -355,7 +378,7 @@ async function clickAll(page, rec, reenter) {
 // ---------------------------------------------------------------- navigation
 async function login(browser, persona, { studentView = false, contextOptions = {} } = {}) {
 	const user = persona.replace(/-.*/, '')
-	const context = await browser.newContext({ acceptDownloads: true, locale: 'en-GB', timezoneId: 'Europe/London', viewport: { width: 1400, height: 900 }, ...contextOptions })
+	const context = await browser.newContext({ acceptDownloads: true, locale: 'en-GB', timezoneId: 'Europe/London', ...DEVICE_CONTEXT, ...contextOptions })
 	await context.addInitScript(({ studentView }) => {
 		try {
 			if (studentView) localStorage.setItem('learning:view-as-student', 'yes')
@@ -781,6 +804,18 @@ test('learner passes both exams, opens, prints and downloads the certificate', a
 		rec.current.axeSelfTest = broken.length ? `CONTRAST CHECK BROKEN: not reported: ${broken.join(', ')}` : 'contrast check works'
 		if (broken.length) rec.add('detector', rec.current.axeSelfTest)
 	})
+	// Same for the phone probe: one planted defect of each kind must come out, then the fixture goes.
+	if (PHONE) {
+		await station(page, rec, 'Detector self-test: phone layout', async () => {
+			await openApp(page)
+			const id = await page.evaluate(mobileProbe.plantDefects, '#app-content')
+			const m = await page.evaluate(mobileProbe.probe, { root: '#app-content', max: 200 })
+			await page.evaluate((id) => document.getElementById(id)?.remove(), id)
+			const misses = mobileProbe.selfTestMisses(m.findings)
+			rec.current.phoneSelfTest = misses.length ? `PHONE PROBE BROKEN: not reported: ${misses.join(', ')}` : 'phone probe works'
+			if (misses.length) rec.add('detector', rec.current.phoneSelfTest)
+		})
+	}
 	const enterExamTab = async () => {
 		await openMegaTab(page, 'Learning space')
 		await page.locator('.lernraum-subnav button').filter({ hasText: 'Exam' }).first().click()
@@ -1225,7 +1260,7 @@ test('learner practises the media question: hint, intro, feedback, dialog', asyn
 			await page.screenshot({ path: path.join(SHOTS, 'media-question-reduced-motion-phone.png') })
 		} finally {
 			await page.emulateMedia({ reducedMotion: null })
-			await page.setViewportSize({ width: 1400, height: 900 })
+			await page.setViewportSize(DEVICE_CONTEXT.viewport)
 		}
 	})
 	await station(page, rec, 'Question card with intro: "Sounds" on, right answer gives the "Pling" (#66)', async () => {
@@ -1449,7 +1484,7 @@ test('learner practises the media question: hint, intro, feedback, dialog', asyn
 			await walk([flow.questions[1], flow.questions[0]])
 			await page.screenshot({ path: path.join(SHOTS, 'media-question-second.png') })
 		} finally {
-			await page.setViewportSize({ width: 1400, height: 900 })
+			await page.setViewportSize(DEVICE_CONTEXT.viewport)
 		}
 	})
 	await prefsCall({ autoplay: false, sounds: 'auto' }).catch(() => {})
@@ -2010,7 +2045,7 @@ test('public: certificate verification page, light and dark, dark and light prim
 			occ('theming:config', 'primary_color', v.primary)
 			occ('theming:config', 'background', 'backgroundColor')
 			occ('theming:config', 'background_color', v.primary)
-			const context = await browser.newContext({ locale: 'en-GB', colorScheme: v.scheme, viewport: { width: 1400, height: 900 } })
+			const context = await browser.newContext({ locale: 'en-GB', colorScheme: v.scheme, ...DEVICE_CONTEXT })
 			const page = await context.newPage()
 			rec.attach(page)
 			for (const [what, url] of pages) {
@@ -2060,6 +2095,8 @@ test('public: certificate verification page, light and dark, dark and light prim
 							window.scrollTo(0, 0)
 						})
 					}
+					// back to the run's device, so the station's own checks see the device of this run
+					await page.setViewportSize(DEVICE_CONTEXT.viewport)
 				})
 			}
 			flush()
@@ -3326,7 +3363,7 @@ test('instructor: empty course, view-only pool, pool search, archive confirmatio
 				}
 				await input.fill('')
 			} finally {
-				await page.setViewportSize({ width: 1400, height: 900 })
+				await page.setViewportSize(DEVICE_CONTEXT.viewport)
 			}
 		})
 	}
@@ -3532,7 +3569,7 @@ test('instructor: weak questions with a long question, phone width (#96)', async
 			}
 			await page.screenshot({ path: path.join(SHOTS, 'weak-questions-long-phone.png'), fullPage: true })
 		} finally {
-			await page.setViewportSize({ width: 1400, height: 900 })
+			await page.setViewportSize(DEVICE_CONTEXT.viewport)
 		}
 	})
 	// .rate-yellow was #e6a817, about 2.1:1 on white. The seed's weak questions are all failed
@@ -3950,7 +3987,7 @@ test('notice: assign, open before confirm, on time in the report and the CSV, Ar
 				await page.screenshot({ path: path.join(SHOTS, 'notice-learner-ar-390.png'), fullPage: true })
 			} finally {
 				occRun('user:setting', 'learner1', 'core', 'lang', 'en')
-				await page.setViewportSize({ width: 1400, height: 900 })
+				await page.setViewportSize(DEVICE_CONTEXT.viewport)
 			}
 		})
 		flush()
@@ -4019,7 +4056,7 @@ test('notice: assign, open before confirm, on time in the report and the CSV, Ar
 				await page.screenshot({ path: path.join(SHOTS, 'notice-instructor-ar-390.png'), fullPage: true })
 			} finally {
 				occRun('user:setting', 'instructor', 'core', 'lang', 'en')
-				await page.setViewportSize({ width: 1400, height: 900 })
+				await page.setViewportSize(DEVICE_CONTEXT.viewport)
 			}
 		})
 		flush()

@@ -13,7 +13,10 @@ for (const line of readFileSync(process.env.PERSONA_STATE, 'utf8').split('\n')) 
 	if (m && !/PASS/.test(m[1])) state[m[1]] = m[2] // passwords never reach the report
 }
 const mode = state.GAMIFICATION === 'on' ? 'on' : 'off'
-const RUN = join(OUT, `gamification-${mode}`)
+// PERSONA_DEVICE=iphone|iphone-se: the phone run (persona.sweep.cjs), its own folder; any phone
+// layout finding fails the report (exit 1), so the run blocks a release like a red test.
+const DEVICE = process.env.PERSONA_DEVICE || 'desktop'
+const RUN = join(OUT, `gamification-${mode}${DEVICE === 'desktop' ? '' : '-' + DEVICE}`)
 const suffix = process.env.PERSONA_STATIONS ? '-filtered' : ''
 const findingsFile = join(RUN, `findings${suffix}.json`)
 const stations = existsSync(findingsFile) ? JSON.parse(readFileSync(findingsFile, 'utf8')) : []
@@ -40,6 +43,9 @@ const KINDS = {
 	'logo-library': 'Certificate logo library', tickets: 'Technical tickets',
 	guidance: 'Next step in the course (#92)', cycle: 'Certification cycle (#84)', attempts: 'Exam attempts (#87)',
 	notification: 'Notification', csv: 'CSV export', scroll: 'Scrolling', contrast: 'Contrast', 'dead-link': 'Dead link',
+	'mobile-overflow': 'Phone: page scrolls sideways', 'mobile-offscreen': 'Phone: element past the screen edge',
+	'mobile-clipped': 'Phone: content cut off at the side', 'mobile-truncated': 'Phone: control text does not fit',
+	'mobile-tap': 'Phone: tap target under 24 × 24 px', 'mobile-zoom': 'Phone: text field under 16 px (iOS zooms in)',
 }
 const esc = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ')
 
@@ -126,3 +132,10 @@ const freshEyes = {
 }
 writeFileSync(join(RUN, `stations${suffix}.json`), JSON.stringify(freshEyes, null, 2))
 console.log(`report: ${stations.length} stations, ${withFindings.length} with findings → ${join(RUN, `report${suffix}.md`)}`)
+if (DEVICE !== 'desktop') {
+	const phoneFindings = stations.flatMap((s) => s.findings).filter((f) => f.kind.startsWith('mobile-') || (f.kind === 'detector' && /PHONE PROBE/.test(f.detail)))
+	const selfTest = stations.find((s) => s.phoneSelfTest)
+	if (!selfTest) { console.log('phone gate: the probe self-test did not run — the phone result is unproven'); process.exitCode = 1 }
+	if (phoneFindings.length) { console.log(`phone gate: ${phoneFindings.length} phone layout findings (${DEVICE}) — FAIL`); process.exitCode = 1 }
+	else if (selfTest) console.log(`phone gate: no phone layout findings (${DEVICE}), self-test: ${selfTest.phoneSelfTest}`)
+}
