@@ -4610,5 +4610,7 @@ OC.L10N.register(
     "Try again" : "حاول مرة أخرى",
     "Submit without these answers" : "إرسال من دون هذه الإجابات",
     "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "تعذّر حفظ إجاباتك غير المرسلة في هذا المتصفح. إذا عدت الآن، فستُفقد.",
+    "The tutor is no longer available in this course. The session has ended." : "لم يعد المعلّم الخصوصي متاحًا في هذه الدورة. انتهت الجلسة.",
+    "This tutor session has ended. You can start a new one." : "انتهت جلسة المعلّم الخصوصي هذه. يمكنك بدء جلسة جديدة.",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

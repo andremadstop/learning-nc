@@ -683,7 +683,13 @@ class LeitnerService {
             throw new \Exception('Item not found');
         }
         $poolId = (int)$item['pool_id'];
+        // Same guards as answerQuestion(): a self-assessment schedules a review just the same,
+        // so a card of an unreachable or locked pool takes none.
+        if (!$this->hasPoolAccess($poolId, $userId)) {
+            throw new \Exception('Item not found');
+        }
         $this->assertLeitnerOpen($poolId, $userId);
+        $this->assertNotLockedWithoutCourse(null, $poolId, $userId);
         if (ExamLock::isActiveOnPool($this->db, $poolId, $userId)) {
             throw new ForbiddenException('Self-assessment is unavailable during an active exam');
         }
@@ -700,6 +706,10 @@ class LeitnerService {
     public function ensureItem(string $userId, int $poolId, int $questionId): int {
         // Optional only for existing hand-built services; never bypass access without it.
         if ($this->questionService === null || !$this->questionService->hasPoolAccess($poolId, $userId)) {
+            throw new ForbiddenException('Pool not found or no access');
+        }
+        // No course id here: a pool behind outstanding required pools gets no new card either.
+        if ($this->isLockedByRequiredPoolsWithoutCourse($poolId, $userId)) {
             throw new ForbiddenException('Pool not found or no access');
         }
         // Do not let an accessible pool authorize an unrelated question, even for an existing item.

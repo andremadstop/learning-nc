@@ -184,14 +184,48 @@ final class LeitnerTutorReviewTest extends TestCase {
         $this->shares->method('findByPoolAndUser')->willReturn(null);
         $this->courses->expects($this->once())->method('isPoolModeClosedByCourses')
             ->with(5, 'alice', 'leitner', null)->willReturn(true);
-        $db = new FakeDbConnection([$this->row($this->item())]);
+        // Item, then the course-access lookup (reached through a course).
+        $db = new FakeDbConnection([$this->row($this->item()), $this->row(['id' => 1])]);
         $this->expectNoReviewEffects();
         $this->expectException(CourseModeClosedException::class);
         try {
             $this->service($db)->recordSelfRatedReview(77, 'alice', 2);
         } finally {
             $this->assertReadOnly($db);
-            $this->assertCount(1, $db->issuedBuilders);
+            $this->assertCount(2, $db->issuedBuilders);
+        }
+    }
+
+    public function testSelfAssessmentOnAPoolNoLongerReachableIsItemNotFound(): void {
+        // Membership or share withdrawn after the card was made: same guard as answerQuestion().
+        $this->pools->method('find')->willThrowException(new DoesNotExistException('not owner'));
+        $this->shares->method('findByPoolAndUser')->willReturn(null);
+        $db = new FakeDbConnection([$this->row($this->item()), $this->row(false)]);
+        $this->expectNoReviewEffects();
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Item not found');
+        try {
+            $this->service($db)->recordSelfRatedReview(77, 'alice', 2);
+        } finally {
+            $this->assertReadOnly($db);
+            $this->assertCount(2, $db->issuedBuilders);
+        }
+    }
+
+    public function testSelfAssessmentOnAPoolBehindOutstandingRequiredPoolsIsRefused(): void {
+        $this->pools->method('find')->willThrowException(new DoesNotExistException('not owner'));
+        $this->shares->method('findByPoolAndUser')->willReturn(null);
+        $this->courses->method('isPoolModeClosedByCourses')->willReturn(false);
+        $this->courses->expects($this->atLeastOnce())->method('isPoolLockedByRequiredPools')->with(5, 'alice')->willReturn(true);
+        $db = new FakeDbConnection([$this->row($this->item()), $this->row(['id' => 1])]);
+        $this->expectNoReviewEffects();
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('Required pools must be completed first');
+        try {
+            $this->service($db)->recordSelfRatedReview(77, 'alice', 2);
+        } finally {
+            $this->assertReadOnly($db);
+            $this->assertCount(2, $db->issuedBuilders);
         }
     }
 
@@ -263,6 +297,32 @@ final class LeitnerTutorReviewTest extends TestCase {
             $this->assertSame([], $db->issuedBuilders);
             $this->assertReadOnly($db);
         }
+    }
+
+    public function testEnsureItemRefusesAPoolBehindOutstandingRequiredPools(): void {
+        // The tutor's next_card has no course id: a pool reachable only through a course that
+        // still locks it must not get a card.
+        $this->questions->method('hasPoolAccess')->with(5, 'alice')->willReturn(true);
+        $this->pools->method('find')->willThrowException(new DoesNotExistException('not owner'));
+        $this->shares->method('findByPoolAndUser')->willReturn(null);
+        $this->courses->expects($this->once())->method('isPoolLockedByRequiredPools')->with(5, 'alice')->willReturn(true);
+        $db = new FakeDbConnection();
+        $this->expectException(ForbiddenException::class);
+        try {
+            $this->service($db)->ensureItem('alice', 5, 10);
+        } finally {
+            $this->assertSame([], $db->issuedBuilders);
+            $this->assertReadOnly($db);
+        }
+    }
+
+    public function testEnsureItemKeepsADirectlySharedPoolOpenDespiteACourseLock(): void {
+        $this->questions->method('hasPoolAccess')->willReturn(true);
+        $this->pools->method('find')->willThrowException(new DoesNotExistException('not owner'));
+        $this->shares->method('findByPoolAndUser')->willReturn(new \OCA\Learning\Db\PoolShare());
+        $this->courses->expects($this->never())->method('isPoolLockedByRequiredPools');
+        $db = new FakeDbConnection([$this->row(['id' => 10]), $this->row(['id' => 77])]);
+        $this->assertSame(77, $this->service($db)->ensureItem('alice', 5, 10));
     }
 
     public function testEnsureItemRejectsAQuestionOutsideTheAuthorizedPool(): void {

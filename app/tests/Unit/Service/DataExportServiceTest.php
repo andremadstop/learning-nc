@@ -688,4 +688,101 @@ class DataExportServiceTest extends TestCase {
         $this->assertNull($answers[4]['response'], 'unreadable stored input is left out, not an error');
         $this->assertStringContainsString('My own answer', (string)json_encode($answers));
     }
+
+    /**
+     * Tutor data during a running counting exam on pool 42: the replayed check_answer result
+     * (correct_keys, explanation), the verdict payload and the misconception note would hand out
+     * the answer key of the exam pool. Session 10 worked on question 101 of pool 42: its events
+     * lose result and verdict keys, its tallies and summary are withheld. Session 11 worked on
+     * pool 43 only and keeps everything; so does the misconception on question 201.
+     */
+    public function testTheTutorExportWithholdsSolutionsAndVerdictsOfAPoolWithARunningExam(): void {
+        $session = static fn(int $id): array => [
+            'id' => $id, 'course_id' => 7, 'pool_id' => null, 'mode' => 'walk', 'focus_key' => null, 'channel' => 'text',
+            'status' => 'closed', 'phase' => 'summary', 'current_question_id' => null, 'current_item_id' => null,
+            'current_format' => null, 'option_order' => null, 'item_issued_at' => null, 'attempts_on_item' => 0,
+            'hints_used' => 1, 'confidence' => null, 'cards_done' => 1, 'cards_first_try' => 1, 'sure_total' => 1,
+            'sure_correct' => 1, 'new_in_session' => 0, 'recent_json' => '[{"qid":101,"correct":true}]', 'consent_epoch' => 1,
+            'goal_json' => null, 'summary_json' => '{"first_try":1}', 'locked_reason' => null,
+            'started_at' => 1700000000, 'last_activity_at' => 1700000050, 'ended_at' => 1700000060,
+        ];
+        $event = static fn(int $sessionId, int $seq, string $type, ?int $questionId, ?int $poolId, string $payload, ?string $result): array => [
+            'session_id' => $sessionId, 'type' => $type, 'seq' => $seq, 'question_id' => $questionId,
+            'question_pool_id' => $poolId, 'payload_json' => $payload, 'result_json' => $result, 'created_at' => 1700000000 + $seq,
+        ];
+        $check = '{"correct":true,"correct_keys":["B"],"why_correct":"B is right","explanation":"Because","key_takeaway":"B"}';
+        $sessionsOnPoolQueries = [];
+        $db = $this->routedDb(static function (string $table, FakeQueryBuilder $qb) use ($session, $event, $check, &$sessionsOnPoolQueries): array {
+            if ($table === 'learning_sessions') {
+                // only the running-exam lookup: a counting exam runs on pool 42
+                return in_array('id', $qb->selects, true) ? [] : [['pool_id' => 42, 'started_at' => time() - 60, 'time_limit_seconds' => null]];
+            }
+            if ($table === 'learning_tutor_sessions') {
+                return [$session(10), $session(11)];
+            }
+            if ($table === 'learning_tutor_events') {
+                if ($qb->selects === ['e.session_id']) {
+                    $sessionsOnPoolQueries[] = $qb->andWhereCalls;
+                    return [['session_id' => 10]];
+                }
+                return [
+                    $event(10, 1, 'answer_checked', 101, 42, '{"correct":true,"rating":3,"confidence":"sure","chosen_ids":[5]}', $check),
+                    $event(10, 2, 'hint', 101, 42, '{"level":3,"kind":"eliminate"}', '{"level":3,"kind":"eliminate","eliminated":"A"}'),
+                    $event(10, 3, 'turn', 101, 42, '{"move":"explain_after_wrong"}', null),
+                    $event(10, 4, 'session_ended', null, null, '{"cards":1,"first_try":1}', null),
+                    $event(11, 1, 'answer_checked', 201, 43, '{"correct":true,"rating":3,"confidence":"sure","chosen_ids":[7]}', $check),
+                ];
+            }
+            if ($table === 'learning_tutor_miscon') {
+                $miscon = static fn(int $id, int $questionId, int $poolId): array => [
+                    'id' => $id, 'course_id' => 7, 'concept_key' => 'dns_tcp', 'concept_hash' => 'h', 'question_id' => $questionId,
+                    'question_pool_id' => $poolId, 'option_position' => 2, 'source' => 'option_feedback',
+                    'note' => 'DNS uses TCP for zone transfers', 'seen_count' => 1, 'first_seen' => 1700000020,
+                    'last_seen' => 1700000020, 'resolved_at' => 1700000030, 'correct_streak' => 2,
+                ];
+                return [$miscon(1, 101, 42), $miscon(2, 201, 43)];
+            }
+            return [];
+        });
+        $result = $this->makeService([], db: $db)->exportForUser(self::USER);
+
+        $this->assertSame([[['type' => 'in', 'left' => 'q.pool_id', 'right' => ['value' => [42], 'type' => \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY]]]],
+            $sessionsOnPoolQueries, 'the sessions on the running exam pool are looked up once, by question pool');
+
+        $sessions = array_column($result['tutor_sessions'], null, 'id');
+        foreach (['cards_first_try', 'sure_correct', 'recent_json', 'summary_json'] as $key) {
+            $this->assertArrayHasKey($key, $sessions[10]);
+            $this->assertNull($sessions[10][$key], $key . ' of the session on the exam pool');
+        }
+        $this->assertSame(1, $sessions[10]['cards_done']);
+        $this->assertSame(1, $sessions[11]['cards_first_try']);
+        $this->assertSame('[{"qid":101,"correct":true}]', $sessions[11]['recent_json']);
+        $this->assertSame('{"first_try":1}', $sessions[11]['summary_json']);
+
+        $events = $result['tutor_events'];
+        $this->assertCount(5, $events);
+        $this->assertSame(['confidence' => 'sure'], $events[0]['payload']);
+        $this->assertNull($events[0]['result']);
+        $this->assertSame(['level' => 3, 'kind' => 'eliminate'], $events[1]['payload']);
+        $this->assertNull($events[1]['result']);
+        // the director's move (explain_after_wrong vs reinforce) tells right from wrong as well
+        $this->assertSame([], $events[2]['payload']);
+        $this->assertSame(['cards' => 1], $events[3]['payload']);
+        $exported = (string)json_encode(array_slice($events, 0, 4));
+        foreach (['correct_keys', 'why_correct', 'explanation', 'key_takeaway', 'chosen_ids', 'eliminated', 'first_try', 'explain_after_wrong'] as $leak) {
+            $this->assertStringNotContainsString($leak, $exported);
+        }
+        $this->assertSame(['correct' => true, 'rating' => 3, 'confidence' => 'sure', 'chosen_ids' => [7]], $events[4]['payload']);
+        $this->assertSame(['B'], $events[4]['result']['correct_keys']);
+
+        $miscon = array_column($result['tutor_misconceptions'], null, 'id');
+        foreach (['option_position', 'note', 'resolved_at', 'correct_streak'] as $key) {
+            $this->assertArrayHasKey($key, $miscon[1]);
+            $this->assertNull($miscon[1][$key], $key . ' of the misconception on the exam pool');
+        }
+        $this->assertSame('dns_tcp', $miscon[1]['concept_key']);
+        $this->assertSame(2, $miscon[2]['option_position']);
+        $this->assertSame('DNS uses TCP for zone transfers', $miscon[2]['note']);
+        $this->assertSame(2, $miscon[2]['correct_streak']);
+    }
 }

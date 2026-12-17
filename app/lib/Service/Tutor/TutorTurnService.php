@@ -66,6 +66,10 @@ class TutorTurnService {
             // A message that is clearly an answer ("ich tippe auf B") wins over the hint words in it.
             $card = $this->card($uid, $s);
             $answer = $this->parseAnswer($message, $card['options'] ?? [], ($card['type'] ?? '') === 'multi');
+            if ($answer === null) {
+                // "sicher" after "How sure are you?" completes the answer given on the previous turn.
+                $answer = $this->completePendingAnswer($s, $card['options'] ?? [], $message);
+            }
             if ($answer !== null) {
                 $hint = false;
             }
@@ -91,6 +95,10 @@ class TutorTurnService {
             }
         } elseif ($answer !== null) {
             if ($answer['confidence'] === null) {
+                // Remember the chosen options (IDs only, never learner text) so the next message
+                // "sicher" or "unsure" alone can be graded. Any later event supersedes it.
+                $this->sessions->appendEvent($s, 'answer_pending', $s->getCurrentQuestionId(), 'msg-' . $callId,
+                    ['chosen_ids' => $answer['ids']], null);
                 return ['reply' => [
                     'text' => $this->l10n->t('How sure are you — sure or unsure?'), 'source' => 'template',
                 ], 'state' => $this->state($s), 'rag_sources' => []];
@@ -111,7 +119,9 @@ class TutorTurnService {
         $material = [];
         $style = null;
         $styleObjective = null;
-        if ($s->getPhase() === 'checked' && ($check['correct'] ?? false) && ($check['confidence'] ?? null) === 'sure') {
+        // Only on the turn that graded the answer: a later question goes to the model's elaborate move.
+        if (($routed['name'] ?? '') === 'check_answer' && $s->getPhase() === 'checked'
+            && ($check['correct'] ?? false) && ($check['confidence'] ?? null) === 'sure') {
             $rich = $this->feedback->forQuestion((int)$s->getCurrentQuestionId(), $this->ai->resolveResponseLanguage($uid));
             $reply['text'] = $this->l10n->t('Correct.') . ' ' . ($rich['key_takeaway'] ?? '');
         } elseif ($move === 'deliver_hint' && ($routed['name'] ?? '') === 'give_hint'
@@ -211,19 +221,81 @@ class TutorTurnService {
     }
 
     /**
+     * Negated or hedged certainty ("nicht sicher", "not really sure", "kein Plan") is unsure; it is
+     * matched before the bare "sicher"/"sure", which it contains. A negation up to three words
+     * before or after the word counts ("not entirely sure", "not 100 percent sure", "sicher bin
+     * ich mir nicht"): erring towards unsure only lowers the rating, a false "sure" inflates the
+     * calibration.
+     */
+    private const UNSURE = '(?:not|nicht|no|kein\\w*|nie|never)\\s+(?:[\\w%]+\\s+){0,3}?(?:sure|sicher|certain)'
+        . '|(?:sure|sicher|certain)\\s+(?:\\w+\\s+){0,3}?(?:not|nicht)'
+        . '|keine?n?\\s+(?:plan|ahnung|idee)|no\\s+idea|unsicher|unsure|uncertain|glaube';
+    private const SURE = 'sicher|sure';
+
+    /** 'sure', 'unsure' or null when the message states no confidence. */
+    public static function parseConfidence(string $message): ?string {
+        if (preg_match('/\b(?:' . self::UNSURE . ')\b/iu', $message) === 1) {
+            return 'unsure';
+        }
+        return preg_match('/\b(?:' . self::SURE . ')\b/iu', $message) === 1 ? 'sure' : null;
+    }
+
+    /** The message without its confidence phrases, so "B nicht sicher" leaves "B". */
+    private static function stripConfidence(string $message): string {
+        $text = preg_replace('/\b(?:' . self::UNSURE . ')\b/iu', ' ', $message) ?? '';
+        $text = preg_replace('/\b(?:' . self::SURE . ')\b/iu', ' ', $text) ?? '';
+        return trim(preg_replace('/\s+/u', ' ', $text) ?? '', " \t\n\r,;.!-");
+    }
+
+    /**
+     * The confidence-only follow-up ("sicher", "ich bin unsicher") to an answer stored by the
+     * previous turn. Only when that pending answer is the newest event of the session, belongs to
+     * the current card and still names displayed options.
+     *
+     * @param list<array<string,mixed>> $options
+     * @return array{answer: string, confidence: ?string, ids: list<int>}|null
+     */
+    private function completePendingAnswer(TutorSession $s, array $options, string $message): ?array {
+        $confidence = self::parseConfidence($message);
+        $rest = preg_replace('/\b(?:i\W?m|ich|bin|mir|da|schon|doch|i|am|eher|ziemlich|ganz|pretty|quite|rather|fairly|very|really|sehr|ja|yes|totally|total|absolut|absolutely|ok|okay)\b/iu', '',
+            self::stripConfidence($message)) ?? '';
+        if ($confidence === null || trim($rest, " \t\n\r,;.!-'’") !== '') {
+            return null;
+        }
+        $events = $this->events->findBySession($s->getId());
+        $last = end($events);
+        if ($last === false || $last->getType() !== 'answer_pending' || $last->getQuestionId() !== $s->getCurrentQuestionId()) {
+            return null;
+        }
+        $ids = json_decode($last->getPayloadJson() ?? '{}', true, 512, JSON_THROW_ON_ERROR)['chosen_ids'] ?? null;
+        if (!is_array($ids)) {
+            return null;
+        }
+        $keys = [];
+        $chosen = [];
+        foreach ($options as $option) {
+            if (in_array($option['id'], $ids, true)) {
+                $keys[] = (string)$option['key'];
+                $chosen[] = (int)$option['id'];
+            }
+        }
+        // Every stored ID must still be a displayed option; otherwise the learner answers again.
+        if ($keys === [] || count($keys) !== count($ids)) {
+            return null;
+        }
+        return ['answer' => implode(', ', $keys), 'confidence' => $confidence, 'ids' => $chosen];
+    }
+
+    /**
      * Reads "B, sicher", "ich tippe auf B", "Antwort C, unsicher" or "B, weil ... sicher" as an answer
      * to the displayed options. Null when the message does not name an option.
      *
      * @param list<array<string,mixed>> $options
-     * @return array{answer: string, confidence: ?string}|null
+     * @return array{answer: string, confidence: ?string, ids: list<int>}|null
      */
     private function parseAnswer(string $message, array $options, bool $multi): ?array {
-        $word = 'unsicher|unsure|not\s+sure|glaube|sicher|sure';
-        $confidence = null;
-        if (preg_match('/\b(' . $word . ')\b/iu', $message, $found) === 1) {
-            $confidence = in_array(mb_strtolower($found[1]), ['sicher', 'sure'], true) ? 'sure' : 'unsure';
-        }
-        $text = trim(preg_replace('/\b(?:' . $word . ')\b/iu', '', $message) ?? '', " \t\n\r,;.!-");
+        $confidence = self::parseConfidence($message);
+        $text = self::stripConfidence($message);
         $lead = '/^(?:(?:ich|i(?:[\'’](?:ll|d))?)\s+)?(?:(?:tippe\s+auf|nehme|wähle|denke|sage|pick|choose|think|say|guess|go\s+with)\s+|(?:meine\s+antwort\s+ist|die\s+antwort\s+ist|my\s+answer\s+is)\s+)?/iu';
         $clean = trim(preg_replace($lead, '', $text) ?? $text, " \t\n\r,;.!-");
         $candidates = [$clean];
@@ -233,8 +305,9 @@ class TutorTurnService {
             $candidates[] = $head[1];
         }
         foreach ($candidates as $candidate) {
-            if ($candidate !== '' && $this->matcher->match($candidate, $options, $multi) !== null) {
-                return ['answer' => $candidate, 'confidence' => $confidence];
+            $ids = $candidate !== '' ? $this->matcher->match($candidate, $options, $multi) : null;
+            if ($ids !== null) {
+                return ['answer' => $candidate, 'confidence' => $confidence, 'ids' => $ids];
             }
         }
         return null;

@@ -176,6 +176,84 @@ class TutorSessionServiceTest extends TestCase {
         $this->assertSame(1, $db->commitCalls);
     }
 
+    /** @return list<array{string}> */
+    public static function refusedForGood(): array {
+        return [['consent_required'], ['course_closed']];
+    }
+
+    #[DataProvider('refusedForGood')]
+    public function testEndClosesASessionTheGuardRefusesForGood(string $error): void {
+        // Stale consent epoch or closed course: every action is refused, so ending must still close
+        // the session (counters only, no scope or mastery read) instead of throwing.
+        $close = new FakeQueryBuilder(null, 1);
+        [$service, $db, $sessions, $events, $scope, $mastery, $guard] = $this->fixture([$close]);
+        $s = $this->session();
+        $s->setCardsDone(4);
+        $s->setCardsFirstTry(3);
+        $s->setSureTotal(0);
+        $s->setSureCorrect(0);
+        $s->setStartedAt(100);
+        $s->setGoalJson(json_encode(['mastery_before' => [], 'misconceptions_before' => []]));
+        $sessions->method('findById')->willReturn($s);
+        $guard->method('assert')->willThrowException(new TutorDeniedException($error, 403));
+        $scope->expects($this->never())->method('resolve');
+        $mastery->expects($this->never())->method('snapshot');
+        $events->method('findBySession')->willReturn([]);
+        $events->method('getNextSeq')->willReturn(2);
+        $events->expects($this->once())->method('insert')->willReturnArgument(0);
+        $summary = $service->end('alice', 9);
+        $this->assertSame(4, $summary['cards']);
+        $this->assertSame(3, $summary['first_try']);
+        $this->assertNull($summary['calibration']);
+        $this->assertSame([], $summary['mastery']);
+        $this->assertSame(0, $summary['new_misconceptions']);
+        $this->assertNull($summary['due_tomorrow']);
+        $conditions = [];
+        foreach ($close->andWhereCalls as $condition) {
+            $conditions[$condition['left']] = $condition['right']['value'];
+        }
+        $this->assertSame('open', $conditions['status']);
+        $this->assertSame(1, $db->commitCalls);
+    }
+
+    public function testEndClosesASessionWhoseScopeIsGone(): void {
+        // The guard passes, but the pool is now locked behind required pools (or the course is
+        // gone): resolve() refuses with 404. Before 2026-12-17 End session threw that 404 forever.
+        $close = new FakeQueryBuilder(null, 1);
+        [$service, $db, $sessions, $events, $scope, $mastery] = $this->fixture([$close]);
+        $s = $this->session();
+        $s->setCardsDone(2);
+        $s->setCardsFirstTry(1);
+        $s->setSureTotal(0);
+        $s->setSureCorrect(0);
+        $s->setStartedAt(100);
+        $s->setGoalJson(json_encode(['mastery_before' => [], 'misconceptions_before' => []]));
+        $sessions->method('findById')->willReturn($s);
+        $scope->expects($this->once())->method('resolve')->willThrowException(new TutorDeniedException('not_found', 404));
+        $mastery->expects($this->never())->method('snapshot');
+        $events->method('findBySession')->willReturn([]);
+        $events->method('getNextSeq')->willReturn(2);
+        $events->expects($this->once())->method('insert')->willReturnArgument(0);
+        $summary = $service->end('alice', 9);
+        $this->assertSame(2, $summary['cards']);
+        $this->assertNull($summary['due_tomorrow']);
+        $this->assertSame(1, $db->commitCalls);
+    }
+
+    public function testEndStillThrowsForOtherDenials(): void {
+        [$service, $db, $sessions, , $scope, , $guard] = $this->fixture();
+        $sessions->method('findById')->willReturn($this->session());
+        $guard->method('assert')->willThrowException(new TutorDeniedException('exam_active', 423));
+        $scope->expects($this->never())->method('resolve');
+        try {
+            $service->end('alice', 9);
+            $this->fail('expected a denial');
+        } catch (TutorDeniedException $e) {
+            $this->assertSame('exam_active', $e->error);
+        }
+        $this->assertSame(0, $db->commitCalls);
+    }
+
     public function testCasClaimsFirstAttemptAndDoesNotMutateLoser(): void {
         foreach ([0, 1] as $affected) {
             $qb = new FakeQueryBuilder(null, $affected);

@@ -4610,5 +4610,7 @@ OC.L10N.register(
     "Try again" : "Réessayer",
     "Submit without these answers" : "Soumettre sans ces réponses",
     "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "Vos réponses non envoyées n’ont pas pu être conservées dans ce navigateur. Si vous revenez en arrière maintenant, elles seront perdues.",
+    "The tutor is no longer available in this course. The session has ended." : "Le tuteur n’est plus disponible dans ce cours. La séance est terminée.",
+    "This tutor session has ended. You can start a new one." : "Cette séance avec le tuteur est terminée. Tu peux en commencer une nouvelle.",
 },
 "nplurals=2; plural=(n > 1);");

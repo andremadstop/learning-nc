@@ -6,7 +6,7 @@
           cards: n('learning', '%n card', '%n cards', goal.target_cards ?? 0),
           minutes: n('learning', '%n minute', '%n minutes', goal.minutes ?? 20) }) }}
         <span v-if="goal.weak_objectives && goal.weak_objectives.length">
-          {{ t('learning', 'Focus areas: {areas}', { areas: goal.weak_objectives.join(', ') }) }}
+          {{ t('learning', 'Focus areas: {areas}', { areas: goal.weak_objectives.join(', ') }, undefined, { escape: false, sanitize: false }) }}
         </span>
       </p>
     </template>

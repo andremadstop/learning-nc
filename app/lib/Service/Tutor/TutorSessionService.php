@@ -27,7 +27,10 @@ class TutorSessionService {
     ];
     private const EVENT_KEYS = [
         'session_started' => ['mode', 'target_cards'], 'card_issued' => ['format', 'new', 'due', 'obj'],
-        'recall_given' => ['len'], 'answer_checked' => ['correct', 'rating', 'confidence', 'chosen_ids'],
+        'recall_given' => ['len'],
+        // Option IDs of an answer that still lacks its confidence; superseded by any later event.
+        'answer_pending' => ['chosen_ids'],
+        'answer_checked' => ['correct', 'rating', 'confidence', 'chosen_ids'],
         'self_assessed' => ['verdict', 'rating'], 'hint' => ['level', 'kind'],
         'misconception' => ['concept', 'source', 'resolved', 'count'], 'practice_only' => ['correct'],
         'tool_denied' => ['name', 'code'], 'locked' => ['reason'], 'turn' => ['move', 'source', 'tokens', 'style', 'style_src', 'obj'],
@@ -126,9 +129,30 @@ class TutorSessionService {
 
     public function end(string $uid, int $id): array {
         $s = $this->get($uid, $id);
-        $this->guard->assert($uid, $s, false);
-        $scope = $this->scope->resolve($uid, $s->getCourseId(), $s->getPoolId());
-        $after = $this->mastery->snapshot($uid, $scope['poolIds'], $scope['questionFilter']);
+        $refused = false;
+        try {
+            $this->guard->assert($uid, $s, false);
+        } catch (TutorDeniedException $e) {
+            // A session whose consent predates a revocation, or whose course closed the tutor, is refused
+            // for good: ending it must still work, otherwise the learner can never leave it.
+            if (!in_array($e->error, ['consent_required', 'course_closed'], true)) {
+                throw $e;
+            }
+            $refused = true;
+        }
+        $scope = null;
+        if (!$refused) {
+            try {
+                $scope = $this->scope->resolve($uid, $s->getCourseId(), $s->getPoolId());
+            } catch (TutorDeniedException) {
+                // The scope itself is gone (pool now locked behind required pools, course left):
+                // the session must still end, with the counter-only summary.
+            }
+        }
+        // Only what the session itself counted: no mastery read for a scope that may be gone.
+        $after = $scope === null
+            ? ['objectives' => [], 'mastery' => [], 'all_misconceptions' => [], 'due_tomorrow' => null]
+            : $this->mastery->snapshot($uid, $scope['poolIds'], $scope['questionFilter']);
         $goal = json_decode($s->getGoalJson() ?? '{}', true, 512, JSON_THROW_ON_ERROR);
         $touched = [];
         foreach ($this->events->findBySession($id) as $event) {

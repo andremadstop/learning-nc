@@ -4610,5 +4610,7 @@ OC.L10N.register(
     "Try again" : "Попробовать ещё раз",
     "Submit without these answers" : "Отправить без этих ответов",
     "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "Неотправленные ответы не удалось сохранить в этом браузере. Если вы сейчас вернётесь назад, они будут потеряны.",
+    "The tutor is no longer available in this course. The session has ended." : "Тьютор больше недоступен в этом курсе. Сеанс завершён.",
+    "This tutor session has ended. You can start a new one." : "Этот сеанс с тьютором завершён. Можешь начать новый.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

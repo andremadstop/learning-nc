@@ -36,11 +36,13 @@ final class AnswerMatcher {
         if ($normalized === '') {
             return null;
         }
+        // Free text is graded only when it is exactly one option's text (case, punctuation and
+        // spacing aside). Every edit-distance tolerance tried here graded a different option:
+        // "port 445"/"port 443", "enable"/"disable", "asymmetric"/"symmetric", "TCP"/"UDP",
+        // "inbound"/"outbound". Anything else returns null and the tutor asks for the letter.
         $matches = [];
         foreach ($optionsInOrder as $option) {
-            $text = $this->normalize($option['text']);
-            $maxLen = max(strlen($normalized), strlen($text));
-            if (1 - levenshtein($normalized, $text) / $maxLen >= 0.85) {
+            if ($normalized === $this->normalize($option['text'])) {
                 $matches[] = $option['id'];
             }
         }

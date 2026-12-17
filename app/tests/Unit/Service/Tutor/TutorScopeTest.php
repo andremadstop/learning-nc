@@ -93,4 +93,67 @@ class TutorScopeTest extends TestCase {
             $this->assertSame(['poolIds' => [], 'questionFilter' => []], $scope->resolve('alice', 7, null));
         }
     }
+
+    public function testPoolsLockedBehindRequiredPoolsAreDroppedWithoutCourse(): void {
+        [$scope, $courses, $leitner, $profile, $questions] = $this->setupScope();
+        $profile->method('resolvePoolIds')->willReturn([1, 2, 3]);
+        $leitner->method('getLeitnerClosedPoolIds')->willReturn([]);
+        $courses->method('getPoolIdsClosedForMode')->willReturn([]);
+        $questions->method('hasPoolAccess')->willReturn(true);
+        // Pool 3 is shared with alice directly: its course lock does not apply to her.
+        $questions->method('hasDirectPoolAccess')->willReturnCallback(static fn(int $id): bool => $id === 3);
+        $courses->method('isPoolLockedByRequiredPools')->willReturnCallback(static fn(int $id): bool => $id !== 1);
+        $this->assertSame(['poolIds' => [1, 3], 'questionFilter' => null], $scope->resolve('alice', null, null));
+    }
+
+    public function testExplicitPoolLockedBehindRequiredPoolsIsNotFound(): void {
+        [$scope, $courses, , $profile, $questions] = $this->setupScope();
+        $profile->method('resolvePoolIds')->willReturn([1, 2]);
+        $questions->method('hasPoolAccess')->willReturn(true);
+        $questions->method('hasDirectPoolAccess')->willReturn(false);
+        $courses->method('isPoolLockedByRequiredPools')->with(2, 'alice')->willReturn(true);
+        try {
+            $scope->resolve('alice', null, 2);
+            $this->fail('locked pool was accepted');
+        } catch (TutorDeniedException $e) {
+            $this->assertSame(['not_found', 404], [$e->error, $e->http]);
+        }
+    }
+
+    public function testCourseScopeLeavesTheLockToTheCourseContext(): void {
+        [$scope, $courses, $leitner, , $questions] = $this->setupScope();
+        $courses->method('findById')->willReturn([]);
+        $courses->method('assertEnrolledInCourse')->willReturn(new Course());
+        $courses->method('resolveCoursePracticeContext')->willReturn(['pool_ids' => [1], 'question_ids' => [12]]);
+        $courses->method('getPoolIdsClosedForMode')->willReturn([]);
+        $leitner->method('getLeitnerClosedPoolIds')->willReturn([]);
+        $questions->method('hasPoolAccess')->willReturn(true);
+        $courses->expects($this->never())->method('isPoolLockedByRequiredPools');
+        $this->assertSame(['poolIds' => [1], 'questionFilter' => [12]], $scope->resolve('alice', 7, null));
+    }
+
+    public function testLockedCoursePoolIsNotFoundInsteadOfAServerError(): void {
+        foreach ([new \Exception('Required pools must be completed first: A'), new \OCP\AppFramework\Db\DoesNotExistException('')] as $error) {
+            [$scope, $courses] = $this->setupScope();
+            $courses->method('findById')->willReturn([]);
+            $courses->method('assertEnrolledInCourse')->willReturn(new Course());
+            $courses->method('resolveCoursePoolContext')->willThrowException($error);
+            try {
+                $scope->resolve('alice', 7, 1);
+                $this->fail('locked course pool was accepted');
+            } catch (TutorDeniedException $e) {
+                $this->assertSame(['not_found', 404], [$e->error, $e->http]);
+            }
+        }
+    }
+
+    public function testOtherCourseContextErrorsStillSurface(): void {
+        [$scope, $courses] = $this->setupScope();
+        $courses->method('findById')->willReturn([]);
+        $courses->method('assertEnrolledInCourse')->willReturn(new Course());
+        $courses->method('resolveCoursePoolContext')->willThrowException(new \RuntimeException('database unavailable'));
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('database unavailable');
+        $scope->resolve('alice', 7, 1);
+    }
 }

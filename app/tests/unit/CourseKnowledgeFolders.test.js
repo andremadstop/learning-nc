@@ -26,7 +26,9 @@ vi.mock('@nextcloud/router', () => ({
 	generateUrl: vi.fn((url, params = {}) => Object.entries(params).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), url)),
 }))
 vi.mock('@nextcloud/l10n', () => ({
-	translate: (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.replace(`{${k}}`, v), text),
+	// escapes placeholder values like the real library unless { escape: false } is passed
+	translate: (_app, text, vars = {}, _count, options = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.replace(`{${k}}`,
+		options.escape === false ? v : String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')), text),
 	getCanonicalLocale: () => 'en-US',
 	getLanguage: () => 'en',
 }))
@@ -46,6 +48,7 @@ vi.mock('@nextcloud/dialogs', () => {
 	return { getFilePickerBuilder: vi.fn(() => { picker.built = builder; return builder }) }
 })
 
+import axios from '@nextcloud/axios'
 import CourseKnowledgeFolders, { POLL_MAX_MS, POLL_MS } from '../../src/components/CourseKnowledgeFolders.vue'
 
 async function flush() {
@@ -221,5 +224,25 @@ describe('CourseKnowledgeFolders', () => {
 		app.unmount()
 		await vi.advanceTimersByTimeAsync(POLL_MS * 3)
 		expect(api.gets).toBe(before)
+	})
+
+	it('shows the folder name unescaped in the remove dialog (window.confirm is plain text)', async () => {
+		api.folders = [folder({ folder_name: 'Q&A <2026>' })]
+		await mount()
+		host.querySelector('[data-test="kf-remove"]').click()
+		await flush()
+		expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Remove "Q&A <2026>"?'))
+	})
+
+	it('does not start polling when a GET resolves after unmount', async () => {
+		vi.useFakeTimers()
+		let resolveLate
+		axios.get.mockImplementationOnce(() => { api.gets++; return new Promise((resolve) => { resolveLate = resolve }) })
+		await mount()
+		expect(api.gets).toBe(1)
+		app.unmount()
+		resolveLate({ data: { folders: [folder({ status: 'queued' })] } })
+		await vi.advanceTimersByTimeAsync(POLL_MS * 3)
+		expect(api.gets).toBe(1)
 	})
 })

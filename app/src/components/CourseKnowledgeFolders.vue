@@ -98,7 +98,13 @@ export default {
 		}
 	},
 
+	created() {
+		// not reactive on purpose: a GET that resolves after unmount must not restart the timer
+		this.unmounted = false
+	},
+
 	beforeUnmount() {
+		this.unmounted = true
 		this.stopPolling()
 	},
 
@@ -110,6 +116,9 @@ export default {
 		},
 
 		async load(polled = false) {
+			if (this.unmounted) {
+				return
+			}
 			this.loading = true
 			try {
 				const response = await axios.get(this.baseUrl())
@@ -130,7 +139,7 @@ export default {
 		// 15 s while something is queued or indexing, for 10 minutes at most; "Refresh" and every
 		// action start a new window.
 		syncPolling(polled = false) {
-			if (!this.isPending()) {
+			if (this.unmounted || !this.isPending()) {
 				this.stopPolling()
 				return
 			}
@@ -222,7 +231,7 @@ export default {
 		},
 
 		async remove(folder) {
-			if (!window.confirm(t('learning', 'Remove "{name}"? The tutor will stop using its content immediately.', { name: folder.folder_name }))) {
+			if (!window.confirm(t('learning', 'Remove "{name}"? The tutor will stop using its content immediately.', { name: folder.folder_name }, undefined, { escape: false, sanitize: false }))) {
 				return
 			}
 			this.busy = { ...this.busy, [folder.id]: true }

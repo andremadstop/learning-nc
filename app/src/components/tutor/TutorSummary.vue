@@ -14,7 +14,9 @@
       <li v-if="summary.resolved_misconceptions > 0">
         {{ t('learning', 'Misconceptions cleared: {count}', { count: summary.resolved_misconceptions }) }}
       </li>
-      <li>{{ t('learning', 'Due tomorrow: {count}', { count: summary.due_tomorrow ?? 0 }) }}</li>
+      <li v-if="summary.due_tomorrow !== null && summary.due_tomorrow !== undefined">
+        {{ t('learning', 'Due tomorrow: {count}', { count: summary.due_tomorrow }) }}
+      </li>
     </ul>
     <ul v-if="masteryRows.length" class="tutor-summary__mastery">
       <li v-for="row in masteryRows" :key="row.key" dir="auto">

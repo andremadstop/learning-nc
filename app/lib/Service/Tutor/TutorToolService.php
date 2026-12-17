@@ -265,6 +265,7 @@ class TutorToolService {
             throw new TutorDeniedException('card_open', 409);
         }
         $q = $this->question($uid, $this->currentId($s), $lang);
+        $this->assertCardInScope($uid, $s, $q);
         $options = $this->orderedOptions($s, $q);
         if ($phase === 'recall') {
             $this->cas($s, ['recall'], 'awaiting_answer', [], 'already_checked');
@@ -366,6 +367,7 @@ class TutorToolService {
             throw new TutorDeniedException('hint_unavailable', 409);
         }
         $raw = $this->solution($uid, $this->currentId($s));
+        $this->assertCardInScope($uid, $s, $raw);
         $q = $this->translations->translateQuestion($raw, $lang);
         $level = $s->getHintsUsed() + 1;
         if ($level === 1) {
@@ -510,6 +512,23 @@ class TutorToolService {
             if ($e::class !== \Exception::class) {
                 throw $e;
             }
+            throw new TutorCardGoneException();
+        }
+    }
+
+    /**
+     * A card issued before its pool left the scope (mode closed, access withdrawn, or locked
+     * behind outstanding required pools) gives no hints, options or grading: hint levels 2/3
+     * reveal the solution. Released like a deleted question, so next_card works again.
+     */
+    private function assertCardInScope(string $uid, TutorSession $s, array $q): void {
+        try {
+            $poolIds = $this->scope->resolve($uid, $s->getCourseId(), $s->getPoolId())['poolIds'];
+        } catch (TutorDeniedException) {
+            // The session's course or pool itself is no longer reachable (or now locked).
+            $poolIds = [];
+        }
+        if (!in_array((int)$q['pool_id'], $poolIds, true)) {
             throw new TutorCardGoneException();
         }
     }

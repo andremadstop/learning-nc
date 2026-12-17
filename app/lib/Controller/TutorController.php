@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Controller;
 
+use OCA\Learning\Db\TutorSession;
 use OCA\Learning\Db\TutorSessionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\ExamLock;
@@ -80,7 +81,7 @@ class TutorController extends Controller {
                 }
             }
             $s = $this->mapper->findOpenSessionByUser($uid);
-            if ($s !== null && $s->getLastActivityAt() > time() - 7200) {
+            if ($s !== null && $s->getLastActivityAt() > time() - 7200 && $this->resumable($uid, $s)) {
                 $data['open_session'] = $this->turns->session($s) + ['progress' => $this->turns->state($s)['progress']];
             }
         }
@@ -175,6 +176,22 @@ class TutorController extends Controller {
     #[UserRateLimit(limit: 10, period: 60)]
     public function end(int $id): DataResponse {
         return $this->respond(fn(string $uid): array => ['summary' => $this->sessions->end($uid, $id)]);
+    }
+
+    /**
+     * Offer only a session the guard would let through: one whose consent epoch predates a revocation or
+     * whose course/pool closed the tutor is refused with 403 on every action, and the consent dialog
+     * cannot fix that. The guard writes only for an expired session or a running exam; state() has
+     * ruled out both just before, so it writes only if one of them starts in between, and closing is
+     * correct then anyway.
+     */
+    private function resumable(string $uid, TutorSession $s): bool {
+        try {
+            $this->guard->assert($uid, $s, false);
+            return true;
+        } catch (TutorDeniedException) {
+            return false;
+        }
     }
 
     /** @param 200|201 $status */

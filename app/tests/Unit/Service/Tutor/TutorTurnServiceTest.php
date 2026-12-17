@@ -133,7 +133,9 @@ final class TutorTurnServiceTest extends TestCase {
     }
 
     public function testAnswerWithoutConfidenceAsksWithoutToolOrModel(): void {
-        $this->sessions->expects(self::never())->method('appendEvent');
+        // Only the pending answer is recorded (option IDs, no learner text), not a turn.
+        $this->sessions->expects(self::once())->method('appendEvent')
+            ->with($this->s, 'answer_pending', 10, 'msg-c1', ['chosen_ids' => [101]], null)->willReturn(1);
         $this->tools->expects(self::never())->method('dispatch');
         $this->ai->expects(self::never())->method('begin');
         $result = $this->service->turn('learner', 9, 'c1', 'B', []);
@@ -638,5 +640,96 @@ final class TutorTurnServiceTest extends TestCase {
     private function llmSession(): LlmSession {
         return new LlmSession(new LlmConnection(1, true, 'gemini', '', 'https://example.test', 'test-model', false, false, null, null),
             'learner', LlmPurpose::Tutor, 1);
+    }
+
+    public static function confidencePhrases(): array {
+        return [
+            ['nicht sicher', 'unsure'], ['B, nicht sicher', 'unsure'], ['not really sure', 'unsure'], ['not sure', 'unsure'],
+            ['kein Plan', 'unsure'], ['unsicher', 'unsure'], ['ich bin mir nicht so sicher', 'unsure'],
+            ['not 100% sure', 'unsure'], ['keine Ahnung', 'unsure'],
+            ['not entirely sure', 'unsure'], ['not exactly sure', 'unsure'], ['not at all sure', 'unsure'],
+            ['not 100 percent sure', 'unsure'], ['nicht unbedingt sicher', 'unsure'], ['sicher bin ich mir nicht', 'unsure'],
+            ['sicher bin ich nicht', 'unsure'], ['sicher', 'sure'], ['ganz sicher', 'sure'],
+            ['sure', 'sure'], ['B', null], ['Was ist der Unterschied?', null], ['B, because certain ports are blocked', null],
+        ];
+    }
+
+    #[DataProvider('confidencePhrases')]
+    public function testANegatedConfidenceWordIsUnsure(string $message, ?string $confidence): void {
+        self::assertSame($confidence, TutorTurnService::parseConfidence($message), $message);
+    }
+
+    public function testANegatedConfidenceWithoutACommaStillNamesTheOption(): void {
+        $this->tools->expects(self::once())->method('dispatch')
+            ->with('learner', 9, 'turn-c1', 'check_answer', ['answer' => 'B', 'confidence' => 'unsure'])
+            ->willReturn(['correct' => true, 'rating' => 2]);
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);
+        $this->service->turn('learner', 9, 'c1', 'B nicht sicher', []);
+    }
+
+    private function pendingEvent(int $questionId, array $ids): TutorEvent {
+        $event = new TutorEvent();
+        $event->setType('answer_pending');
+        $event->setQuestionId($questionId);
+        $event->setPayloadJson(json_encode(['chosen_ids' => $ids]));
+        return $event;
+    }
+
+    public static function confidenceFollowUps(): array {
+        return [['sicher', 'sure'], ['Ich bin unsicher.', 'unsure'], ["I'm pretty sure", 'sure'], ['nicht so sicher', 'unsure']];
+    }
+
+    #[DataProvider('confidenceFollowUps')]
+    public function testAConfidenceAloneCompletesThePendingAnswer(string $message, string $confidence): void {
+        $this->history = [$this->pendingEvent(10, [101])];
+        $this->tools->expects(self::once())->method('dispatch')
+            ->with('learner', 9, 'turn-c2', 'check_answer', ['answer' => 'B', 'confidence' => $confidence])
+            ->willReturnCallback(function (): array {
+                $this->s->setPhase('checked');
+                $this->s->setLastCheckJson('{"correct":false,"confidence":"unsure","rating":1}');
+                return ['correct' => false, 'rating' => 1];
+            });
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);
+        $result = $this->service->turn('learner', 9, 'c2', $message, []);
+        self::assertSame('check_answer', $result['routed_tool']['name']);
+    }
+
+    public function testAPendingMultiAnswerIsReplayedAsLettersInDisplayedOrder(): void {
+        $this->question['question_type'] = 'multi';
+        // Stored in a different order than displayed: the letters follow the displayed order.
+        $this->history = [$this->pendingEvent(10, [101, 102])];
+        $this->tools->expects(self::once())->method('dispatch')
+            ->with('learner', 9, 'turn-c2', 'check_answer', ['answer' => 'A, B', 'confidence' => 'sure'])
+            ->willReturn(['correct' => false, 'rating' => 1]);
+        $this->ai->method('begin')->willReturn($this->llmSession());
+        $this->ai->method('tutorTurn')->willReturn(['text' => 'Feedback.', 'fallback' => false]);
+        $this->service->turn('learner', 9, 'c2', 'sure', []);
+    }
+
+    public function testASupersededOrForeignPendingAnswerIsNotGraded(): void {
+        $turn = new TutorEvent();
+        $turn->setType('turn');
+        $turn->setQuestionId(10);
+        $turn->setPayloadJson('{}');
+        foreach ([[$this->pendingEvent(10, [101]), $turn], [$this->pendingEvent(11, [101])]] as $history) {
+            $this->history = $history;
+            $this->tools->expects(self::never())->method('dispatch');
+            $this->ai->method('begin')->willReturn($this->llmSession());
+            $this->ai->method('tutorTurn')->willReturn(['text' => 'Which option do you mean?', 'fallback' => false]);
+            $result = $this->service->turn('learner', 9, 'c2', 'sicher', []);
+            self::assertArrayNotHasKey('routed_tool', $result);
+        }
+    }
+
+    public function testALaterQuestionAfterASureCorrectAnswerReachesTheModel(): void {
+        $this->s->setPhase('checked');
+        $this->s->setLastCheckJson('{"correct":true,"confidence":"sure","rating":3}');
+        $this->model(['text' => 'Because a firewall filters traffic at the boundary.', 'fallback' => false]);
+        $this->tools->expects(self::never())->method('dispatch');
+        $result = $this->service->turn('learner', 9, 'c3', 'Why is that the answer?', []);
+        self::assertSame('model', $result['reply']['source']);
+        self::assertSame('Because a firewall filters traffic at the boundary.', $result['reply']['text']);
     }
 }

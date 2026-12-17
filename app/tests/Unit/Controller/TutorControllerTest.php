@@ -83,7 +83,8 @@ final class TutorControllerTest extends TestCase {
         $this->exam([]);
         $this->courses->method('findAll')->willReturn(['own' => [['id' => 1, 'title' => 'Security']], 'enrolled' => []]);
         $this->mapper->method('findOpenSessionByUser')->willReturn($this->s);
-        $this->guard->expects(self::never())->method('assert');
+        // the open session is offered only once the guard lets it through
+        $this->guard->expects(self::once())->method('assert')->with('learner', $this->s, false);
         $this->sessions->expects(self::never())->method('start');
         $this->config->expects(self::never())->method('setUserValue');
         $response = $this->controller->state();
@@ -95,6 +96,29 @@ final class TutorControllerTest extends TestCase {
         self::assertSame([['id' => 1, 'name' => 'Security']], $data['courses']);
         self::assertSame(9, $data['open_session']['id']);
         self::assertSame(self::STATE['progress'], $data['open_session']['progress']);
+    }
+
+    /** @return list<array{string}> */
+    public static function refusedSessions(): array {
+        return [['consent_required'], ['course_closed']];
+    }
+
+    #[DataProvider('refusedSessions')]
+    public function testStateDoesNotOfferASessionTheGuardRefuses(string $error): void {
+        // e.g. consent granted again after a revocation: the session's consent epoch is stale, and
+        // offering it would send the learner into a consent dialog that cannot fix the 403.
+        $this->config->method('getAppValue')->willReturn('yes');
+        $this->ai->method('isAvailable')->willReturn(true);
+        $this->telos->method('hasAiConsent')->willReturn(true);
+        $this->exam([]);
+        $this->courses->method('findAll')->willReturn(['own' => [], 'enrolled' => []]);
+        $this->mapper->method('findOpenSessionByUser')->willReturn($this->s);
+        $this->guard->method('assert')->willThrowException(new TutorDeniedException($error, 403));
+        $this->sessions->expects(self::never())->method('end');
+        $response = $this->controller->state();
+        self::assertSame(200, $response->getStatus());
+        self::assertTrue($response->getData()['available']);
+        self::assertArrayNotHasKey('open_session', $response->getData());
     }
 
     public function testStateListsOnlyCoursesWithTutorAndLeitnerOn(): void {

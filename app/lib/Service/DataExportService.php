@@ -10,9 +10,16 @@ use OCA\Learning\Db\CertificateMapper;
 use OCA\Learning\Db\UserTelos;
 use OCA\Learning\Db\UserTelosMapper;
 use OCA\Learning\Service\Llm\ConsentService;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
 class DataExportService {
+    /**
+     * Tutor event payload keys that tell whether an answer was right (verdict, rating, the chosen
+     * options, a resolved misconception, the first-try count) or which option is wrong.
+     */
+    private const TUTOR_VERDICT_PAYLOAD_KEYS = ['correct', 'chosen_ids', 'rating', 'verdict', 'resolved', 'first_try', 'eliminated', 'move'];
+
     private IDBConnection $db;
     private UserTelosMapper $userTelosMapper;
     private XpService $xpService;
@@ -555,7 +562,15 @@ class DataExportService {
             $rows = $result->fetchAll();
             $result->closeCursor();
 
-            return array_map(static function (array $row): array {
+            // A tutor session that worked on a pool with a running counting exam keeps its tallies
+            // and verdicts out of the export, as exportSessions() withholds the score: recent_json
+            // holds question id + correct per card, the counters and the summary how many were right.
+            $runningExamPools = array_flip(ExamLock::activePoolIds($this->db, $userId));
+            $withheldSessions = $runningExamPools === [] ? [] : $this->tutorSessionsOnPools($userId, array_keys($runningExamPools));
+
+            return array_map(static function (array $row) use ($runningExamPools, $withheldSessions): array {
+                $withheld = isset($withheldSessions[(int)$row['id']])
+                    || ($row['pool_id'] !== null && isset($runningExamPools[(int)$row['pool_id']]));
                 return [
                     'id' => (int)$row['id'],
                     'course_id' => $row['course_id'] !== null ? (int)$row['course_id'] : null,
@@ -574,14 +589,14 @@ class DataExportService {
                     'hints_used' => (int)$row['hints_used'],
                     'confidence' => $row['confidence'] !== null ? (string)$row['confidence'] : null,
                     'cards_done' => (int)$row['cards_done'],
-                    'cards_first_try' => (int)$row['cards_first_try'],
+                    'cards_first_try' => $withheld ? null : (int)$row['cards_first_try'],
                     'sure_total' => (int)$row['sure_total'],
-                    'sure_correct' => (int)$row['sure_correct'],
+                    'sure_correct' => $withheld ? null : (int)$row['sure_correct'],
                     'new_in_session' => (int)$row['new_in_session'],
-                    'recent_json' => (string)($row['recent_json'] ?? '[]'),
+                    'recent_json' => $withheld ? null : (string)($row['recent_json'] ?? '[]'),
                     'consent_epoch' => (int)$row['consent_epoch'],
                     'goal_json' => $row['goal_json'] !== null ? (string)$row['goal_json'] : null,
-                    'summary_json' => $row['summary_json'] !== null ? (string)$row['summary_json'] : null,
+                    'summary_json' => !$withheld && $row['summary_json'] !== null ? (string)$row['summary_json'] : null,
                     'locked_reason' => $row['locked_reason'] !== null ? (string)$row['locked_reason'] : null,
                     'started_at' => (int)$row['started_at'],
                     'last_activity_at' => (int)$row['last_activity_at'],
@@ -599,27 +614,48 @@ class DataExportService {
     private function exportTutorEvents(string $userId): array {
         try {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('session_id', 'type', 'seq', 'question_id', 'payload_json', 'result_json', 'created_at')
-                ->from('learning_tutor_events')
-                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                ->orderBy('created_at', 'ASC');
+            $qb->select('e.session_id', 'e.type', 'e.seq', 'e.question_id', 'e.payload_json', 'e.result_json', 'e.created_at',
+                    'q.pool_id AS question_pool_id')
+                ->from('learning_tutor_events', 'e')
+                ->leftJoin('e', 'learning_questions', 'q', $qb->expr()->eq('e.question_id', 'q.id'))
+                ->where($qb->expr()->eq('e.user_id', $qb->createNamedParameter($userId)))
+                ->orderBy('e.created_at', 'ASC');
 
             $result = $qb->executeQuery();
             $rows = $result->fetchAll();
             $result->closeCursor();
 
-            return array_map(static function (array $row): array {
+            // The replayed results carry the solution (check_answer: correct_keys, why_correct,
+            // explanation; open_input: model_answer; hint: eliminated; material_shown:
+            // tip_explanation) and the payloads the verdicts. For every session that worked on a pool
+            // with a running counting exam both stay out (same rule as exportSessions()/
+            // exportAnswers()), else an export during the exam would hand out the answer key. The
+            // whole session, not only the exam pool's events: its summary and progress events
+            // count the right answers of all its cards.
+            $runningExamPools = array_flip(ExamLock::activePoolIds($this->db, $userId));
+            $withheldSessions = [];
+            foreach ($rows as $row) {
+                if (isset($row['question_pool_id']) && isset($runningExamPools[(int)$row['question_pool_id']])) {
+                    $withheldSessions[(int)$row['session_id']] = true;
+                }
+            }
+
+            return array_map(static function (array $row) use ($withheldSessions): array {
                 // payload_json is whitelisted per event type (metadata only); result_json is the replayed tool
                 // result. Both are the learner's own data, so they belong in the export (Art. 15/20).
                 $payload = json_decode((string)($row['payload_json'] ?? ''), true);
                 $result = json_decode((string)($row['result_json'] ?? ''), true);
+                $withheld = isset($withheldSessions[(int)$row['session_id']]);
+                if ($withheld && is_array($payload)) {
+                    $payload = array_diff_key($payload, array_flip(self::TUTOR_VERDICT_PAYLOAD_KEYS));
+                }
                 return [
                     'session_id' => (int)$row['session_id'],
                     'type' => (string)$row['type'],
                     'seq' => (int)$row['seq'],
                     'question_id' => $row['question_id'] !== null ? (int)$row['question_id'] : null,
                     'payload' => is_array($payload) ? $payload : null,
-                    'result' => is_array($result) ? $result : null,
+                    'result' => !$withheld && is_array($result) ? $result : null,
                     'created_at' => (int)$row['created_at'],
                 ];
             }, $rows);
@@ -635,48 +671,78 @@ class DataExportService {
         try {
             $qb = $this->db->getQueryBuilder();
             $qb->select(
-                'id',
-                'course_id',
-                'concept_key',
-                'concept_hash',
-                'question_id',
-                'option_position',
-                'source',
-                'note',
-                'seen_count',
-                'first_seen',
-                'last_seen',
-                'resolved_at',
-                'correct_streak'
+                'm.id',
+                'm.course_id',
+                'm.concept_key',
+                'm.concept_hash',
+                'm.question_id',
+                'm.option_position',
+                'm.source',
+                'm.note',
+                'm.seen_count',
+                'm.first_seen',
+                'm.last_seen',
+                'm.resolved_at',
+                'm.correct_streak',
+                'q.pool_id AS question_pool_id'
             )
-                ->from('learning_tutor_miscon')
-                ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
-                ->orderBy('first_seen', 'DESC');
+                ->from('learning_tutor_miscon', 'm')
+                ->leftJoin('m', 'learning_questions', 'q', $qb->expr()->eq('m.question_id', 'q.id'))
+                ->where($qb->expr()->eq('m.user_id', $qb->createNamedParameter($userId)))
+                ->orderBy('m.first_seen', 'DESC');
 
             $result = $qb->executeQuery();
             $rows = $result->fetchAll();
             $result->closeCursor();
 
-            return array_map(static function (array $row): array {
+            // A misconception names the wrong option (option_position) and explains it (note), and
+            // resolved_at/correct_streak tell whether later answers were right: withheld for a
+            // question whose pool has a running counting exam (same rule as exportAnswers()).
+            $runningExamPools = array_flip(ExamLock::activePoolIds($this->db, $userId));
+
+            return array_map(static function (array $row) use ($runningExamPools): array {
+                $withheld = isset($row['question_pool_id']) && isset($runningExamPools[(int)$row['question_pool_id']]);
                 return [
                     'id' => (int)$row['id'],
                     'course_id' => $row['course_id'] !== null ? (int)$row['course_id'] : null,
                     'concept_key' => (string)$row['concept_key'],
                     'concept_hash' => (string)$row['concept_hash'],
                     'question_id' => (int)$row['question_id'],
-                    'option_position' => $row['option_position'] !== null ? (int)$row['option_position'] : null,
+                    'option_position' => !$withheld && $row['option_position'] !== null ? (int)$row['option_position'] : null,
                     'source' => (string)$row['source'],
-                    'note' => $row['note'] !== null ? (string)$row['note'] : null,
+                    'note' => !$withheld && $row['note'] !== null ? (string)$row['note'] : null,
                     'seen_count' => (int)$row['seen_count'],
                     'first_seen' => (int)$row['first_seen'],
                     'last_seen' => (int)$row['last_seen'],
-                    'resolved_at' => $row['resolved_at'] !== null ? (int)$row['resolved_at'] : null,
-                    'correct_streak' => (int)$row['correct_streak'],
+                    'resolved_at' => !$withheld && $row['resolved_at'] !== null ? (int)$row['resolved_at'] : null,
+                    'correct_streak' => $withheld ? null : (int)$row['correct_streak'],
                 ];
             }, $rows);
         } catch (\Throwable) {
             return [];
         }
+    }
+
+    /**
+     * The tutor sessions of the user with an event on a question of one of $poolIds.
+     *
+     * @param list<int> $poolIds
+     * @return array<int, true> session id => true
+     */
+    private function tutorSessionsOnPools(string $userId, array $poolIds): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->selectDistinct('e.session_id')
+            ->from('learning_tutor_events', 'e')
+            ->innerJoin('e', 'learning_questions', 'q', $qb->expr()->eq('e.question_id', 'q.id'))
+            ->where($qb->expr()->eq('e.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere($qb->expr()->in('q.pool_id', $qb->createNamedParameter($poolIds, IQueryBuilder::PARAM_INT_ARRAY)));
+        $result = $qb->executeQuery();
+        $ids = [];
+        foreach ($result->fetchAll() as $row) {
+            $ids[(int)$row['session_id']] = true;
+        }
+        $result->closeCursor();
+        return $ids;
     }
 
     /**

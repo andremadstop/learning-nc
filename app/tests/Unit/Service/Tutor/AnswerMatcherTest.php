@@ -46,28 +46,46 @@ final class AnswerMatcherTest extends TestCase {
     public function testOptionTextIgnoresCasePunctuationAndWhitespace(): void {
         $matcher = new AnswerMatcher();
         self::assertSame([12], $matcher->match('RESET   THE PASSWORD!', $this->options(), false));
-        self::assertSame([12], $matcher->match('reset the passwrod', $this->options(), false));
+        self::assertNull($matcher->match('reset the passwrod', $this->options(), false), 'a typo is not graded');
         self::assertSame([12], $matcher->match('Reset the password', $this->options(), true));
         self::assertSame([7], $matcher->match('ÜBERPRÜFE DIE GERÄTE!', [
             ['id' => 7, 'text' => 'Überprüfe die Geräte.'],
         ], false));
     }
 
-    public function testSimilarityThresholdIncludesExactlyEightyFivePercent(): void {
-        $matcher = new AnswerMatcher();
-        $options = [['id' => 7, 'text' => 'abcdefghijklmnopqrst']];
-        self::assertSame([7], $matcher->match('abcdefghijklmnopqxyz', $options, false));
-        self::assertNull($matcher->match('abcdefghijklmnopwxyz', $options, false));
-    }
-
-    public function testTwoSimilarOptionsAreAmbiguousEvenWithOneExactMatch(): void {
+    public function testTheExactTextOfOneOfTwoSimilarOptionsIsThatOption(): void {
         $matcher = new AnswerMatcher();
         $options = [
             ['id' => 8, 'text' => 'Reset the password'],
             ['id' => 9, 'text' => 'Reset the passwords'],
         ];
-        self::assertNull($matcher->match('reset the password', $options, false));
-        self::assertNull($matcher->match('reset the password', $options, true));
+        self::assertSame([8], $matcher->match('reset the password', $options, false));
+        self::assertSame([9], $matcher->match('reset the passwords', $options, true));
         self::assertSame([8], $matcher->match('A', $options, false));
+    }
+
+    public static function nearMatchesThatMeanAnotherOption(): array {
+        return [
+            'port number' => ['TCP port 445', 'TCP port 443'],
+            'enable vs disable' => ['enable the guest account', 'Disable the guest account'],
+            'encrypt vs decrypt' => ['encrypt the backup', 'Decrypt the backup'],
+            'inserted negation' => ['not rotate the credentials of the service account', 'Rotate the credentials of the service account'],
+            'german prefix' => ['Verschlüsselung deaktivieren', 'Verschlüsselung aktivieren'],
+            'german negation' => ['keine Firewall-Regel anlegen', 'Eine Firewall-Regel anlegen'],
+            'a- prefix' => ['asymmetric encryption', 'Symmetric encryption'],
+            'standard suffix' => ['802.11ax', '802.11ac'],
+            'one swapped protocol' => ['use udp for reliable delivery', 'Use TCP for reliable delivery'],
+            'direction' => ['block all outbound traffic on port 22', 'Block all inbound traffic on port 22'],
+            'typo' => ['disabel the guest account', 'Disable the guest account'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nearMatchesThatMeanAnotherOption')]
+    public function testFreeTextThatIsNotExactlyAnOptionIsNotGraded(string $input, string $option): void {
+        $matcher = new AnswerMatcher();
+        // Before 2026-12-17 a near match (>= 85 % similar) was graded as this option.
+        $options = [['id' => 1, 'text' => $option], ['id' => 2, 'text' => 'Something entirely different here']];
+        self::assertNull($matcher->match($input, $options, false), $input);
+        self::assertSame([1], $matcher->match($option, $options, false), 'the exact text still matches');
     }
 }

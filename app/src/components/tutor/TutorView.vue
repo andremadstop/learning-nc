@@ -238,6 +238,7 @@ export default {
     this.spokenEntries = new WeakSet()
     this.queuedMessages = []
     this.micOpen = false
+    this.consentRetry = false
   },
   beforeUnmount() {
     this._segQueue = null
@@ -435,7 +436,21 @@ export default {
         this.lock()
         this.locked = true
       } else if (status === 403) {
-        this.openConsent(retry || null)
+        // Only a missing consent can be fixed by the dialog, and only once: a 403 after a fresh grant
+        // (or 'course_closed') would loop dialog -> granted -> retry -> 403 until the rate limit.
+        if (error === 'consent_required' && !this.consentRetry) {
+          this.openConsent(retry || null)
+        } else {
+          await this.endLocally(error === 'course_closed'
+            ? t('learning', 'The tutor is no longer available in this course. The session has ended.')
+            : t('learning', 'This tutor session has ended. You can start a new one.'))
+        }
+      } else if (status === 404 && error === 'not_found' && this.session) {
+        // the session or its scope is gone (pool locked, left the course): every further call fails
+        await this.endLocally(t('learning', 'This tutor session has ended. You can start a new one.'))
+      } else if (status === 409 && error === 'session_closed') {
+        // closed on the server (expired, stale consent): refreshing the card would only fail again
+        await this.endLocally(t('learning', 'This tutor session has ended. You can start a new one.'))
       } else if (status === 503) {
         this.notice = t('learning', 'The AI is not available right now.')
       } else if (status === 429) {
@@ -462,9 +477,26 @@ export default {
       const retry = this.pending
       this.pending = null
       await this.loadState()
-      if (retry && this.state?.available) {
-        await retry()
+      // The server no longer offers the running session (its consent is from before a revocation):
+      // retrying on it cannot succeed.
+      if (this.session && this.state?.available && this.state.open_session?.id !== this.session.id) {
+        await this.endLocally(t('learning', 'This tutor session has ended. You can start a new one.'))
+        return
       }
+      if (retry && this.state?.available) {
+        this.consentRetry = true
+        try {
+          await retry()
+        } finally {
+          this.consentRetry = false
+        }
+      }
+    },
+    // The session cannot go on: drop it, reload what the server offers now and say why.
+    async endLocally(text) {
+      this.resetSession()
+      await this.loadState()
+      this.notice = text
     },
     handleConsentDeclined() {
       this.showConsent = false

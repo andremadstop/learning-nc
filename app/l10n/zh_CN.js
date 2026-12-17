@@ -4610,5 +4610,7 @@ OC.L10N.register(
     "Try again" : "重试",
     "Submit without these answers" : "不含这些答案直接提交",
     "Your unsent answers could not be kept in this browser. If you go back now, they are lost." : "您尚未发送的答案无法保存在此浏览器中。如果现在返回，这些答案将会丢失。",
+    "The tutor is no longer available in this course. The session has ended." : "此课程中已不再提供导师。本次会话已结束。",
+    "This tutor session has ended. You can start a new one." : "本次导师会话已结束。你可以开始新的会话。",
 },
 "nplurals=1; plural=0;");

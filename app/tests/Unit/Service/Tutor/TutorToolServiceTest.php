@@ -83,6 +83,8 @@ final class TutorToolServiceTest extends TestCase {
     private int $calls = 0;
     private bool $failCas = false;
     private bool $questionGone = false;
+    /** @var ?list<int> pools the session scope resolves to; null = the scope itself is denied */
+    private ?array $scopePools = [2];
     private LearnerProfileService $profile;
     private InMemoryTutorPreferenceMapper $prefs;
     private TutorStyleStats&MockObject $styles;
@@ -154,7 +156,9 @@ final class TutorToolServiceTest extends TestCase {
         });
         $this->guard = $this->createMock(TutorGuard::class);
         $scope = $this->createMock(TutorScope::class);
-        $scope->method('resolve')->willReturn(['poolIds' => [2], 'questionFilter' => null]);
+        $scope->method('resolve')->willReturnCallback(fn(): array => $this->scopePools === null
+            ? throw new TutorDeniedException('not_found', 404)
+            : ['poolIds' => $this->scopePools, 'questionFilter' => null]);
         $this->candidates = $this->createMock(TutorCandidateRepository::class);
         $this->mastery = $this->createMock(TutorMasteryService::class);
         $this->mastery->method('snapshot')->willReturn(['mastery' => [], 'objectives' => [10 => 'obj']]);
@@ -799,6 +803,31 @@ final class TutorToolServiceTest extends TestCase {
         self::assertNull($this->s->getCurrentQuestionId());
         self::assertNull($this->s->getOptionOrder());
         self::assertSame([], $this->history);
+    }
+
+    public function testACardWhosePoolLeftTheScopeGivesNoHintAndIsReleased(): void {
+        // Issued before the pool locked behind outstanding required pools: level 2/3 would reveal
+        // the hint text and eliminate an option of a pool the learner may not open yet.
+        $this->scopePools = [];
+        $this->denied(409, 'card_changed', fn() => $this->call('give_hint'));
+        self::assertSame('idle', $this->s->getPhase(), 'next_card must work again');
+        self::assertSame(0, $this->s->getHintsUsed());
+        self::assertSame([], $this->history);
+    }
+
+    public function testACardWhoseSessionScopeIsDeniedGivesNoHintAndIsReleased(): void {
+        // E.g. the session's explicit course pool now locked (TutorScope answers not_found).
+        $this->scopePools = null;
+        $this->denied(409, 'card_changed', fn() => $this->call('give_hint'));
+        self::assertSame('idle', $this->s->getPhase());
+        self::assertSame([], $this->history);
+    }
+
+    public function testAnswerOnACardWhosePoolLeftTheScopeIsTheSameRecoverableConflict(): void {
+        $this->scopePools = [];
+        $this->leitner->expects(self::never())->method('answerQuestion');
+        $this->denied(409, 'card_changed', fn() => $this->answer());
+        self::assertSame('idle', $this->s->getPhase());
     }
 
     public function testAnswerOnADeletedQuestionIsTheSameRecoverableConflict(): void {

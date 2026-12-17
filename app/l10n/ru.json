@@ -4689,6 +4689,8 @@
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Не удалось отправить ваши ответы. Они сохранены в этой вкладке, и экзамен ещё не завершён. Пожалуйста, попробуйте ещё раз.",
         "Try again": "Попробовать ещё раз",
         "Submit without these answers": "Отправить без этих ответов",
-        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Неотправленные ответы не удалось сохранить в этом браузере. Если вы сейчас вернётесь назад, они будут потеряны."
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Неотправленные ответы не удалось сохранить в этом браузере. Если вы сейчас вернётесь назад, они будут потеряны.",
+        "The tutor is no longer available in this course. The session has ended.": "Тьютор больше недоступен в этом курсе. Сеанс завершён.",
+        "This tutor session has ended. You can start a new one.": "Этот сеанс с тьютором завершён. Можешь начать новый."
     }
 }
