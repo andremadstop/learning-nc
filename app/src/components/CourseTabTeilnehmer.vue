@@ -539,7 +539,7 @@
 				</div>
 				<p class="cert-report-hint">{{ t('learning', 'Der Bericht enthält auch bereits abgelaufene Zertifikate.') }}</p>
 				<div v-if="certRows.length > 0" class="cert-report-table-container" role="region"
-					:aria-label="t('learning', 'Compliance-Bericht')">
+					:aria-label="t('learning', 'Compliance-Bericht')" tabindex="0" data-scroll-x>
 					<table class="cert-report-table">
 						<thead>
 							<tr>
@@ -624,7 +624,7 @@
 						</label>
 					</div>
 					<div v-if="coverageRows.length > 0" class="cert-report-table-container" role="region"
-						:aria-label="t('learning', 'Abdeckung: alle eingeschriebenen Lernenden')">
+						:aria-label="t('learning', 'Abdeckung: alle eingeschriebenen Lernenden')" tabindex="0" data-scroll-x>
 						<table class="cert-report-table cert-coverage-table">
 							<thead>
 								<tr>
@@ -1806,9 +1806,14 @@ td.mastery-low { background: var(--color-error); color: var(--color-error-text, 
 /* At-Risk */
 .at-risk-section { margin-bottom: 24px; border: 2px solid var(--color-element-error); border-radius: 12px; padding: 16px 20px; background: color-mix(in srgb, var(--color-error) 5%, var(--color-main-background)); }
 .at-risk-section.collapsed { padding-bottom: 16px; }
-.at-risk-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
-.at-risk-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--color-error-text, var(--color-error)); }
-.at-risk-toggle { background: none; border: none; font-size: 14px; color: var(--color-text-maxcontrast); cursor: pointer; padding: 4px 8px; }
+.at-risk-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; cursor: pointer; }
+.at-risk-title { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 700; color: var(--color-error-text, var(--color-error)); }
+/* "CSV exportieren" keeps its full label: the header wraps instead of squeezing the button. */
+.at-risk-header > .button-vue { flex-shrink: 0; }
+.at-risk-toggle { flex-shrink: 0; background: none; border: none; font-size: 14px; color: var(--color-text-maxcontrast); cursor: pointer; padding: 4px 8px; min-width: 32px; min-height: 32px; }
+@media (max-width: 1024px) {
+	.at-risk-toggle { min-width: 44px; min-height: 44px; }
+}
 .at-risk-hint { margin: 8px 0 0; color: var(--color-text-maxcontrast); }
 .progress-leitner-note { margin-bottom: 12px; }
 .at-risk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 12px; }
@@ -1837,6 +1842,7 @@ td.mastery-low { background: var(--color-error); color: var(--color-error-text, 
 .cert-filter input { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-main-background); color: var(--color-main-text); }
 .cert-report-hint { margin: 8px 0 0; font-size: 11px; color: var(--color-text-maxcontrast); }
 .cert-report-table-container { margin-top: 12px; overflow-x: auto; }
+.cert-report-table-container:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 2px; }
 .cert-report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cert-report-table th, .cert-report-table td { text-align: start; padding: 8px 10px; border-bottom: 1px solid var(--color-border); }
 .cert-report-table th { color: var(--color-text-maxcontrast); font-weight: 600; }
@@ -1913,7 +1919,9 @@ td.mastery-low { background: var(--color-error); color: var(--color-error-text, 
 
 @media (max-width: 768px) {
 	.member-item { flex-direction: column; align-items: flex-start; }
-	.member-actions { width: 100%; justify-content: flex-end; }
+	/* the buttons wrap with their whole label ("Open a new certification cycle" was cut to 120 px) */
+	.member-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+	.member-actions > * { flex-shrink: 0; max-width: 100%; }
 	.modal-content { padding: 16px; min-width: unset; }
 }
 

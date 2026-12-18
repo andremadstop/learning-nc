@@ -101,14 +101,39 @@ class Recorder {
 			this.requests.push({ t: Date.now(), method: req.method(), status: r.status(), url: shortUrl(u) })
 			if (r.status() >= 400) this.add('http', `${req.method()} ${r.status()} ${shortUrl(u)}`)
 		})
+		// WebKit (phone run) fails the requests a page still has open when it navigates away, and
+		// the app's handlers see that before the page is gone ("Network Error", "… due to access
+		// control checks"), up to the moment the new document takes over (seconds on Nextcloud);
+		// Chromium drops them silently. Only on the phone, and only while the old page is going
+		// away: from the navigation request until the new document commits, plus 1.5 s for messages
+		// the old page sent just before. Errors of the new page while it loads still count, and
+		// the desktop run counts every network error.
+		let navigatedAt = 0
+		let committedAt = 0
+		page.on('request', (req) => { if (req.isNavigationRequest() && req.frame() === page.mainFrame()) navigatedAt = Date.now() })
+		// A navigation is pending from its request until the new document commits. 'framenavigated'
+		// also fires for the router's pushState, so it only ends a pending navigation; a download
+		// or a failed navigation never commits and ends it too; nothing (a 204) stays pending over 10 s.
+		const pending = () => navigatedAt > committedAt && Date.now() - navigatedAt < 10000
+		const endPending = () => { if (navigatedAt > committedAt) committedAt = Date.now() }
+		page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) endPending() })
+		page.on('download', endPending)
+		page.on('requestfailed', (req) => { if (req.isNavigationRequest() && req.frame() === page.mainFrame()) endPending() })
+		const cancelledByNavigation = (text) => {
+			if (!PHONE || !navigatedAt || !/Network Error|access control checks/.test(text)) return false
+			return pending() || (committedAt >= navigatedAt && Date.now() - committedAt < 1500)
+		}
 		page.on('console', (m) => {
 			if (m.type() !== 'error') return
 			const text = m.text()
 			if (CORE_NOISE.test(text)) return
+			if (cancelledByNavigation(text)) return
 			// "Failed to load resource" for an app URL is already recorded as an http finding.
 			if (/^Failed to load resource/.test(text) && isAppUrl(m.location()?.url || '')) return
 			if (/^Failed to load resource/.test(text) && !isAppUrl(m.location()?.url || '')) return
-			this.add('console', text.replace(/\s+/g, ' ').slice(0, 300))
+			// a CSP refusal says what, not where: name the document or file it came from
+			const where = /Content Security Policy/.test(text) && m.location()?.url ? ` (in ${shortUrl(m.location().url)}${m.location().lineNumber ? ':' + m.location().lineNumber : ''})` : ''
+			this.add('console', text.replace(/\s+/g, ' ').slice(0, 300) + where)
 		})
 		// WebKit reports a ResizeObserver that settles in a second pass as an uncaught error; Chromium
 		// stays silent about the same benign loop (spec: "undelivered notifications"). Not the app's.
@@ -118,6 +143,7 @@ class Recorder {
 			// WebKit names a request it cancels on navigation ("… due to access control checks");
 			// Nextcloud's notifications app polls in the header. Core's request, not the app's.
 			if (/\/apps\/notifications\/.*access control checks/.test(msg)) return
+			if (cancelledByNavigation(msg)) return
 			this.add('pageerror', msg.slice(0, 300))
 		})
 	}
@@ -453,8 +479,38 @@ async function clickSubTab(page, sub) {
 	await settle(page)
 }
 
-async function download(page, trigger, name) {
-	const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), trigger()])
+async function download(page, trigger, name, { wait = 20000 } = {}) {
+	if (PHONE) {
+		// Playwright's WebKit does not raise a download event for a navigation to an attachment
+		// (window.location = url), which Safari on the iPhone saves to Files. The phone run therefore
+		// takes the answer the app's request got: it must be an attachment, and its bytes are fetched
+		// again with the same session. Blob downloads (<a download>) still come as download events.
+		const isAttachment = (r) => /attachment/i.test(r.headers()['content-disposition'] || '')
+		const never = () => new Promise(() => {}) // the loser of the race must not reject unhandled
+		const before = page.url()
+		const got = await Promise.race([
+			page.waitForEvent('download', { timeout: wait }).then((dl) => ({ dl }), never),
+			page.waitForResponse(isAttachment, { timeout: wait }).then((res) => ({ res }), never),
+			trigger().then(never, (e) => { throw new Error(`the download trigger failed: ${e.message}`) }),
+			new Promise((resolve, reject) => setTimeout(() => reject(new Error(`no download and no attachment response within ${wait / 1000} s`)), wait + 1000)),
+		])
+		if (got.res) {
+			// Linux WebKit shows the attachment in the tab (Safari saves it and stays): back to the app,
+			// or the next step looks for its button on a page of CSV text.
+			await page.waitForTimeout(300)
+			if (page.url() !== before) await page.goto(before).catch(() => {})
+			const cd = got.res.headers()['content-disposition'] || ''
+			const suggested = (cd.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i) || [])[1] || 'download'
+			const again = await page.context().request.get(got.res.url())
+			const file = path.join(DOWNLOADS, `${name}-${decodeURIComponent(suggested)}`)
+			fs.writeFileSync(file, await again.body())
+			return { file, size: fs.statSync(file).size, suggested: decodeURIComponent(suggested), head: fs.readFileSync(file).subarray(0, 400) }
+		}
+		const file = path.join(DOWNLOADS, `${name}-${got.dl.suggestedFilename()}`)
+		await got.dl.saveAs(file)
+		return { file, size: fs.statSync(file).size, suggested: got.dl.suggestedFilename(), head: fs.readFileSync(file).subarray(0, 400) }
+	}
+	const [dl] = await Promise.all([page.waitForEvent('download', { timeout: wait }), trigger()])
 	const file = path.join(DOWNLOADS, `${name}-${dl.suggestedFilename()}`)
 	await dl.saveAs(file)
 	return { file, size: fs.statSync(file).size, suggested: dl.suggestedFilename(), head: fs.readFileSync(file).subarray(0, 400) }
@@ -2434,9 +2490,27 @@ async function expectCertificatePdf(page, rec, where, name) {
 	const vp = page.viewportSize()
 	if (box && (box.x < 0 || box.x + box.width > vp.width + 1)) rec.add('layout', `${where}: "Download as PDF" sticks out of the ${vp.width} px screen (x ${Math.round(box.x)}, width ${Math.round(box.width)})`)
 	const { url, id } = await cardIdentity(page)
-	const dl = await download(page, () => button.click(), name)
 	const status = page.locator('[data-test="certificate-pdf-status"]').first()
-	await waitUntil(async () => (await status.textContent()).trim() === 'PDF downloaded', 10000)
+	let dl
+	try {
+		// The PDF is drawn in the page: in the container's WebKit (no GPU) that holds the main thread
+		// for about 8 s, so the click and the download get more than the 10 s action timeout.
+		dl = await download(page, () => button.click({ timeout: 30000 }), name, { wait: 40000 })
+	} catch (e) {
+		// say what the button and the page were doing, not only that the click timed out
+		const state = await button.evaluate((b) => {
+			const r = b.getBoundingClientRect()
+			const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+			return { disabled: b.disabled, busy: b.getAttribute('aria-busy'), rect: [r.left, r.top, r.width, r.height].map(Math.round), hit: hit ? hit.tagName + '.' + [...hit.classList].join('.') : null, sheet: !!document.getElementById('learning-certificate-pdf-root') }
+		}).catch((err) => ({ unreadable: err.message }))
+		const said = (await status.textContent().catch(() => '')).trim()
+		rec.add('pdf', `${where}: the PDF did not come (${e.message.split('\n')[0]}); button ${JSON.stringify(state)}, status "${said}"`)
+		return
+	}
+	// Playwright's WebKit answers reads of the page only after the app frees the PDF's blob URL
+	// (60 s after the download); the page itself says "PDF downloaded" at once (measured 2026-12-17
+	// with an in-page timer). The phone run waits that out instead of reporting a stale status.
+	await waitUntil(async () => (await status.textContent()).trim() === 'PDF downloaded', PHONE ? 75000 : 10000)
 	const said = (await status.textContent().catch(() => '')).trim()
 	if (said !== 'PDF downloaded') rec.add('pdf', `${where}: after the download the status says "${said}"`)
 	if (await page.locator('[data-test="certificate-pdf-error"]').count()) rec.add('pdf', `${where}: an error is shown after a successful PDF: ${(await page.locator('[data-test="certificate-pdf-error"]').first().textContent()).trim()}`)

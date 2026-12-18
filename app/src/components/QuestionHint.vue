@@ -5,9 +5,9 @@
               :aria-expanded="open ? 'true' : 'false'"
               :aria-controls="panelId"
               @click="open = !open">
-      <template #icon>
-        <span aria-hidden="true">💡</span>
-      </template>
+      <!-- The emoji sits in the label, not in the icon slot: a small NcButton caps its icon box
+           at 16 px, and the glyph (about 19 px) spilled out of it on iOS. -->
+      <span aria-hidden="true" class="question-hint__emoji">💡</span>
       {{ open ? t('learning', 'Hinweis ausblenden') : t('learning', 'Hinweis anzeigen') }}
     </NcButton>
     <p v-show="open" :id="panelId" class="question-hint__text" role="note">{{ text }}</p>
@@ -51,6 +51,7 @@ export default {
 
 <style scoped>
 .question-hint { margin: 0 0 12px; text-align: start; }
+.question-hint__emoji { margin-inline-end: 4px; }
 .question-hint__text {
   margin: 6px 0 0;
   padding: 10px 14px;

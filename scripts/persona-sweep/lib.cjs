@@ -44,6 +44,14 @@ function expectedReason(finding, ctx) {
 			if (dead.includes(id)) return `dead-link station: ${m[1] === 'courses' ? 'course' : 'pool'} ${id} is gone or not this persona's (the server says 404)`
 		}
 	}
+	// Phone run: Linux WebKit shows an attachment (CSV, PDF, ZIP, JSON export) in the tab instead of
+	// saving it the way Safari on the iPhone does, and its built-in viewer's inline style is refused
+	// by the strict CSP of the app's API answer. Not a page of the app: only when the refusal names
+	// an API download as its source (persona.sweep.cjs appends "(in <url>)").
+	if (finding.kind === 'console' && /^Refused to apply a stylesheet\b/.test(finding.detail)
+		&& /\(in (?:\/index\.php)?\/apps\/learning\/api\/(?:[^)]*\/)?(?:download|export)\b[^)]*\)$/.test(finding.detail)) {
+		return 'WebKit shows the downloaded file in the tab; its viewer style is refused by the API answer\'s CSP (Safari saves the file)'
+	}
 	return null
 }
 

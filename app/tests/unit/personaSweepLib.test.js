@@ -100,6 +100,21 @@ describe('persona sweep: expectedReason', () => {
 		expect(expectedReason({ kind: 'console', detail: 'GET 404 /apps/learning/api/courses/1/students/admin' }, sv)).toBeNull()
 		expect(expectedReason({ kind: 'a11y', detail: 'x' }, { user: 'admin', studentView: true, poolOwner: 'instructor' })).toBeNull()
 	})
+
+	// phone run: WebKit shows an attachment in the tab, the API's CSP refuses its viewer style
+	const csp = (where) => ({ kind: 'console', detail: `Refused to apply a stylesheet because its hash, its nonce, or 'unsafe-inline' appears in neither the style-src directive nor the default-src directive of the Content Security Policy. (in ${where})` })
+	it('a CSP refusal inside an API download is expected', () => {
+		for (const where of ['/apps/learning/api/certificates/d609/download', '/apps/learning/api/courses/1/cert-report/export/csv', '/apps/learning/api/export/my-data', '/index.php/apps/learning/api/notices/6/report/export/csv']) {
+			expect(expectedReason(csp(where), {})).toMatch(/WebKit shows the downloaded file/)
+		}
+	})
+	it('a CSP refusal on an app page or another API answer still counts', () => {
+		for (const where of ['/index.php/apps/learning/courses/1', '/apps/learning/api/courses/1', '/apps/learning/settings/download-help', '/apps/learning/api/exported-but-no-slash']) {
+			expect(expectedReason(csp(where), {})).toBeNull()
+		}
+		expect(expectedReason({ kind: 'console', detail: 'Refused to apply a stylesheet …' }, {})).toBeNull()
+		expect(expectedReason({ kind: 'console', detail: 'Refused to load the script x (in /apps/learning/api/export/my-data)' }, {})).toBeNull()
+	})
 })
 
 describe('persona sweep: axeFindings', () => {

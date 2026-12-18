@@ -488,8 +488,11 @@ export default {
 }
 
 /* Section header */
+/* phone (iPhone SE gate 2026-12-17): "Refresh" wraps below instead of being cut to "Refr…" */
 .section-header {
 	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 	justify-content: space-between;
 	align-items: center;
 	margin-bottom: 16px;
@@ -506,8 +509,13 @@ export default {
 
 .leaderboard-header-actions {
 	display: inline-flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
+}
+
+.leaderboard-header-actions > * {
+	flex-shrink: 0;
 }
 
 .leaderboard-active-toggle {

@@ -2164,6 +2164,12 @@ export default {
 	font-weight: 600;
 	cursor: pointer;
 	transition: background 0.15s, border-color 0.15s, color 0.15s;
+	/* Mobile layout: a pill never shrinks below its label; a long German label (Wissensordner)
+	on a very narrow screen breaks inside the pill instead of spilling out of it. */
+	flex-shrink: 0;
+	max-width: 100%;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .lernraum-pill:hover {
@@ -2312,6 +2318,9 @@ export default {
 
 .pool-item {
 	display: flex;
+	/* Mobile layout: when the badges and buttons do not fit next to the name, they move to a
+	second line instead of squeezing the name. */
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
 	padding: 12px 16px;
@@ -2351,7 +2360,7 @@ export default {
 }
 
 .pool-info {
-	flex: 1;
+	flex: 1 1 12rem;
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
@@ -2381,6 +2390,10 @@ export default {
 	font-weight: 600;
 	text-align: start;
 	cursor: pointer;
+	/* Mobile layout: the name gets its room and wraps instead of ending in an ellipsis. */
+	white-space: normal;
+	overflow: visible;
+	overflow-wrap: anywhere;
 }
 
 /* GitHub #79: Nextcloud's core button rule (button:not(.button-vue):hover/:focus) painted a square
@@ -2428,8 +2441,9 @@ export default {
 
 .pool-badges {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
-	flex-shrink: 0;
+	min-width: 0;
 }
 
 /* GitHub #39: certificate state in a certified course's Exam tab (logical properties for RTL). */
@@ -2727,6 +2741,9 @@ export default {
 }
 
 .video-item__doc-link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 24px;
 	color: var(--color-primary-element);
 	font-weight: 600;
 }
@@ -2925,13 +2942,22 @@ export default {
 	border-top: 1px solid var(--color-border);
 }
 
-@media (max-width: 768px) {
-	.lernraum-subnav {
-		flex-wrap: nowrap;
-		overflow-x: auto;
-		padding-bottom: 4px;
+/* Mobile layout: phone tap targets (Nextcloud's mobile breakpoint). The sub-tabs wrap into a
+   second row (.lernraum-subnav keeps flex-wrap) instead of a squeezed sideways strip. */
+@media (max-width: 1024px) {
+	.lernraum-pill,
+	.pool-item-open,
+	.video-item__doc-link {
+		min-height: 44px;
 	}
 
+	.pool-item-open {
+		display: flex;
+		align-items: center;
+	}
+}
+
+@media (max-width: 768px) {
 	.section-header {
 		flex-direction: column;
 		align-items: flex-start;

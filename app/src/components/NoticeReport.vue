@@ -107,7 +107,13 @@
 			<p v-if="report.rows.length === 0" class="notice-report__muted" data-test="notice-report-empty">
 				{{ status ? t('learning', 'Niemand mit diesem Status.') : t('learning', 'Noch niemand zugewiesen.') }}
 			</p>
-			<div v-else class="notice-report__table-wrap">
+			<div
+				v-else
+				class="notice-report__table-wrap"
+				role="region"
+				:aria-label="t('learning', 'Bericht')"
+				tabindex="0"
+				data-scroll-x>
 				<table class="notice-report__table" data-test="notice-report-table">
 					<thead>
 						<tr>
@@ -558,6 +564,11 @@ export default {
 
 .notice-report__table-wrap {
 	overflow-x: auto;
+}
+
+.notice-report__table-wrap:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
 }
 
 .notice-report__table {

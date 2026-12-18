@@ -330,7 +330,8 @@ export default {
 
 .skill-map-legend {
 	display: flex;
-	gap: 1.2em;
+	flex-wrap: wrap;
+	gap: 0.4em 1.2em;
 	padding: 0.5em 1em;
 	font-size: 0.85em;
 	color: var(--color-text-maxcontrast, #aaa);
@@ -351,6 +352,8 @@ export default {
 
 .skill-map-sidebar__title {
 	margin: 0.5em 0 0.2em;
+	/* room for the 44 px close button in the corner */
+	padding-inline-end: 32px;
 	font-size: 1.2em;
 }
 

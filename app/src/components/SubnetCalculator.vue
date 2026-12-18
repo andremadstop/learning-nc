@@ -1190,8 +1190,10 @@ export default {
 	padding: var(--subnet-space-xl);
 }
 
+/* phone (iPhone SE gate 2026-12-17): the explain switch wraps below the title instead of sticking out 14 px */
 .subnet-tool__header {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: var(--subnet-space-lg);

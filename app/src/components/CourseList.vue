@@ -46,13 +46,13 @@
 									{{ course.status === 'active' ? t('learning', 'Active') : t('learning', 'Archived') }}
 								</span>
 								<NcActions v-if="userRole === 'instructor'">
-									<NcActionButton @click.stop="editCourse(course)">
+									<NcActionButton close-after-click @click.stop="editCourse(course)">
 										{{ t('learning', 'Edit') }}
 									</NcActionButton>
-									<NcActionButton @click.stop="toggleStatus(course)">
+									<NcActionButton close-after-click @click.stop="toggleStatus(course)">
 										{{ course.status === 'active' ? t('learning', 'Archive') : t('learning', 'Activate') }}
 									</NcActionButton>
-									<NcActionButton @click.stop="confirmDeleteCourse(course)">
+									<NcActionButton close-after-click @click.stop="confirmDeleteCourse(course)">
 										{{ t('learning', 'Delete') }}
 									</NcActionButton>
 								</NcActions>

@@ -19,6 +19,8 @@
 
 /** @param {{ root: string, max: number }} opts */
 function probe(opts) {
+	// A file the browser shows by itself (a PDF, a CSV as text) has no layout of the app to measure.
+	if (document.contentType && !/html/i.test(document.contentType)) return { findings: [], viewport: window.innerWidth, small44: 0, notHtml: document.contentType }
 	const vw = document.documentElement.clientWidth || window.innerWidth
 	const out = []
 	const seen = new Set()
@@ -64,6 +66,22 @@ function probe(opts) {
 	}
 
 	const root = document.querySelector(opts.root) || document.body
+	// Name what makes a container too wide: the outermost descendants whose right edge passes the
+	// container's (a container's own message alone does not say where to look).
+	const culprits = (box) => {
+		const edge = box.getBoundingClientRect().left + box.clientWidth + 1
+		const found = []
+		const beyond = [] // wholly right of the edge: the culprit when nothing straddles it
+		for (const el of box.querySelectorAll('*')) {
+			if (found.length >= 3) break
+			if (el.closest('svg') || !visible(el) || srOnly(el)) continue
+			const r = el.getBoundingClientRect()
+			if (r.right > edge && r.left < edge && !found.some((f) => f.contains(el))) found.push(el)
+			else if (r.left >= edge && beyond.length < 3 && !beyond.some((f) => f.contains(el))) beyond.push(el)
+		}
+		if (!found.length) found.push(...beyond)
+		return found.length ? ` (too wide: ${found.map((el) => `${describe(el)} to ${Math.round(el.getBoundingClientRect().right)} px`).join('; ')})` : ''
+	}
 
 	// 1. sideways scrolling: the document, or Nextcloud's own scroll containers around the app
 	// (#content, #app-content scroll vertically, so their overflow-x computes to auto as well and
@@ -72,7 +90,7 @@ function probe(opts) {
 	if (docW > vw + 1) add('mobile-overflow', document.documentElement, `the page is ${docW} px wide on a ${vw} px screen (sideways scrolling)`)
 	else {
 		for (let a = root; a && a !== document.documentElement; a = a.parentElement) {
-			if (scrollsX(a)) { add('mobile-overflow', a, `${describe(a)} scrolls sideways: ${a.scrollWidth} px content in ${a.clientWidth} px`); break }
+			if (scrollsX(a)) { add('mobile-overflow', a, `${describe(a)} scrolls sideways: ${a.scrollWidth} px content in ${a.clientWidth} px${culprits(a)}`); break }
 		}
 	}
 
@@ -112,7 +130,11 @@ function probe(opts) {
 	}
 
 	// 4. control text that does not fit its box
-	const controls = root.querySelectorAll('button, [role=tab], [role=button], a, label, .chip, [class*=chip], [class*=badge], [class*=tag], [class*=pill], .button-vue__text, .button-vue__wrapper')
+	// chip/badge/tag/pill as a word of a class name (BEM parts count: "lnc-pill", "tag-chip__x"),
+	// not as letters inside one: [class*=tag] also hit "qmedia__stage".
+	const chipWord = /(^|[-_])(chip|badge|tag|pill)s?($|[-_])/
+	const controls = [...root.querySelectorAll('button, [role=tab], [role=button], a, label, .button-vue__text, .button-vue__wrapper')]
+		.concat([...root.querySelectorAll('[class]')].filter((el) => [...el.classList].some((c) => chipWord.test(c))))
 	const textBoxes = new Set()
 	for (const c of controls) {
 		if (!visible(c) || srOnly(c)) continue

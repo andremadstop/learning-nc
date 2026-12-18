@@ -17,6 +17,8 @@ import './css/practicum.css';
 import './styles/character-animations.css';
 // One tab look for the whole app (#46)
 import './styles/tabs.css';
+// Phone: text fields >= 16 px (no iOS zoom), NcSelect buttons >= 24 px
+import './styles/mobile-inputs.css';
 
 const pinia = createPinia();
 const app = createApp(App);

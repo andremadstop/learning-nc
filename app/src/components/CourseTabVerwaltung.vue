@@ -1448,7 +1448,7 @@ export default {
 }
 
 /* Talk token input */
-.talk-token-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.talk-token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .talk-token-input {
 	padding: 6px 10px;
 	border: 1px solid var(--color-border);
@@ -1456,7 +1456,11 @@ export default {
 	font-size: 0.95em;
 	width: 280px;
 	max-width: 100%;
+	min-width: 0;
 }
+/* A Save button keeps its full label; the row wraps instead of squeezing it to "Sp…". */
+.talk-token-row > .button-vue,
+.exam-date-row > .button-vue { flex-shrink: 0; }
 .campaign-quick-actions {
 	display: flex;
 	gap: 8px;

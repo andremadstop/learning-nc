@@ -1,0 +1,52 @@
+/*
+ * Phone layout: text fields and NcSelect controls (persona sweep, iPhone 390 x 844).
+ *
+ * A) iOS Safari zooms the whole page in when a text field with a font below 16 px is tapped,
+ *    and does not zoom back out. Every text field of the app gets at least 16 px on screens up to
+ *    Nextcloud's mobile breakpoint (1024 px); the desktop look stays as it is.
+ * B) NcSelect (vue-select) draws its remove-chip button (.vs__deselect), clear button
+ *    (.vs__clear) and open arrow (.vs__open-indicator-button) as bare 20 px icons, below the
+ *    24 x 24 px minimum tap target.
+ *
+ * Scope: only the app's own mount points, never Nextcloud core.
+ *   #app-learning                 main app root (App.vue NcAppContent; the scope css/style.css
+ *                                 already uses), VirtuProf bubble included. Not #app-content:
+ *                                 Nextcloud's settings page has its own #app-content, and this file
+ *                                 is also loaded there through the settings bundles
+ *   #learning-admin-settings      admin settings section (templates/settings/admin.php)
+ *   #learning-personal-settings   personal settings section (templates/settings/personal.php)
+ *   body:has(#app-learning) .modal-mask
+ *                                 NcModal/NcDialog teleport to <body>; only on the app's own page
+ * The ID in each scope also gives the rule enough weight to beat the components' scoped
+ * 12-13 px rules without !important.
+ */
+
+@media (max-width: 1024px) {
+	:is(#app-learning, #learning-admin-settings, #learning-personal-settings, body:has(#app-learning) .modal-mask)
+		:is(input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=hidden], [type=color], [type=button], [type=submit], [type=reset], [type=image]), select, textarea) {
+		font-size: max(16px, 1em);
+	}
+}
+
+/* B) phone only, like A: on desktop the larger box would widen every chip by 4 px and shift the
+ * chevron, and the desktop look must stay as it is */
+@media (max-width: 1024px) {
+	:is(#app-learning, #learning-admin-settings, #learning-personal-settings, body:has(#app-learning) .modal-mask)
+		.v-select :is(.vs__deselect, .vs__clear):not(:disabled) {
+		/* no display here: NcSelect hides both on a disabled select with display:none */
+		min-width: 24px;
+		min-height: 24px;
+		align-items: center;
+		justify-content: center;
+	}
+
+	:is(#app-learning, #learning-admin-settings, #learning-personal-settings, body:has(#app-learning) .modal-mask)
+		.v-select .vs__open-indicator-button {
+		/* an inline-block button around the 20 px chevron; centre it in the larger box */
+		display: inline-flex;
+		min-width: 24px;
+		min-height: 24px;
+		align-items: center;
+		justify-content: center;
+	}
+}

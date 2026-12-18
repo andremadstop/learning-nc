@@ -125,12 +125,12 @@ export default {
   text-overflow: ellipsis;
 }
 
+/* phone (iPhone SE gate 2026-12-17): the status carries the next step ("set up learning profile"),
+   so it wraps instead of being cut with "…" */
 .virtuprof-dock-status {
   font-size: 11px;
   color: var(--color-text-maxcontrast);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .virtuprof-dock-avatar-slot {

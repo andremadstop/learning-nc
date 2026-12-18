@@ -450,26 +450,35 @@
         <div v-else-if="auditEvents.length === 0" class="field-help">
           {{ t('learning', 'No audit events yet.') }}
         </div>
-        <table v-else class="audit-table">
-          <thead>
-            <tr>
-              <th>{{ t('learning', 'Time') }}</th>
-              <th>{{ t('learning', 'Event') }}</th>
-              <th>{{ t('learning', 'User') }}</th>
-              <th>{{ t('learning', 'Session') }}</th>
-              <th>{{ t('learning', 'Pool') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="e in auditEvents" :key="e.id">
-              <td>{{ formatTime(e.created_at) }}</td>
-              <td>{{ e.event_key }}</td>
-              <td>{{ e.user_id || '-' }}</td>
-              <td>{{ e.session_id || '-' }}</td>
-              <td>{{ e.pool_id || '-' }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <!-- Phone gate: the table scrolls inside its own region instead of widening the page. -->
+        <div
+          v-else
+          class="table-scroll"
+          role="region"
+          :aria-label="t('learning', 'Recent Audit Events')"
+          tabindex="0"
+          data-scroll-x>
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>{{ t('learning', 'Time') }}</th>
+                <th>{{ t('learning', 'Event') }}</th>
+                <th>{{ t('learning', 'User') }}</th>
+                <th>{{ t('learning', 'Session') }}</th>
+                <th>{{ t('learning', 'Pool') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="e in auditEvents" :key="e.id">
+                <td>{{ formatTime(e.created_at) }}</td>
+                <td>{{ e.event_key }}</td>
+                <td>{{ e.user_id || '-' }}</td>
+                <td>{{ e.session_id || '-' }}</td>
+                <td>{{ e.pool_id || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </details>
 
       <div class="section audit-liveness">
@@ -485,29 +494,36 @@
           </template>
         </div>
 
-        <table class="audit-liveness__table">
-          <tbody>
-            <tr>
-              <td>{{ t('learning', 'Letzter Checkpoint') }}</td>
-              <td>
-                <span v-if="auditLastCheckpointAt > 0">{{ formatTime(auditLastCheckpointAt) }}</span>
-                <span v-else>{{ t('learning', 'Noch kein Checkpoint') }}</span>
-              </td>
-            </tr>
-            <tr>
-              <td>{{ t('learning', 'Ereignisse seit letztem Checkpoint') }}</td>
-              <td>{{ auditEventsSinceCheckpoint }}</td>
-            </tr>
-            <tr>
-              <td>{{ t('learning', 'Forgejo-Anker') }}</td>
-              <td>
-                <span v-if="!auditAnchorEnabled">{{ t('learning', 'Deaktiviert (Standard)') }}</span>
-                <span v-else-if="auditAnchorStatus === 'ok'">✓ {{ t('learning', 'Aktiv — letzter Anker OK') }}</span>
-                <span v-else>✗ {{ t('learning', 'Aktiv — letzter Anker fehlgeschlagen') }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <div
+          class="table-scroll"
+          role="region"
+          :aria-label="t('learning', 'Audit-Trail — Liveness')"
+          tabindex="0"
+          data-scroll-x>
+          <table class="audit-liveness__table">
+            <tbody>
+              <tr>
+                <td>{{ t('learning', 'Letzter Checkpoint') }}</td>
+                <td>
+                  <span v-if="auditLastCheckpointAt > 0">{{ formatTime(auditLastCheckpointAt) }}</span>
+                  <span v-else>{{ t('learning', 'Noch kein Checkpoint') }}</span>
+                </td>
+              </tr>
+              <tr>
+                <td>{{ t('learning', 'Ereignisse seit letztem Checkpoint') }}</td>
+                <td>{{ auditEventsSinceCheckpoint }}</td>
+              </tr>
+              <tr>
+                <td>{{ t('learning', 'Forgejo-Anker') }}</td>
+                <td>
+                  <span v-if="!auditAnchorEnabled">{{ t('learning', 'Deaktiviert (Standard)') }}</span>
+                  <span v-else-if="auditAnchorStatus === 'ok'">✓ {{ t('learning', 'Aktiv — letzter Anker OK') }}</span>
+                  <span v-else>✗ {{ t('learning', 'Aktiv — letzter Anker fehlgeschlagen') }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
         <p class="audit-liveness__hint field-help">
           {{ t('learning', 'Kettenintegrität prüfen:') }} <code>occ learning:audit:verify</code><br>
@@ -1050,6 +1066,14 @@ export default {
   padding: 8px 0;
 }
 
+/* Phone gate: a button shows its whole label; where it has to shrink, the label wraps instead of
+   being cut with an ellipsis (NcButton sets white-space: nowrap on its text). */
+.learning-settings-wrap :deep(.button-vue__text) {
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: center;
+}
+
 .settings-intro {
   margin-bottom: 16px;
 }
@@ -1201,6 +1225,24 @@ details[open] > .audit-summary::before {
   padding: 6px 8px;
   border-bottom: 1px solid var(--color-border);
   text-align: left;
+}
+
+/* Phone gate: a wide table scrolls inside its own region (keyboard-focusable) instead of
+   widening the page. Nextcloud core sets td { white-space: nowrap }; the liveness table is a
+   label/value list, so its cells wrap and it fits a phone without scrolling at all. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--color-primary-element);
+  outline-offset: 2px;
+}
+
+.audit-liveness__table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .audit-liveness__table td:first-child {

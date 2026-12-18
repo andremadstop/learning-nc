@@ -219,48 +219,56 @@
           {{ t('learning', 'What happens with my data?') }}
         </summary>
         <div class="data-transparency__body">
-          <table class="data-transparency__table">
-            <thead>
-              <tr>
-                <th>{{ t('learning', 'Data') }}</th>
-                <th>{{ t('learning', 'Stored') }}</th>
-                <th>{{ t('learning', 'Who sees it') }}</th>
-                <th>{{ t('learning', 'External') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>{{ t('learning', 'Learning profile (role, goals, strengths)') }}</td>
-                <td>{{ t('learning', 'This server only') }}</td>
-                <td>{{ t('learning', 'Du und VirtuProf. Bei Sichtbarkeit „Kurs“ oder „Öffentlich“ auch deine Kurse: Kurzbio und Hilfe-Themen im Klassenbuch, dein Prüfungsziel mit Datum für die Kursleitung') }}</td>
-                <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
-              </tr>
-              <tr>
-                <td>{{ t('learning', 'Help offer / help wanted') }}</td>
-                <td>{{ t('learning', 'This server only') }}</td>
-                <td>{{ t('learning', 'Depends on visibility setting') }}</td>
-                <td>—</td>
-              </tr>
-              <tr>
-                <td>{{ t('learning', 'Learning progress (XP, streaks, boxes)') }}</td>
-                <td>{{ t('learning', 'This server only') }}</td>
-                <td>{{ t('learning', 'You + instructor (aggregated)') }}</td>
-                <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
-              </tr>
-              <tr>
-                <td>{{ t('learning', 'Chat messages with VirtuProf') }}</td>
-                <td>{{ t('learning', 'Browser (localStorage) und auf diesem Server: deine letzten Nachrichten mit den Antworten, ältere als Zusammenfassung') }}</td>
-                <td>{{ t('learning', 'Only you') }}</td>
-                <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
-              </tr>
-              <tr>
-                <td>{{ t('learning', 'Answers in training / exam') }}</td>
-                <td>{{ t('learning', 'This server only') }}</td>
-                <td>{{ t('learning', 'You + instructor (aggregated)') }}</td>
-                <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <!-- Phone gate: the table scrolls inside its own region instead of running off the edge. -->
+          <div
+            class="table-scroll"
+            role="region"
+            :aria-label="t('learning', 'What happens with my data?')"
+            tabindex="0"
+            data-scroll-x>
+            <table class="data-transparency__table">
+              <thead>
+                <tr>
+                  <th>{{ t('learning', 'Data') }}</th>
+                  <th>{{ t('learning', 'Stored') }}</th>
+                  <th>{{ t('learning', 'Who sees it') }}</th>
+                  <th>{{ t('learning', 'External') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>{{ t('learning', 'Learning profile (role, goals, strengths)') }}</td>
+                  <td>{{ t('learning', 'This server only') }}</td>
+                  <td>{{ t('learning', 'Du und VirtuProf. Bei Sichtbarkeit „Kurs“ oder „Öffentlich“ auch deine Kurse: Kurzbio und Hilfe-Themen im Klassenbuch, dein Prüfungsziel mit Datum für die Kursleitung') }}</td>
+                  <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
+                </tr>
+                <tr>
+                  <td>{{ t('learning', 'Help offer / help wanted') }}</td>
+                  <td>{{ t('learning', 'This server only') }}</td>
+                  <td>{{ t('learning', 'Depends on visibility setting') }}</td>
+                  <td>—</td>
+                </tr>
+                <tr>
+                  <td>{{ t('learning', 'Learning progress (XP, streaks, boxes)') }}</td>
+                  <td>{{ t('learning', 'This server only') }}</td>
+                  <td>{{ t('learning', 'You + instructor (aggregated)') }}</td>
+                  <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
+                </tr>
+                <tr>
+                  <td>{{ t('learning', 'Chat messages with VirtuProf') }}</td>
+                  <td>{{ t('learning', 'Browser (localStorage) und auf diesem Server: deine letzten Nachrichten mit den Antworten, ältere als Zusammenfassung') }}</td>
+                  <td>{{ t('learning', 'Only you') }}</td>
+                  <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
+                </tr>
+                <tr>
+                  <td>{{ t('learning', 'Answers in training / exam') }}</td>
+                  <td>{{ t('learning', 'This server only') }}</td>
+                  <td>{{ t('learning', 'You + instructor (aggregated)') }}</td>
+                  <td>{{ t('learning', 'KI-Dienst (nur mit deiner Einwilligung)') }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <p class="data-transparency__note">
             {{ t('learning', 'Du kannst dein Lernprofil oben zurücksetzen und den Chatverlauf im VirtuProf-Fenster löschen. Deine Daten bleiben auf diesem Server – außer du stimmst der KI-Nutzung zu: Dann gehen die in der Einwilligung genannten Daten an den KI-Dienst. Kein Tracking, keine Werbung, kein Datenverkauf.') }}
           </p>
@@ -1161,12 +1169,22 @@ export default {
 
 .regenerate-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin-top: 8px;
 }
 
+/* Phone gate: "Regenerate token" was squeezed to "Regenerate t…" by the hint next to it; the
+   button keeps its width and the hint moves to the next line. */
+.regenerate-row > .button-vue {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
 .regenerate-hint {
+  flex: 1 1 12em;
+  min-width: 0;
   font-size: 0.85em;
   color: var(--color-text-maxcontrast);
 }
@@ -1253,6 +1271,33 @@ export default {
   padding: 8px 10px;
   border-bottom: 1px solid var(--color-border);
   vertical-align: top;
+  /* Nextcloud core sets td { white-space: nowrap }: the long cells ran ~2000 px wide */
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+/* Phone gate: a wide table scrolls inside its own keyboard-focusable region. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--color-primary-element);
+  outline-offset: -2px;
+}
+
+.table-scroll .data-transparency__table {
+  margin-bottom: 0;
+}
+
+/* Phone gate: a button shows its whole label; where it has to shrink, the label wraps instead of
+   being cut with an ellipsis (NcButton sets white-space: nowrap on its text). */
+.learning-settings-wrap :deep(.button-vue__text) {
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-align: center;
 }
 
 .data-transparency__note {

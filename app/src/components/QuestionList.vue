@@ -31,7 +31,7 @@
       <div v-if="searchResults.length > 0" class="question-search-results">
         <div v-for="r in searchResults" :key="r.id" class="question-search-hit" @click="jumpToSearchResult(r)" tabindex="0" role="button" @keydown.enter="jumpToSearchResult(r)">
           <span class="sr-id">#{{ r.id }}</span>
-          <span class="sr-text">{{ r.text.substring(0, 100) }}{{ r.text.length > 100 ? '...' : '' }}</span>
+          <span class="sr-text">{{ searchHitText(r) }}</span>
           <span class="sr-pool">{{ r.pool_name }}</span>
         </div>
       </div>
@@ -77,7 +77,8 @@
         <QuestionScenario :question="question" compact />
         <!-- Image display -->
         <img v-if="question.image_path" :src="questionImageUrl(question.id)" :alt="question.text" class="question-image" />
-        <div class="question-text">{{ question.text }}</div>
+        <!-- a plain-text preview: question texts may carry Markdown, the list shows the words only -->
+        <div class="question-text">{{ previewText(question.text) }}</div>
         <template v-if="question.question_type === 'open'">
           <!-- a learner without access to the solutions gets the question without its model answer -->
           <div v-if="question.answers && question.answers.length > 0" class="model-answer-display">
@@ -92,7 +93,7 @@
           </div>
         </div>
         <NcNoteCard v-if="question.explanation" type="info" class="explanation-card">
-          <strong>{{ t('learning', 'Erklärung:') }}</strong> <span class="question-explanation">{{ question.explanation }}</span>
+          <strong>{{ t('learning', 'Erklärung:') }}</strong> <span class="question-explanation">{{ previewText(question.explanation) }}</span>
         </NcNoteCard>
       </div>
     </div>
@@ -135,6 +136,7 @@ import ImportDialog from './ImportDialog.vue';
 import AIGenerator from './AIGenerator.vue';
 import AccessibleDialog from './AccessibleDialog.vue';
 import { useOptionalA11yStore } from '../stores/a11yStore.js';
+import { stripMarkdown } from '../utils/plainMarkdown.js';
 
 export default {
   name: 'QuestionList',
@@ -162,6 +164,11 @@ export default {
   async mounted() { this.checkAIAvailable(); await this.loadQuestions(); this.applyFocus(); },
   beforeUnmount() { clearTimeout(this.focusTimer); },
   methods: {
+    previewText(text) { return stripMarkdown(text); },
+    searchHitText(hit) {
+      const text = stripMarkdown(hit.text);
+      return text.length > 100 ? text.substring(0, 100) + '...' : text;
+    },
     formatChapterLabel(question) {
       if (!question.chapter_title) {
         return ''
@@ -337,9 +344,13 @@ export default {
 <style scoped>
 /* #66: explanations are authored with paragraphs (\n); keep them. */
 .question-explanation { white-space: pre-line; }
-.question-list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 16px; }
-.question-list-header h3 { flex: 1; margin: 0; font-size: 20px; color: var(--color-main-text); }
-.header-actions { display: flex; gap: 10px; }
+.question-list-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 24px; gap: 16px; }
+.question-list-header h3 { flex: 1 1 12em; min-width: 0; margin: 0; font-size: 20px; color: var(--color-main-text); overflow-wrap: anywhere; }
+/* The toolbar wraps instead of squeezing: each button keeps its full label ("Mit KI generieren",
+   "+ Frage hinzufügen"), and a label wider than the whole row breaks into two lines, never "Mit K…". */
+.header-actions { display: flex; flex-wrap: wrap; gap: 10px; min-width: 0; max-width: 100%; }
+.header-actions > * { flex-shrink: 0; max-width: 100%; }
+.question-list .header-actions :deep(.button-vue__text) { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; text-align: center; }
 .question-search-bar { margin-bottom: 16px; position: relative; max-width: 500px; }
 .question-search-wrapper { position: relative; display: flex; align-items: center; }
 .question-search-input { width: 100%; padding-block: 8px; padding-inline: 12px 32px; border-radius: 8px; font-size: 14px; }
@@ -350,18 +361,18 @@ export default {
 .question-search-results .question-search-hit:last-child { border-bottom: none; }
 .question-search-results .question-search-hit:hover { background: var(--color-background-hover); }
 .question-search-results .sr-id { font-family: monospace; font-size: 12px; color: var(--color-text-maxcontrast); flex-shrink: 0; }
-.question-search-results .sr-text { font-size: 13px; color: var(--color-main-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.question-search-results .sr-text { min-width: 0; font-size: 13px; color: var(--color-main-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .question-search-results .sr-pool { display: none; }
 .question-search-empty { text-align: center; padding: 12px; color: var(--color-text-maxcontrast); font-size: 13px; }
-.question-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); gap: 16px; }
-.question-item { border: 1px solid var(--color-border); border-radius: 12px; padding: 20px 24px; background: var(--color-main-background); transition: transform 0.2s, box-shadow 0.2s; }
+.question-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(480px, 100%), 1fr)); gap: 16px; }
+.question-item { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--color-border); border-radius: 12px; padding: 20px 24px; background: var(--color-main-background); transition: transform 0.2s, box-shadow 0.2s; }
 .question-item:hover { transform: translateY(-2px); box-shadow: 0 4px 12px color-mix(in srgb, var(--color-main-text) 8%, transparent); }
-.question-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.question-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 .question-meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .question-number { font-weight: 700; color: var(--color-primary-element); font-size: 13px; background: var(--color-primary-element-light); padding: 2px 8px; border-radius: 4px; }
 .multi-badge { padding: 2px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; background: color-mix(in srgb, var(--color-primary-element) 15%, transparent); color: var(--color-primary-element); border: 1px solid var(--color-primary-element); }
 .open-badge { padding: 2px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; background: color-mix(in srgb, var(--color-warning) 15%, transparent); color: var(--color-warning-text); border: 1px solid var(--color-warning); }
-.meta-badge { padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.meta-badge { max-width: 100%; min-width: 0; overflow-wrap: anywhere; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
 .meta-badge.exam { background: color-mix(in srgb, var(--color-primary-element) 14%, transparent); color: var(--color-primary-element); }
 .meta-badge.handbook { background: color-mix(in srgb, var(--color-success) 10%, transparent); color: var(--color-success-text); }
 .meta-badge.chapter { background: color-mix(in srgb, var(--color-warning) 14%, transparent); color: var(--color-warning-text); }
@@ -373,9 +384,9 @@ export default {
 .difficulty-badge.hard { background: color-mix(in srgb, var(--color-error) 15%, transparent); color: var(--color-error-text); border: 1px solid var(--color-error); }
 .question-actions { margin-left: auto; }
 .question-image { max-width: 100%; max-height: 200px; border-radius: var(--border-radius-large); border: 1px solid var(--color-border); margin-bottom: 12px; object-fit: contain; }
-.question-text { font-size: 15px; line-height: 1.6; margin-bottom: 14px; font-weight: 500; color: var(--color-main-text); }
-.answers-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin-bottom: 12px; }
-.answer-item { padding: 10px 14px; border-radius: 8px; background: var(--color-background-hover); font-size: 13px; display: flex; align-items: center; gap: 10px; line-height: 1.4; color: var(--color-text-maxcontrast); border: 1px solid transparent; transition: transform 0.15s; }
+.question-text { overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; margin-bottom: 14px; font-weight: 500; color: var(--color-main-text); }
+.answers-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px; margin-bottom: 12px; }
+.answer-item { min-width: 0; overflow-wrap: anywhere; padding: 10px 14px; border-radius: 8px; background: var(--color-background-hover); font-size: 13px; display: flex; align-items: center; gap: 10px; line-height: 1.4; color: var(--color-text-maxcontrast); border: 1px solid transparent; transition: transform 0.15s; }
 .answer-item.correct { background: color-mix(in srgb, var(--color-success) 10%, var(--color-main-background)); color: var(--color-success-text, var(--color-success)); font-weight: 600; border-color: var(--color-border-success, var(--color-element-success)); }
 .answer-icon { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; line-height: 1; }
 .correct .answer-icon { background: var(--color-success); color: var(--color-success-text, var(--color-success)); }
@@ -384,11 +395,20 @@ export default {
 .loading-center { display: block; margin: 60px auto; }
 .pagination-bar { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; padding: 12px 0; }
 .pagination-info { font-size: 14px; color: var(--color-text-maxcontrast); font-weight: 500; }
+@media (max-width: 1024px) {
+  /* iOS zooms the page into a text field whose font is under 16 px */
+  .question-search-input { font-size: 16px; }
+  /* phone-sized tap targets for the toolbar */
+  /* one class more than NcButton's own .button-vue[data-v] rule, so the order of the CSS files does not decide */
+  .question-list .header-actions :deep(.button-vue) { --button-size: 44px; }
+}
 @media (max-width: 768px) {
   .question-list-header { flex-direction: column; align-items: stretch; }
+  /* in a column the 12em basis became a height: a long pool name left an empty band under it */
+  .question-list-header h3 { flex: none; }
   .header-actions { justify-content: flex-end; }
-  .question-items { grid-template-columns: 1fr; }
-  .answers-list { grid-template-columns: 1fr; }
+  .question-items { grid-template-columns: minmax(0, 1fr); }
+  .answers-list { grid-template-columns: minmax(0, 1fr); }
   .question-item { padding: 14px 16px; }
 }
 

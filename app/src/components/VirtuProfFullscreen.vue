@@ -46,6 +46,7 @@
             ref="chatHistory"
             class="virtuprof-fullscreen__history"
             role="log"
+            tabindex="0"
             aria-live="polite"
             :aria-label="t('learning', 'VirtuProf chat')">
             <div v-if="!aiEnabled" class="virtuprof-fullscreen__empty-state">

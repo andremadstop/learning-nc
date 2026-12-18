@@ -199,7 +199,8 @@
           </div>
         </div>
 
-        <div class="league-table-wrap">
+        <!-- eight columns do not fit a phone: the table scrolls in its own region, the page does not -->
+        <div class="league-table-wrap" :role="standings.length > 0 ? 'region' : null" :aria-label="standings.length > 0 ? t('learning', 'League') : null" :tabindex="standings.length > 0 ? 0 : null" data-scroll-x>
           <table v-if="standings.length > 0" class="league-table">
             <thead>
               <tr>
@@ -651,6 +652,10 @@ export default {
 
 .status-finished {
   background: color-mix(in srgb, var(--color-success) 16%, var(--color-main-background));
+}
+
+.league-table-wrap {
+  overflow-x: auto;
 }
 
 .league-table {

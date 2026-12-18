@@ -6,7 +6,7 @@
     <transition name="badge-pop">
       <div v-if="visible" ref="overlay" class="badge-overlay" role="dialog" aria-modal="true" tabindex="-1" :aria-label="badgeLabel(badge)" @click.self="dismiss" @keydown.escape="dismiss">
         <div class="badge-card">
-          <div class="badge-glow"></div>
+          <div class="badge-glow" aria-hidden="true"></div>
           <div class="badge-emoji">{{ badge.emoji }}</div>
           <div class="badge-title">{{ t('learning', 'Erfolg freigeschaltet!') }}</div>
           <div class="badge-name">{{ badgeLabel(badge) }}</div>
@@ -108,22 +108,23 @@ export default {
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
   max-width: 340px;
   overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .badge-glow {
+  /* Stays inside the card: a box twice the card's size (and a scale pulse) widened the card's
+     scroll area past a phone screen. The gradient keeps the old radius (70 % of a 2x box = 140 %
+     of the card), the pulse now breathes through opacity only. */
   position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle, rgba(255, 215, 0, 0.15) 0%, transparent 70%);
+  inset: 0;
+  background: radial-gradient(circle, rgba(255, 215, 0, 0.15) 0%, transparent 140%);
   animation: glowPulse 2s ease-in-out infinite;
   pointer-events: none;
 }
 
 @keyframes glowPulse {
-  0%, 100% { opacity: 0.5; transform: scale(0.9); }
-  50% { opacity: 1; transform: scale(1.1); }
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
 }
 
 .badge-emoji {
@@ -196,7 +197,7 @@ export default {
 }
 
 @media (max-width: 480px) {
-  .badge-card { padding: 28px 24px; max-width: 280px; }
+  .badge-card { padding: 28px 24px; max-width: min(280px, calc(100vw - 80px)); }
   .badge-emoji { font-size: 48px; }
   .badge-name { font-size: 18px; }
 }

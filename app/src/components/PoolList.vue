@@ -898,9 +898,11 @@ export default {
 </script>
 
 <style scoped>
-.pool-list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+/* phone (iPhone gate 2026-12-17): title and actions wrap instead of pushing the page 714 px wide */
+.pool-list-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
 .pool-list-header h3 { font-size: 22px; font-weight: 600; margin: 0; color: var(--color-main-text); }
-.pool-list-header__actions { display: flex; gap: 8px; align-items: center; }
+.pool-list-header__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pool-list-header__actions > * { flex-shrink: 0; }
 /* look and width of the tabs: .lnc-tablist / .lnc-tab in styles/tabs.css (#46) */
 .pool-tabs { margin-bottom: 24px; }
 .pool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }

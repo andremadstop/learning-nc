@@ -976,9 +976,10 @@ export default {
 	text-align: start;
 }
 
+/* 24 px: the smallest tap target (WCAG 2.5.8); 18 px missed it on a phone */
 .cell-required input[type='checkbox'] {
-	inline-size: 18px;
-	block-size: 18px;
+	inline-size: 24px;
+	block-size: 24px;
 	vertical-align: middle;
 	accent-color: var(--color-primary-element);
 }
