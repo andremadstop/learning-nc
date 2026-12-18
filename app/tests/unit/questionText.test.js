@@ -10,22 +10,22 @@ import { parseQuestionMarkdown } from '../../src/utils/plainMarkdown.js'
 
 describe('parseQuestionMarkdown', () => {
 	it('builds strong, em, s and code nodes', () => {
-		expect(parseQuestionMarkdown('**Frage 1:** Was macht `ls -la`? *kurz* ~~alt~~')).toEqual([
+		expect(parseQuestionMarkdown('**Frage 1:** Was macht `ls -la`? *ganz kurz* ~~alt~~')).toEqual([
 			{ type: 'strong', children: [{ type: 'text', text: 'Frage 1:' }] },
 			{ type: 'text', text: ' Was macht ' },
 			{ type: 'code', text: 'ls -la' },
 			{ type: 'text', text: '? ' },
-			{ type: 'em', children: [{ type: 'text', text: 'kurz' }] },
+			{ type: 'em', children: [{ type: 'text', text: 'ganz kurz' }] },
 			{ type: 'text', text: ' ' },
 			{ type: 's', children: [{ type: 'text', text: 'alt' }] },
 		])
 	})
 
 	it('nests emphasis inside strong and keeps code inside it', () => {
-		expect(parseQuestionMarkdown('**Achtung *jetzt* `rm`**')).toEqual([
+		expect(parseQuestionMarkdown('**Achtung *genau jetzt* `rm`**')).toEqual([
 			{ type: 'strong', children: [
 				{ type: 'text', text: 'Achtung ' },
-				{ type: 'em', children: [{ type: 'text', text: 'jetzt' }] },
+				{ type: 'em', children: [{ type: 'text', text: 'genau jetzt' }] },
 				{ type: 'text', text: ' ' },
 				{ type: 'code', text: 'rm' },
 			] },
@@ -52,9 +52,14 @@ describe('parseQuestionMarkdown', () => {
 	})
 
 	it('keeps text that only looks like Markdown as one text node', () => {
-		for (const t of ['2*2*2', '**kwargs', 'src/**/*.ts', "grep '\\.'", '^[A-Z](\\d+)$', '> datei\n- 5']) {
+		for (const t of ['find -name *conf*', '# chmod 4755 x', 'a: 1\n---\nb: 2', '2*2*2', '**kwargs', 'src/**/*.ts', "grep '\\.'", '^[A-Z](\\d+)$', '> datei\n- 5']) {
 			expect(parseQuestionMarkdown(t)).toEqual([{ type: 'text', text: t }])
 		}
+	})
+
+	it('makes a link node only for http, https and mailto', () => {
+		expect(parseQuestionMarkdown('[Doku](https://docs.example/x)')).toEqual([{ type: 'link', text: 'Doku', href: 'https://docs.example/x' }])
+		expect(parseQuestionMarkdown('[x](javascript:alert(1))')).toEqual([{ type: 'text', text: 'x (javascript:alert(1))' }])
 	})
 
 	it('ignores private-use characters in the input instead of reading them as markers', () => {
@@ -93,6 +98,14 @@ describe('QuestionText', () => {
 		expect(el.querySelector('b')).toBeNull()
 		expect(el.querySelector('strong').textContent).toBe('fett <b>x</b> ende')
 		expect(el.textContent).toBe('<img src=x onerror="alert(1)"> fett <b>x</b> ende')
+	})
+
+	it('renders a safe link that opens outside the app', async () => {
+		const el = await mount({ text: 'Details: [Doku](https://docs.example/x)' })
+		const a = el.querySelector('a')
+		expect(a.getAttribute('href')).toBe('https://docs.example/x')
+		expect(a.getAttribute('rel')).toBe('noopener noreferrer')
+		expect(a.getAttribute('target')).toBe('_blank')
 	})
 
 	it('renders nothing for an empty text', async () => {

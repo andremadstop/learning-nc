@@ -114,7 +114,7 @@
             marker, and the order is the point of the list. -->
           <li v-for="(q, index) in answerStats.hardest" :key="q.question_id" class="hardest-item">
             <span class="hardest-rank">{{ index + 1 }}.</span>
-            <span class="hardest-text">{{ q.question_text }}</span>
+            <span class="hardest-text">{{ plainText(q.question_text) }}</span>
             <span class="hardest-meta">{{ t('learning', '{rate} % falsch · Antworten: {n}', { rate: q.wrong_rate, n: q.total_answers }) }}</span>
           </li>
         </ol>
@@ -277,6 +277,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton';
 import axios from '@nextcloud/axios';
 import { generateUrl } from '@nextcloud/router';
+import { stripMarkdown } from '../utils/plainMarkdown.js';
 
 const ACTIVE_BADGE_ORDER = ['pioneer', 'streak_7', 'streak_14', 'mastermind', 'exam_ready', 'simulator', 'weekend', 'swarm', 'trouble_fixer', 'quick_thinker'];
 
@@ -378,6 +379,8 @@ export default {
     },
   },
   methods: {
+    // question texts in a table: their words, without Markdown markers
+    plainText(text) { return stripMarkdown(text); },
     async fetchStats() {
       this.loading = true;
       this.error = null;

@@ -329,7 +329,7 @@
 						</div>
 						<div v-if="expandedChapter === ch.chapter_key && ch.top_wrong_questions && ch.top_wrong_questions.length > 0" class="wrong-questions">
 							<div v-for="q in ch.top_wrong_questions" :key="q.id" class="wrong-q-row">
-								<span class="wrong-q-text">{{ q.text }}</span>
+								<span class="wrong-q-text">{{ plainText(q.text) }}</span>
 								<span class="wrong-q-rate">{{ t('learning', '{wrong} von {total} Antworten falsch ({rate} %)', { wrong: q.wrong_answers, total: q.total_answers, rate: q.wrong_rate }) }}</span>
 							</div>
 						</div>
@@ -372,7 +372,7 @@
 					<tbody>
 						<tr v-for="(q, idx) in weakQuestions" :key="q.question_id" :class="{ 'paused-row': q.is_paused }">
 							<td>{{ idx + 1 }}</td>
-							<td class="q-text">{{ q.question_text }}</td>
+							<td class="q-text">{{ plainText(q.question_text) }}</td>
 							<td>{{ q.chapter_title || q.chapter_key || '\u2014' }}</td>
 							<td class="wrong-rate" :class="q.wrong_rate >= 70 ? 'rate-red' : q.wrong_rate >= 50 ? 'rate-yellow' : 'rate-ok'">
 								{{ q.wrong_rate }}%
@@ -699,6 +699,7 @@
 <script>
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import { stripMarkdown } from '../utils/plainMarkdown.js'
 import { getCurrentUser } from '@nextcloud/auth'
 import { showSuccess, showError } from '@nextcloud/dialogs'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -953,6 +954,8 @@ export default {
 	},
 
 	methods: {
+		// question texts in a table: their words, without Markdown markers
+		plainText(text) { return stripMarkdown(text) },
 		/**
 		 * Course type "notice": the people changed (an assignment gives or takes the access row),
 		 * so the report and the members list below read again. Deliberately not

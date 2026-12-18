@@ -10,9 +10,11 @@
  * Questions are often about shells, regexes and code, so the parser only takes what is clearly a
  * marker and changes nothing else: code (inline and fenced) is kept exactly, backslashes stay,
  * "> datei", "- 5", "2*2*2", "**kwargs", "src/**\/*.ts", "^[A-Z](\d+)$" and a closing "#" are
- * text. Deliberately small: emphasis, strikethrough, inline code, fences, headings (shown bold),
- * links and images (their text), rules. No tables, no HTML, no quote or list markers (they read
- * fine as text and clash with shell syntax); line breaks are kept as typed.
+ * text, and so are "# chmod …" (root prompt), "---" (YAML) and "find -name *conf*" (glob).
+ * Deliberately small: emphasis, strikethrough, inline code, fences, headings from "##" (shown
+ * bold), links (http/https/mailto) and images (their alt text). No tables, no HTML, no quote or
+ * list markers (they read fine as text and clash with shell syntax); line breaks and spaces are
+ * kept as typed.
  */
 
 // Private-use characters stand for parked pieces and emphasis markers while the rules run.
@@ -24,7 +26,7 @@ const CLOSERS = new Set(['\uE011', '\uE013', '\uE015'])
 const TOKEN = /\uE000(\d+)\uE001|[\uE010-\uE015]/g
 
 /**
- * @typedef {{ type: 'text', text: string } | { type: 'code' | 'pre', text: string } | { type: 'strong' | 'em' | 's', children: QmdNode[] }} QmdNode
+ * @typedef {{ type: 'text', text: string } | { type: 'code' | 'pre', text: string } | { type: 'link', text: string, href: string } | { type: 'strong' | 'em' | 's', children: QmdNode[] }} QmdNode
  */
 
 /**
@@ -39,7 +41,7 @@ export function parseQuestionMarkdown(text) {
 	s = s.replace(/[\uE000-\uE015]/g, '')
 
 	const parked = []
-	const park = (type, piece) => `${OPEN}${parked.push({ type, text: piece }) - 1}${CLOSE}`
+	const park = (type, piece, href) => `${OPEN}${parked.push({ type, text: piece, href }) - 1}${CLOSE}`
 	const wrap = (kind, inner) => MARK[kind][0] + inner + MARK[kind][1]
 
 	const out = []
@@ -64,10 +66,10 @@ export function parseQuestionMarkdown(text) {
 		line = line.replace(/(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, _ticks, code) => park('code', code))
 		// a backslash escape is kept as written ("grep '\*'", "\d+\.\d+"), only shielded from the rules
 		line = line.replace(/\\[\\`*_{}[\]()#+\-.!>~|]/g, (esc) => park('text', esc))
-		// horizontal rules
-		if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line)) continue
-		// headings: "# Title", "## Title ##" (the closing hashes only on a heading line), shown bold
-		const heading = line.match(/^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/)
+		// headings from "##" on: "## Title", "### Title ###" (the closing hashes only on a heading
+		// line), shown bold. A single "# " is the root prompt in shell questions ("# chmod 4755 …"),
+		// so it stays text; so do "---" lines (a YAML document separator is part of the question).
+		const heading = line.match(/^\s{0,3}#{2,6}\s+(.*?)(?:\s+#+)?\s*$/)
 		if (heading) line = heading[1] ? wrap('strong', heading[1]) : ''
 		out.push(line)
 	}
@@ -75,11 +77,14 @@ export function parseQuestionMarkdown(text) {
 	if (fence) out.push(park('pre', fenced.join('\n')))
 	s = out.join('\n')
 
-	// images and links: keep the visible text, only when the target looks like an address
-	// ("[RFC](https://…)", "![topology](img.png)"); "^[A-Z](\d+)$" and "handlers[i](event)" are code
-	const target = '(?:[a-z][a-z0-9+.-]*:|/|#|\\.{1,2}/|[\\w-]+(?:\\.[\\w-]+)*\\.[a-z0-9]{2,5}(?:[/?#][^)\\s]*)?(?=\\)))[^)\\s]*'
+	// images and links, only when the target looks like an address ("[RFC](https://…)",
+	// "![topology](img.png)"); "^[A-Z](\d+)$" and "handlers[i](event)" are code. An image shows its
+	// alt text (no remote image is loaded). A link to http, https or mailto becomes a link node;
+	// any other target stays visible in the text, so no reference the author gave is lost.
+	const target = '((?:[a-z][a-z0-9+.-]*:|/|#|\\.{1,2}/|[\\w-]+(?:\\.[\\w-]+)*\\.[a-z0-9]{2,5}(?:[/?#][^)\\s]*)?(?=\\)))[^)\\s]*)'
 	s = s.replace(new RegExp(`(^|[^\\w\\]])!\\[([^\\]\\n]*)\\]\\(${target}\\)`, 'gi'), '$1$2')
-	s = s.replace(new RegExp(`(^|[^\\w\\]!])\\[([^\\]\\n]+)\\]\\(${target}\\)`, 'gi'), '$1$2')
+	s = s.replace(new RegExp(`(^|[^\\w\\]!])\\[([^\\]\\n]+)\\]\\(${target}\\)`, 'gi'), (_, pre, label, href) =>
+		pre + (/^(?:https?:|mailto:)/i.test(href) ? park('link', label, href) : `${label} (${park('text', href)})`))
 	// emphasis only around words: the marker opens before a letter, digit, quote or bracket and
 	// closes after one (or after closing punctuation). So "**kwargs", "2 ** 8", "**/*.js",
 	// "src/**/*.ts", "2*2*2" and "*.log" stay. Strong and strikethrough may span a line break
@@ -93,7 +98,9 @@ export function parseQuestionMarkdown(text) {
 	const apply = (re, kind) => { s = s.replace(re, (_, pre, inner) => pre + wrap(kind, inner)) }
 	apply(new RegExp(`${before('*')}\\*\\*${open}${para}${close}\\*\\*${edge('*')}`, 'gu'), 'strong')
 	apply(new RegExp(`${before('~')}~~${open}${para}${close}~~${edge('~')}`, 'gu'), 's')
-	apply(new RegExp(`${before('*')}\\*${open}${line}${close}\\*${edge('*')}`, 'gu'), 'em')
+	// a single "*" only around words with a space between: "*den Unterschied*". One word in
+	// stars is a shell glob far too often ("find -name *conf*"), so it stays as typed.
+	apply(new RegExp(`${before('*')}\\*${open}([^\\n]*?\\s[^\\n]*?)${close}\\*${edge('*')}`, 'gu'), 'em')
 	// "__strong__" is left alone on purpose: in IT questions "__init__" is a name far more often than bold.
 	apply(new RegExp(`${before('_')}_${open}${line}${close}_${edge('_')}`, 'gu'), 'em')
 
@@ -122,6 +129,7 @@ function buildTree(s, parked) {
 		if (m[1] !== undefined) {
 			const piece = parked[Number(m[1])]
 			if (piece.type === 'text') pushText(piece.text)
+			else if (piece.type === 'link') top().children.push({ type: 'link', text: piece.text, href: piece.href })
 			else top().children.push({ type: piece.type, text: piece.text })
 		} else if (CLOSER_OF[m[0]]) {
 			const node = { type: CLOSER_OF[m[0]], children: [] }

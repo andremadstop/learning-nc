@@ -3,8 +3,8 @@
  * A question text or explanation with its light Markdown shown as formatting: bold, italic,
  * strikethrough, inline code and code blocks (utils/plainMarkdown.js decides what counts).
  *
- * Rendered as Vue nodes, never as HTML: whatever a question contains stays text. Line breaks are
- * kept as typed (white-space: pre-line); a code block keeps every space (pre).
+ * Rendered as Vue nodes, never as HTML: whatever a question contains stays text. Line breaks and
+ * spaces are kept as typed (white-space: pre-wrap); a code block keeps every space (pre).
  */
 import { h } from 'vue'
 import { parseQuestionMarkdown } from '../utils/plainMarkdown.js'
@@ -23,6 +23,8 @@ function render(nodes) {
 		}
 		if (n.type === 'code') return h('code', { class: 'qmd-code', dir: 'ltr' }, n.text)
 		if (n.type === 'pre') return h('pre', { class: 'qmd-pre', dir: 'ltr' }, h('code', n.text))
+		// the parser only makes links to http, https and mailto; they open outside the app
+		if (n.type === 'link') return h('a', { class: 'qmd-link', href: n.href, target: '_blank', rel: 'noopener noreferrer' }, n.text)
 		return h(TAGS[n.type], render(n.children))
 	})
 }
@@ -43,7 +45,9 @@ export default {
 </script>
 
 <style scoped>
-.qmd { white-space: pre-line; overflow-wrap: anywhere; }
+/* pre-wrap: line breaks and runs of spaces as typed (column output in an explanation stays aligned) */
+.qmd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.qmd :deep(.qmd-link) { color: var(--color-primary-element); text-decoration: underline; }
 /* Nextcloud's core style greys out <em>; here it is emphasis in a question: italic, full contrast */
 .qmd :deep(em) { font-style: italic; color: inherit; }
 .qmd :deep(.qmd-code) {

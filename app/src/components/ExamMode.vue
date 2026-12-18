@@ -241,7 +241,7 @@
           :class="['review-item', res.isCorrect ? 'review-correct' : 'review-wrong']"
         >
           <QuestionScenario :question="{ scenario: res.scenario }" compact />
-          <div class="review-question" dir="auto">{{ index + 1 }}. {{ res.questionText }}</div>
+          <div class="review-question" dir="auto">{{ index + 1 }}. <QuestionText :text="res.questionText" /></div>
           <!-- Correct answers withheld: right/wrong in words, not only by colour (no other cue is left). -->
           <div v-if="res.answersWithheld" :class="['review-verdict', res.isCorrect ? 'text-success' : 'text-error']" data-test="review-verdict">
             {{ res.isCorrect ? '\u2713 ' + t('learning', 'Correct') : '\u2717 ' + t('learning', 'Wrong') }}

@@ -33,7 +33,7 @@ describe('stripMarkdown', () => {
 	})
 
 	it('removes emphasis, strikethrough and inline code but keeps the words', () => {
-		expect(stripMarkdown('Is *this* ~~wrong~~ or `ls -la`?')).toBe('Is this wrong or ls -la?')
+		expect(stripMarkdown('Is *this one* ~~wrong~~ or `ls -la`?')).toBe('Is this one wrong or ls -la?')
 		expect(stripMarkdown('An _important_ word')).toBe('An important word')
 	})
 
@@ -93,9 +93,20 @@ describe('stripMarkdown', () => {
 			.toBe('See RFC 1918 and topology')
 	})
 
-	it('drops code fences and rules but keeps the code', () => {
+	it('drops code fences but keeps the code, and keeps "---" lines (YAML separators)', () => {
 		expect(stripMarkdown('Run:\n```bash\niptables -L\n```\n---\nWhat do you see?'))
-			.toBe('Run:\niptables -L\nWhat do you see?')
+			.toBe('Run:\niptables -L\n---\nWhat do you see?')
+	})
+
+	it('keeps a one-word glob in stars and the root prompt (third review 2026-12-18)', () => {
+		expect(stripMarkdown('find /etc -name *conf* -type f')).toBe('find /etc -name *conf* -type f')
+		expect(stripMarkdown('Als root:\n# chmod 4755 /usr/bin/x')).toBe('Als root:\n# chmod 4755 /usr/bin/x')
+	})
+
+	it('keeps a link target that is not a web address visible', () => {
+		expect(stripMarkdown('Siehe [Handbuch](manual.md)')).toBe('Siehe Handbuch (manual.md)')
+		expect(stripMarkdown('Siehe [Handbuch](docs/manual.md)')).toBe('Siehe [Handbuch](docs/manual.md)')
+		expect(stripMarkdown('Siehe [Doku](https://docs.example/x)')).toBe('Siehe Doku')
 	})
 
 	it('keeps backslashes as written: regexes and paths would change meaning', () => {
