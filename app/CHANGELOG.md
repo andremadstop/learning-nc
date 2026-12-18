@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.24.0] - 2026-12-18 — Admin switches, phones, formatted questions
+
+> **Administrators:** no migration. Two new switches under Administration → Learning, both on
+> by default, so nothing changes until you turn one off.
+
+### Added
+- **Admin switch "Assistant VirtuProf"** (#104). Off hides the assistant for everyone, also for
+  people who had turned it on themselves; the server refuses chat and interview. What needs the
+  assistant goes with it: the AI chat, "Explain via VirtuProf", direct duel challenges (duel
+  codes still work) and technical problem reports. Each person's own choice is kept for when it
+  is switched on again.
+- **Admin switch "Introduction on first start"** (#104). Off: no first-run introduction for
+  learners and instructors.
+- **"Show the introduction again"** in the personal settings, also on Nextcloud's own settings
+  page. It replays the tour and the privacy note; learning profile, courses and AI consent stay
+  as they are.
+- The VirtuProf chat history can be deleted in the personal settings, also while the assistant
+  is switched off.
+- **Question texts and explanations show their Markdown as formatting** for learners (bold,
+  italic, code, code blocks, links, headings) in training, exam and its review, Leitner, Smart
+  Queue, daily challenge, adventure, duel, gameshow, cheat sheet and the question list.
+  IT content stays exact: shell commands, globs like `/tmp/*conf*`, root prompts and `---` are
+  not read as formatting. Links open only for http(s) and mail addresses.
+
+### Changed
+- The introduction no longer asks for a role (#104). The question granted no rights; the tour
+  now follows the role Nextcloud knows (admins get the admin tour). The introduction is a
+  proper dialog for keyboard and screen readers.
+
+### Fixed
+- **Phones (iPhone and iPhone SE):** toolbars and headers wrap instead of cutting off buttons;
+  wide tables scroll inside their own area; text fields no longer make iOS zoom; the course
+  menu closes after a choice and no longer covers the archive dialog; a long pool name leaves
+  no empty band under the title; the VirtuProf status line wraps.
+
 ## [5.23.1] - 2026-12-16 — Fixes: exams, games, practice and notices
 
 > **Administrators:** no migration. A review of answer and score leaks; nothing to do after the
