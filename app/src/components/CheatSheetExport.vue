@@ -61,12 +61,12 @@
               <span class="spot-pool">{{ spot.pool_name }}</span>
               <span v-if="spot.course_name" class="spot-course">{{ spot.course_name }}</span>
             </div>
-            <p class="spot-question">{{ spot.question_text }}</p>
+            <QuestionText tag="p" class="spot-question" :text="spot.question_text" />
             <div v-if="spot.correct_answers && spot.correct_answers.length > 0" class="spot-answer">
               <strong>{{ t('learning', 'Korrekte Antwort:') }}</strong>
               {{ spot.correct_answers.join('; ') }}
             </div>
-            <p v-if="spot.explanation" class="spot-explanation">{{ spot.explanation }}</p>
+            <QuestionText v-if="spot.explanation" tag="p" class="spot-explanation" :text="spot.explanation" />
           </div>
         </div>
       </div>
@@ -81,11 +81,13 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { exportCheatSheetMarkdown } from '../utils/summary-export.js'
+import QuestionText from './QuestionText.vue'
 
 export default {
   name: 'CheatSheetExport',
 
   components: {
+    QuestionText,
     NcButton,
     NcLoadingIcon,
     NcNoteCard,

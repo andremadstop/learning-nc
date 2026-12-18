@@ -34,6 +34,7 @@ Every PHP gate runs in a throwaway Docker container on a clean snapshot of the c
 | Integration tests, NC 33/34/35 × PostgreSQL/MariaDB | | | | ✓ |
 | Lifecycle probe, NC 33/34/35 × PostgreSQL/MariaDB | | | | ✓ |
 | Persona sweep, NC 33 + PostgreSQL, gamification off | | | | ✓ |
+| Phone gate: persona sweep in WebKit on iPhone (390 px) and iPhone SE (375 px), gamification on | | | | ✓ |
 | Visual comparison with the previous nightly persona run (report only) | | | | ✓ |
 | Playwright E2E suite (`app/tests/e2e`) | | | | |
 
@@ -142,6 +143,24 @@ The output goes to `scripts/persona-sweep/out/visual-diff/` (`report.md`, `repor
 4. What would I report as an issue?
 
 It also gives an overall summary: would it set up the training with this app, and what holds it up most? Its findings are hypotheses. They are checked against the code before they become a fix or an issue. The procedure and the prompt are in [`scripts/persona-sweep/FRESH-EYES.md`](scripts/persona-sweep/FRESH-EYES.md): the reviewer runs in a directory that holds only `stations.json` and the screenshots, once per mode. This review is a manual step and not part of CI.
+
+### Phone gate
+
+Andre's iPhone showed cut-off buttons, content running off the side and raw Markdown (2026-12-17) while every gate was green: the sweep ran on a 1400 × 900 desktop only. The phone gate runs every station of the persona sweep again in WebKit (Safari's engine) with a phone viewport, touch and an iOS user agent, and measures each station in the browser (`scripts/persona-sweep/mobile-probe.cjs`):
+
+- the page scrolls sideways; an element sticks out past an edge; an element is clipped;
+- the text of a button, tab, link, chip or label does not fit (ellipsis, clipped, spilling);
+- a control is smaller than 24 × 24 px (WCAG 2.2 AA 2.5.8);
+- a text field below 16 px (iOS zooms in when it is tapped).
+
+```bash
+GAMIFICATION=on PERSONA_DEVICE=iphone ./scripts/persona-sweep/run.sh      # 390 × 844
+GAMIFICATION=on PERSONA_DEVICE=iphone-se ./scripts/persona-sweep/run.sh   # 375 × 667
+```
+
+WebKit runs in the pinned Playwright container (`run-server`), the browser build comes from `npx playwright install webkit`. Unlike the desktop sweep, the phone gate **fails** on any phone layout finding, and when its probe self-test (a planted overflow, cut-off button and small field must be found) did not run. A deliberate swipe strip is not a finding: a sideways scroll container inside the app area that is a tab list, a table wrapper, code, or marked `data-scroll-x`. Nothing else is exempt.
+
+**Before every release** both phone runs are green on the release candidate's bundle, and someone looks at the phone screenshots (`out/gamification-on-iphone*/shots/`): the probe measures, it does not see an empty band, an odd order or raw Markdown. A full run takes about 70 minutes per device on the maintainer's machine. The nightly job runs both devices.
 
 ## Gate 4: integration, lifecycle, SQL columns, schema drift
 

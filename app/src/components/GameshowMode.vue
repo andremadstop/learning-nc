@@ -186,7 +186,7 @@
           :alt="(currentQuestion && currentQuestion.text) || ''"
           class="question-image"
         />
-        <p class="question-text">{{ currentQuestion && currentQuestion.text }}</p>
+        <QuestionText tag="p" class="question-text" :text="currentQuestion && currentQuestion.text" />
 
         <div v-if="hasAnswered" class="waiting-overlay">
           <span>{{ t('learning', 'Warte auf andere Spieler...') }}</span>
@@ -493,6 +493,7 @@ import NcProgressBar from '@nextcloud/vue/components/NcProgressBar';
 import axios from '@nextcloud/axios';
 import { generateUrl } from '@nextcloud/router';
 import QuestionLanguageSwitcher from './QuestionLanguageSwitcher.vue';
+import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import { botAnswersCorrectly, botResponseDelay, botPhrase as getBotPhrase } from '../utils/botPlayer.js';
 import { gradeBotAnswer } from '../utils/botGrading.js';
@@ -502,7 +503,7 @@ import { celebrateGameshowWin } from '../confetti.js';
 
 export default {
   name: 'GameshowMode',
-  components: { QuestionScenario, NcButton, NcNoteCard, NcProgressBar, QuestionLanguageSwitcher },
+  components: { QuestionText, QuestionScenario, NcButton, NcNoteCard, NcProgressBar, QuestionLanguageSwitcher },
 
   props: {
     courseId: {

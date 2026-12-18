@@ -78,7 +78,7 @@
         <!-- Image display -->
         <img v-if="question.image_path" :src="questionImageUrl(question.id)" :alt="question.text" class="question-image" />
         <!-- a plain-text preview: question texts may carry Markdown, the list shows the words only -->
-        <div class="question-text">{{ previewText(question.text) }}</div>
+        <QuestionText tag="div" class="question-text" :text="question.text" />
         <template v-if="question.question_type === 'open'">
           <!-- a learner without access to the solutions gets the question without its model answer -->
           <div v-if="question.answers && question.answers.length > 0" class="model-answer-display">
@@ -93,7 +93,7 @@
           </div>
         </div>
         <NcNoteCard v-if="question.explanation" type="info" class="explanation-card">
-          <strong>{{ t('learning', 'Erklärung:') }}</strong> <span class="question-explanation">{{ previewText(question.explanation) }}</span>
+          <strong>{{ t('learning', 'Erklärung:') }}</strong> <QuestionText class="question-explanation" :text="question.explanation" />
         </NcNoteCard>
       </div>
     </div>
@@ -130,6 +130,7 @@ import axios from '@nextcloud/axios';
 import { generateUrl } from '@nextcloud/router';
 import { showSuccess, showError } from '@nextcloud/dialogs';
 import QuestionForm from './QuestionForm.vue';
+import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import TranslationDialog from './TranslationDialog.vue';
 import ImportDialog from './ImportDialog.vue';
@@ -140,7 +141,7 @@ import { stripMarkdown } from '../utils/plainMarkdown.js';
 
 export default {
   name: 'QuestionList',
-  components: { QuestionScenario, AccessibleDialog, NcButton, NcNoteCard, NcEmptyContent, NcActions, NcActionButton, NcLoadingIcon, QuestionForm, TranslationDialog, ImportDialog, AIGenerator },
+  components: { QuestionText, QuestionScenario, AccessibleDialog, NcButton, NcNoteCard, NcEmptyContent, NcActions, NcActionButton, NcLoadingIcon, QuestionForm, TranslationDialog, ImportDialog, AIGenerator },
   props: {
     poolId: { type: Number, required: true },
     poolName: { type: String, required: true },
@@ -164,7 +165,6 @@ export default {
   async mounted() { this.checkAIAvailable(); await this.loadQuestions(); this.applyFocus(); },
   beforeUnmount() { clearTimeout(this.focusTimer); },
   methods: {
-    previewText(text) { return stripMarkdown(text); },
     searchHitText(hit) {
       const text = stripMarkdown(hit.text);
       return text.length > 100 ? text.substring(0, 100) + '...' : text;

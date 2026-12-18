@@ -81,7 +81,7 @@
                              @conceal="questionConcealed = $event" />
         <QuestionConceal :conceal="questionConcealed" :question-key="currentItem.question_id || currentItem.id">
           <QuestionScenario :question="currentItem" />
-          <div class="question-text">{{ currentItem.text }}</div>
+          <QuestionText tag="div" class="question-text" :text="currentItem.text" />
           <div v-if="leitnerMetaHint" class="leitner-meta-hint">{{ leitnerMetaHint }}</div>
           <div v-if="fsrsIntervalNoticeVisible && fsrsIntervalNotice" class="fsrs-interval-notice">
             {{ fsrsIntervalNotice }}
@@ -114,7 +114,7 @@
               — {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}
             </NcNoteCard>
             <NcNoteCard v-if="currentItem.explanation" type="info">
-              <strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation">{{ currentItem.explanation }}</span>
+              <strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText class="question-explanation" :text="currentItem.explanation" />
             </NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentItem.note_visible && currentItem.instructor_note" type="info">
@@ -177,7 +177,7 @@
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ lastOpenAnswer }}</div>
               <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ displayCorrectAnswerTexts.length > 0 ? displayCorrectAnswerTexts[0] : '' }}</div>
             </div>
-            <NcNoteCard v-if="currentItem.explanation" type="info"><span class="question-explanation">{{ currentItem.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentItem.explanation" type="info"><QuestionText class="question-explanation" :text="currentItem.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"
                                :answers="isOpenQuestion ? [] : (currentItem.answers || [])"
                                :selected-ids="isCurrentMulti ? lastSelectedAnswerIds : (lastSelectedAnswerId !== null ? [lastSelectedAnswerId] : [])" />
@@ -233,7 +233,7 @@
               </template>
               <em v-else>{{ t('learning', 'Correct answer hidden during active exam') }}</em>
             </div>
-            <NcNoteCard v-if="currentItem.explanation" type="info"><span class="question-explanation">{{ currentItem.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentItem.explanation" type="info"><QuestionText class="question-explanation" :text="currentItem.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"
                                :answers="isOpenQuestion ? [] : (currentItem.answers || [])"
                                :selected-ids="isCurrentMulti ? lastSelectedAnswerIds : (lastSelectedAnswerId !== null ? [lastSelectedAnswerId] : [])" />
@@ -301,6 +301,7 @@ import { showSuccess, showError } from '@nextcloud/dialogs';
 import { celebrateMastery, celebrateStreak, isStreakMilestone } from '../confetti.js';
 import { countUp } from '../countUp.js';
 import BadgeUnlock from './BadgeUnlock.vue';
+import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import QuestionHint from './QuestionHint.vue';
 import RichFeedbackPanel from './RichFeedbackPanel.vue';
@@ -319,7 +320,7 @@ import { buildFsrsRatingOptions, previewFsrsReview } from '../utils/fsrsSchedule
 
 export default {
   name: 'LeitnerMode',
-  components: { AiConsentHint, QuestionScenario, QuestionHint, RichFeedbackPanel, QuestionMediaPlayer, QuestionConceal, NcButton, NcNoteCard, NcProgressBar, BadgeUnlock, LevelUpOverlay, PbqRenderer, QuestionLanguageSwitcher },
+  components: { QuestionText, AiConsentHint, QuestionScenario, QuestionHint, RichFeedbackPanel, QuestionMediaPlayer, QuestionConceal, NcButton, NcNoteCard, NcProgressBar, BadgeUnlock, LevelUpOverlay, PbqRenderer, QuestionLanguageSwitcher },
   mixins: [hintMixin],
   props: {
     poolId: { type: Number, required: true },

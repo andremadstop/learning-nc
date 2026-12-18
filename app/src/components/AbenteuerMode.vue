@@ -352,7 +352,7 @@
 
       <div v-if="currentSkillQuestion" class="ab-skill-question">
         <QuestionScenario :question="currentSkillQuestion" />
-        <p class="ab-question-text">{{ currentSkillQuestion.text }}</p>
+        <QuestionText tag="p" class="ab-question-text" :text="currentSkillQuestion.text" />
         <div class="ab-answers">
           <button
             v-for="answer in currentSkillQuestion.answers"
@@ -378,7 +378,7 @@
                 : t('learning', 'SKILL CHECK FEHLGESCHLAGEN — Aber du lernst daraus!') }}
             </p>
             <p v-if="!lastAnswerCorrect && currentSkillQuestion && currentSkillQuestion.explanation" class="ab-result-explanation">
-              {{ currentSkillQuestion.explanation }}
+              <QuestionText :text="currentSkillQuestion.explanation" />
             </p>
           </div>
         </div>
@@ -550,6 +550,7 @@
 <script>
 import axios from '@nextcloud/axios'
 import AiConsentHint from './AiConsentHint.vue'
+import QuestionText from './QuestionText.vue'
 import { isConsentRefusal } from '../utils/aiConsent.js'
 import { campaignDifficultyLabel } from '../utils/campaignDifficulty.js'
 import { generateUrl } from '@nextcloud/router'
@@ -597,6 +598,7 @@ export default {
 	name: 'AbenteuerMode',
 
 	components: {
+		QuestionText,
 		AiConsentHint,
 		PbqRenderer,
 		QuestionScenario,

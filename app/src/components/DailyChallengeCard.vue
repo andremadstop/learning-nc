@@ -11,7 +11,7 @@
     </div>
     <div class="dc-pool-tag">{{ dailyChallenge.pool_name }}</div>
     <QuestionScenario :question="dailyChallenge.question" compact />
-    <div class="dc-question">{{ dailyChallenge.question.text }}</div>
+    <QuestionText tag="div" class="dc-question" :text="dailyChallenge.question.text" />
     <div v-if="!dailyChallenge.completed && dailyChallenge.question.question_type === 'open'" class="dc-answers">
       <textarea v-model="challengeOpenAnswer" :placeholder="t('learning', 'Type your answer...')" rows="2" class="nc-input dc-open-textarea" :disabled="challengeSubmitting"></textarea>
       <div class="dc-submit-area">
@@ -41,7 +41,7 @@
         </div>
       </div>
       <div v-if="dailyChallenge.question.explanation" class="dc-explanation">
-        {{ dailyChallenge.question.explanation }}
+        <QuestionText :text="dailyChallenge.question.explanation" />
       </div>
       <div v-if="challengeXpEarned > 0" class="dc-xp-earned">+{{ challengeXpEarned }} XP</div>
     </div>
@@ -51,6 +51,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import QuestionScenario from './QuestionScenario.vue'
+import QuestionText from './QuestionText.vue'
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
 import { showSuccess, showError } from '@nextcloud/dialogs'
@@ -59,6 +60,7 @@ export default {
   name: 'DailyChallengeCard',
 
   components: {
+    QuestionText,
     NcButton,
     QuestionScenario,
   },

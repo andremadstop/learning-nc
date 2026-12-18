@@ -34,7 +34,7 @@
                              @conceal="questionConcealed = $event" />
         <QuestionConceal :conceal="questionConcealed" :question-key="currentItem.question_id || currentItem.id">
           <QuestionScenario :question="currentItem" />
-          <div class="question-text">{{ currentItem.text }}</div>
+          <QuestionText tag="div" class="question-text" :text="currentItem.text" />
           <div v-if="isCurrentMulti" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
           <!-- #66: the hint, only while the card is still open -->
           <QuestionHint v-if="!answered" :question="currentItem" />
@@ -53,7 +53,7 @@
               {{ lastCorrect ? t('learning', 'Correct!') : t('learning', 'Incorrect') }}
               — {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}
             </NcNoteCard>
-            <NcNoteCard v-if="currentItem.explanation" type="info"><span class="question-explanation">{{ currentItem.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentItem.explanation" type="info"><QuestionText class="question-explanation" :text="currentItem.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentItem.note_visible && currentItem.instructor_note" type="info">
               <strong>{{ t('learning', 'Note:') }}</strong> {{ currentItem.instructor_note }}
@@ -95,7 +95,7 @@
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> {{ lastOpenAnswer }}</div>
               <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> {{ displayCorrectAnswerTexts.length > 0 ? displayCorrectAnswerTexts[0] : '' }}</div>
             </div>
-            <NcNoteCard v-if="currentItem.explanation" type="info"><span class="question-explanation">{{ currentItem.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentItem.explanation" type="info"><QuestionText class="question-explanation" :text="currentItem.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentItem.note_visible && currentItem.instructor_note" type="info">
               <strong>{{ t('learning', 'Note:') }}</strong> {{ currentItem.instructor_note }}
@@ -121,7 +121,7 @@
                 {{ displayCorrectAnswerTexts.join(', ') }}
               </template>
             </div>
-            <NcNoteCard v-if="currentItem.explanation" type="info"><span class="question-explanation">{{ currentItem.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentItem.explanation" type="info"><QuestionText class="question-explanation" :text="currentItem.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"
                                :answers="currentItem.answers || []"
                                :selected-ids="isCurrentMulti ? lastSelectedAnswerIds : (lastSelectedAnswerId !== null ? [lastSelectedAnswerId] : [])" />
@@ -169,6 +169,7 @@ import { generateUrl } from '@nextcloud/router';
 import { showError } from '@nextcloud/dialogs';
 import { celebrateMastery } from '../confetti.js';
 import BadgeUnlock from './BadgeUnlock.vue';
+import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import QuestionHint from './QuestionHint.vue';
 import RichFeedbackPanel from './RichFeedbackPanel.vue';
@@ -182,7 +183,7 @@ import { correctIdsFrom, isRightOption } from '../utils/answerReview.js';
 
 export default {
   name: 'SmartQueue',
-  components: { QuestionScenario, QuestionHint, RichFeedbackPanel, QuestionMediaPlayer, QuestionConceal, NcButton, NcNoteCard, NcProgressBar, NcLoadingIcon, BadgeUnlock, LevelUpOverlay, QuestionLanguageSwitcher, PbqRenderer },
+  components: { QuestionText, QuestionScenario, QuestionHint, RichFeedbackPanel, QuestionMediaPlayer, QuestionConceal, NcButton, NcNoteCard, NcProgressBar, NcLoadingIcon, BadgeUnlock, LevelUpOverlay, QuestionLanguageSwitcher, PbqRenderer },
   mixins: [hintMixin],
   props: {
     mode: { type: String, default: 'queue', validator: v => ['queue', 'remediation', 'maintenance'].includes(v) },

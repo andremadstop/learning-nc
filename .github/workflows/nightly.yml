@@ -275,3 +275,71 @@ jobs:
             !scripts/persona-sweep/out/instance.env
           retention-days: 14
           if-no-files-found: warn
+
+  # Phone gate: every persona station again in WebKit at iPhone sizes, measured by
+  # mobile-probe.cjs. Fails on any phone layout finding (unlike the desktop sweep). TESTING.md.
+  persona-phone:
+    name: Phone gate (${{ matrix.device }}, WebKit)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 180   # ~70 min per device on the maintainer's machine (2026-12-18)
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iphone, iphone-se]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: npm ci
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      # the bundle of this commit, committed on the runner only (see the persona job)
+      - name: Build the bundle of this commit
+        working-directory: app
+        run: |
+          npm run build
+          git add js css
+          git -c user.name=ci -c user.email=ci@localhost commit -q -m "ci: bundle of ${GITHUB_SHA::10} for the phone gate" || echo "bundle unchanged"
+          git log --oneline -1
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('app/package-lock.json') }}
+
+      # The WebKit build only: it runs inside the pinned Playwright container, which has its libraries.
+      - name: Install WebKit for Playwright
+        working-directory: app
+        run: npx playwright install webkit
+
+      - name: persona-sweep/run.sh (phone)
+        env:
+          GAMIFICATION: 'on'
+          PERSONA_DEVICE: ${{ matrix.device }}
+        run: |
+          mkdir -p ci-logs
+          ./scripts/persona-sweep/run.sh all 2>&1 | tee "ci-logs/phone-gate-${PERSONA_DEVICE}.log"
+
+      - name: Upload report and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-gate-${{ matrix.device }}
+          path: |
+            ci-logs/
+            scripts/persona-sweep/out/
+            !scripts/persona-sweep/out/auth/**
+            !scripts/persona-sweep/out/instance.env
+          retention-days: 14
+          if-no-files-found: warn

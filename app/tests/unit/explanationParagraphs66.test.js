@@ -69,6 +69,13 @@ function explanationSites(ast) {
 		if (node.type === 5 && /(^|\.)explanation\s*$/.test(node.content.content.trim())) {
 			sites.push({ expr: node.content.content.trim(), line: node.loc.start.line, ancestors })
 		}
+		// <QuestionText :text="….explanation" />: the component keeps line breaks itself (checked below)
+		if (node.type === 1 && node.tag === 'QuestionText') {
+			const bound = (node.props || []).find((p) => p.type === 7 && p.name === 'bind' && p.arg && p.arg.content === 'text')
+			if (bound && /(^|\.)explanation\s*$/.test(bound.exp.content.trim())) {
+				sites.push({ expr: bound.exp.content.trim(), line: node.loc.start.line, ancestors, questionText: true })
+			}
+		}
 		const next = node.type === 1 ? [node, ...ancestors] : ancestors
 		for (const child of node.children || []) walk(child, next)
 	}
@@ -129,10 +136,13 @@ describe('explanations keep their paragraphs (#66)', () => {
 			const rules = styleRules(descriptor)
 			for (const site of sites) {
 				total++
-				const ok = site.ancestors.some((el) => staticClasses(el).some((c) => KEEPS_BREAKS.test(rules.get(c) || '')))
+				const ok = site.questionText || site.ancestors.some((el) => staticClasses(el).some((c) => KEEPS_BREAKS.test(rules.get(c) || '')))
 				if (!ok) folded.push(`${f}:${site.line} {{ ${site.expr} }}`)
 			}
 		}
+		// QuestionText keeps the line breaks for every view that uses it
+		const qt = path.join(COMPONENTS_DIR, 'QuestionText.vue')
+		expect(KEEPS_BREAKS.test(styleRules(parse(fs.readFileSync(qt, 'utf8'), { filename: qt }).descriptor).get('qmd') || '')).toBe(true)
 		// Sanity: the scan must actually find the known views (Training, Leitner, SmartQueue, ...).
 		expect(total).toBeGreaterThanOrEqual(15)
 		expect(folded).toEqual([])

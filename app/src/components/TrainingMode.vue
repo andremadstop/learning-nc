@@ -57,7 +57,7 @@
         <ul v-if="questionSearchResults.length > 0" class="training-search-results">
           <li v-for="result in questionSearchResults" :key="result.index" @click="jumpToQuestion(result.index)" tabindex="0" role="button" @keydown.enter="jumpToQuestion(result.index)">
             <span class="result-id">#{{ result.question.pool_position || result.question.id }}</span>
-            <span class="result-text">{{ result.question.text.substring(0, 80) }}{{ result.question.text.length > 80 ? '...' : '' }}</span>
+            <span class="result-text">{{ shortPreview(result.question.text) }}</span>
           </li>
         </ul>
         <div v-else-if="questionSearchTerm.length >= 2" class="training-search-empty">
@@ -78,7 +78,7 @@
         <QuestionConceal :conceal="questionConcealed" :question-key="currentQuestion.id">
           <QuestionScenario :question="currentQuestion" />
           <img v-if="currentQuestion.image_path" :src="questionImageUrl(currentQuestion.id)" :alt="currentQuestion.image_alt || t('learning', 'Diagram for question')" class="question-image" />
-          <div class="question-text" dir="auto">{{ currentQuestion.text }}</div>
+          <QuestionText tag="div" class="question-text" :text="currentQuestion.text" />
 
           <div v-if="isMultiSelect" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
           <!-- #66: the hint, only while the question is still open -->
@@ -98,7 +98,7 @@
               — {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}
             </NcNoteCard>
             <NcNoteCard v-if="currentQuestion.explanation" type="info">
-              <strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span>
+              <strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText class="question-explanation" :text="currentQuestion.explanation" />
             </NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentQuestion.note_visible && currentQuestion.instructor_note" type="info">
@@ -149,7 +149,7 @@
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ lastOpenAnswer }}</span></div>
               <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ displayCorrectAnswerTexts[0] || '' }}</span></div>
             </div>
-            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText class="question-explanation" :text="currentQuestion.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
             <NcNoteCard v-if="currentQuestion.note_visible && currentQuestion.instructor_note" type="info">
               <strong>{{ t('learning', 'Note:') }}</strong> {{ currentQuestion.instructor_note }}
@@ -187,7 +187,7 @@
               <strong>{{ displayCorrectAnswerTexts.length > 1 ? t('learning', 'Correct answers:') : t('learning', 'Correct answer:') }}</strong>
               <span dir="auto">{{ displayCorrectAnswerTexts.join(', ') }}</span>
             </div>
-            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <span class="question-explanation" dir="auto">{{ currentQuestion.explanation }}</span></NcNoteCard>
+            <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText class="question-explanation" :text="currentQuestion.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback"
                                :answers="currentQuestion.answers || []"
                                :selected-ids="isMultiSelect ? lastSelectedAnswerIds : (lastSelectedAnswerId !== null ? [lastSelectedAnswerId] : [])" />
@@ -264,6 +264,7 @@ import { showError } from '@nextcloud/dialogs';
 import { celebratePerfectSession, celebrateStreak, isStreakMilestone } from '../confetti.js';
 import { countUp } from '../countUp.js';
 import BadgeUnlock from './BadgeUnlock.vue';
+import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import QuestionHint from './QuestionHint.vue';
 import RichFeedbackPanel from './RichFeedbackPanel.vue';
@@ -274,13 +275,14 @@ import LevelUpOverlay from './LevelUpOverlay.vue';
 import PbqRenderer from './PbqRenderer.vue';
 import QuestionLanguageSwitcher from './QuestionLanguageSwitcher.vue';
 import { useOptionalVirtuProfStore } from '../stores/virtuProfStore.js';
+import { stripMarkdown } from '../utils/plainMarkdown.js';
 import AiConsentHint from './AiConsentHint.vue';
 import { isConsentRefusal } from '../utils/aiConsent.js';
 import { modeClosedMessage } from '../utils/modeGate.js';
 
 export default {
   name: 'TrainingMode',
-  components: { AiConsentHint, QuestionScenario, QuestionHint, RichFeedbackPanel, QuestionMediaPlayer, QuestionConceal, NcButton, NcNoteCard, NcProgressBar, NcEmptyContent, BadgeUnlock, LevelUpOverlay, PbqRenderer, QuestionLanguageSwitcher },
+  components: { QuestionText, AiConsentHint, QuestionScenario, QuestionHint, RichFeedbackPanel, QuestionMediaPlayer, QuestionConceal, NcButton, NcNoteCard, NcProgressBar, NcEmptyContent, BadgeUnlock, LevelUpOverlay, PbqRenderer, QuestionLanguageSwitcher },
   props: {
     poolId: { type: Number, required: true },
     courseId: { type: Number, default: null },
@@ -422,6 +424,11 @@ export default {
     useOptionalVirtuProfStore()?.updateContext({ questionContext: null });
   },
   methods: {
+    // the session summary lists questions in one short line: their words, without Markdown markers
+    shortPreview(text) {
+      const plain = stripMarkdown(text);
+      return plain.length > 80 ? plain.substring(0, 80) + '...' : plain;
+    },
     // The review marks the right options from the answer response: is_correct never reaches a learner.
     isRightOption(answer) {
       return isRightOption(answer, this.correctAnswerIds);

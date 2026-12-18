@@ -82,7 +82,7 @@
         <div class="question-number">{{ t('learning', 'Question {n} of {total}', { n: currentQuestionIndex + 1, total: questions.length }) }}</div>
         <QuestionScenario :question="currentQuestion" />
         <img v-if="currentQuestion.image_path" :src="questionImageUrl(currentQuestion.id)" alt="" class="question-image" />
-        <div class="question-text" dir="auto">{{ currentQuestion.text }}</div>
+        <QuestionText tag="div" class="question-text" :text="currentQuestion.text" />
 
         <div v-if="isCurrentMulti && currentQuestion.question_type !== 'pbq'" class="multi-hint">{{ t('learning', 'Select all correct answers') }}</div>
 
@@ -304,7 +304,7 @@
             </div>
           </template>
           <div v-if="res.explanation" class="review-explanation">
-            <strong>{{ t('learning', 'Explanation:') }}</strong> <span dir="auto">{{ res.explanation }}</span>
+            <strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText :text="res.explanation" />
           </div>
           <!-- #66: only the practice review carries rich_feedback (server review policy) -->
           <RichFeedbackPanel :rich="res.richFeedback" :answers="res.reviewAnswers" :selected-ids="res.selectedIds" />
@@ -423,6 +423,7 @@ import { celebratePerfectSession } from '../confetti.js';
 import { countUp } from '../countUp.js';
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard';
 import BadgeUnlock from './BadgeUnlock.vue';
+import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import RichFeedbackPanel from './RichFeedbackPanel.vue';
 import PbqRenderer from './PbqRenderer.vue';
@@ -456,7 +457,7 @@ const RAW = { escape: false, sanitize: false };
 
 export default {
   name: 'ExamMode',
-  components: { QuestionScenario, RichFeedbackPanel, NcButton, NcProgressBar, NcLoadingIcon, NcNoteCard, NcModal, BadgeUnlock, Certificate, PbqRenderer, QuestionLanguageSwitcher },
+  components: { QuestionText, QuestionScenario, RichFeedbackPanel, NcButton, NcProgressBar, NcLoadingIcon, NcNoteCard, NcModal, BadgeUnlock, Certificate, PbqRenderer, QuestionLanguageSwitcher },
   props: {
     // Not needed for a course practice exam, which draws across all of the course's pools.
     poolId: { type: Number, default: null },
