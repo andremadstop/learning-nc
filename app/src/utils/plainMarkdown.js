@@ -42,6 +42,8 @@ export function parseQuestionMarkdown(text) {
 
 	const parked = []
 	const park = (type, piece, href) => `${OPEN}${parked.push({ type, text: piece, href }) - 1}${CLOSE}`
+	// a piece parked inside a link's label or address goes back to its text ("[`ls`](https://…)")
+	const unpark = (t) => t.replace(/\uE000(\d+)\uE001/g, (_, i) => parked[Number(i)].text)
 	const wrap = (kind, inner) => MARK[kind][0] + inner + MARK[kind][1]
 
 	const out = []
@@ -84,7 +86,7 @@ export function parseQuestionMarkdown(text) {
 	const target = '((?:[a-z][a-z0-9+.-]*:|/|#|\\.{1,2}/|[\\w-]+(?:\\.[\\w-]+)*\\.[a-z0-9]{2,5}(?:[/?#][^)\\s]*)?(?=\\)))[^)\\s]*)'
 	s = s.replace(new RegExp(`(^|[^\\w\\]])!\\[([^\\]\\n]*)\\]\\(${target}\\)`, 'gi'), '$1$2')
 	s = s.replace(new RegExp(`(^|[^\\w\\]!])\\[([^\\]\\n]+)\\]\\(${target}\\)`, 'gi'), (_, pre, label, href) =>
-		pre + (/^(?:https?:|mailto:)/i.test(href) ? park('link', label, href) : `${label} (${park('text', href)})`))
+		pre + (/^(?:https?:|mailto:)/i.test(href) ? park('link', unpark(label), unpark(href)) : `${label} (${park('text', href)})`))
 	// emphasis only around words: the marker opens before a letter, digit, quote or bracket and
 	// closes after one (or after closing punctuation). So "**kwargs", "2 ** 8", "**/*.js",
 	// "src/**/*.ts", "2*2*2" and "*.log" stay. Strong and strikethrough may span a line break
@@ -100,7 +102,8 @@ export function parseQuestionMarkdown(text) {
 	apply(new RegExp(`${before('~')}~~${open}${para}${close}~~${edge('~')}`, 'gu'), 's')
 	// a single "*" only around words with a space between: "*den Unterschied*". One word in
 	// stars is a shell glob far too often ("find -name *conf*"), so it stays as typed.
-	apply(new RegExp(`${before('*')}\\*${open}([^\\n]*?\\s[^\\n]*?)${close}\\*${edge('*')}`, 'gu'), 'em')
+	// No "*" inside and no line break: "ls /tmp/*conf* /etc/*conf*" keeps every star.
+	apply(new RegExp(`${before('*')}\\*${open}([^\\n*]*?[^\\S\\n][^\\n*]*?)${close}\\*${edge('*')}`, 'gu'), 'em')
 	// "__strong__" is left alone on purpose: in IT questions "__init__" is a name far more often than bold.
 	apply(new RegExp(`${before('_')}_${open}${line}${close}_${edge('_')}`, 'gu'), 'em')
 

@@ -62,6 +62,17 @@ describe('parseQuestionMarkdown', () => {
 		expect(parseQuestionMarkdown('[x](javascript:alert(1))')).toEqual([{ type: 'text', text: 'x (javascript:alert(1))' }])
 	})
 
+	it('keeps every star of globs with spaces between them (fourth review 2026-12-18)', () => {
+		for (const t of ['ls /tmp/*conf* /etc/*conf*', 'find -name *conf -o -name *old*', 'echo *foo\nbar*']) {
+			expect(parseQuestionMarkdown(t)).toEqual([{ type: 'text', text: t }])
+		}
+	})
+
+	it('gives a link label its inline code and escapes back as text', () => {
+		expect(parseQuestionMarkdown('[`ls`](https://x.de)')).toEqual([{ type: 'link', text: 'ls', href: 'https://x.de' }])
+		expect(parseQuestionMarkdown('[a\\*b](https://x.de)')).toEqual([{ type: 'link', text: 'a\\*b', href: 'https://x.de' }])
+	})
+
 	it('ignores private-use characters in the input instead of reading them as markers', () => {
 		expect(parseQuestionMarkdown('a\uE010b\uE0000\uE001c')).toEqual([{ type: 'text', text: 'ab0c' }])
 	})
