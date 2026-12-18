@@ -130,6 +130,10 @@ export const INSTRUCTOR_SLIDES_FULL = [
     icon: '\u2699\uFE0F',
     titleKey: 'slide:instructor:settings:title',
     textKey: 'slide:instructor:settings:text',
+    // GitHub #104: the text names VirtuProf's personal settings, hidden with the admin's switch off
+    withoutVirtuProf: {
+      textKey: 'slide:instructor:settings:text:without-virtuprof',
+    },
   },
 ]
 
@@ -154,6 +158,13 @@ export const STUDENT_SLIDES = [
     titleKey: 'Fortschritt & VirtuProf',
     textKey: 'Dein Dashboard zeigt fällige Karten, Streak und Level. VirtuProf hilft dir bei Fragen.',
     textKeyWithoutGamification: 'Dein Dashboard zeigt fällige Karten, deinen Tagesfortschritt und deinen Zeitplan. VirtuProf hilft dir bei Fragen.',
+    // GitHub #104: with the assistant switched off by the admin, the progress slide of the full
+    // deck stands in (same keys, no VirtuProf in title or text).
+    withoutVirtuProf: {
+      titleKey: 'slide:student:progress:title',
+      textKey: 'slide:student:progress:text',
+      textKeyWithoutGamification: 'slide:student:progress:text:without-gamification',
+    },
   },
 ]
 
@@ -237,6 +248,26 @@ export function slidesForGamification(slides, gamificationEnabled = true) {
   return slides.map((slide) => (slide.textKeyWithoutGamification
     ? { ...slide, textKey: slide.textKeyWithoutGamification }
     : slide))
+}
+
+/**
+ * GitHub #104: with the admin's assistant switch off, the slide about VirtuProf goes and a slide
+ * that only mentions it takes its withoutVirtuProf texts. Apply before slidesForGamification, so
+ * the replacement's own gamification-free text is the one swapped in.
+ *
+ * @param {Array} slides a slide deck
+ * @param {boolean} virtuProfAvailable anything but false counts as on
+ * @return {Array}
+ */
+export function slidesForVirtuProf(slides, virtuProfAvailable = true) {
+  if (virtuProfAvailable !== false) return slides
+  return slides
+    .filter((slide) => slide.id !== 'virtuprof')
+    .map((slide) => {
+      if (!slide.withoutVirtuProf) return slide
+      const { textKeyWithoutGamification: _dropped, ...rest } = slide
+      return { ...rest, ...slide.withoutVirtuProf }
+    })
 }
 
 /**

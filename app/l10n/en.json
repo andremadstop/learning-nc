@@ -4451,6 +4451,21 @@
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.",
         "Try again": "Try again",
         "Submit without these answers": "Submit without these answers",
-        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Your unsent answers could not be kept in this browser. If you go back now, they are lost."
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Your unsent answers could not be kept in this browser. If you go back now, they are lost.",
+        "Assistent VirtuProf": "VirtuProf assistant",
+        "Einführung beim ersten Start": "Introduction on first start",
+        "Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.": "Off: nobody gets the introduction on first start, and the “Show the introduction again” button in the personal settings is removed.",
+        "Einführung": "Introduction",
+        "Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.": "See the introduction from the first start again. Your learning profile and your courses stay as they are.",
+        "Einführung erneut zeigen": "Show the introduction again",
+        "slide:instructor:settings:text:without-virtuprof": "Global settings: AI features, gamification, exam limits, tool activation.\n\nEach participant also has personal settings, for example for the language.",
+        "Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?": "Without a profile the app cannot support you as well. Skip anyway?",
+        "KI-Erklärungen?": "AI explanations?",
+        "KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.": "AI features are optional: only when you explicitly agree in the settings under “AI consent” is your input sent to the AI provider your administration has set up.",
+        "Chatverlauf mit VirtuProf löschen": "Delete chat history with VirtuProf",
+        "Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.": "Really delete the whole chat history? This cannot be undone.",
+        "Chatverlauf gelöscht.": "Chat history deleted.",
+        "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "The chat history could not be deleted. Please try again later.",
+        "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Off: nobody sees the assistant, not even users who switched it on themselves. This also removes the AI chat (ExplainBot), “Explain via VirtuProf”, direct duel challenges (duel codes still work) and reporting technical problems together with the answers. Questions to the course instructors still go through the course."
     }
 }

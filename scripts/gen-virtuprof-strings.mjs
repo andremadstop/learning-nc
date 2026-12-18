@@ -178,6 +178,10 @@ async function collectKeys() {
       add(slide?.textKey, SLIDES_MODULE)
       // GitHub #36: the text a slide shows instead with gamification off (slidesForGamification)
       add(slide?.textKeyWithoutGamification, SLIDES_MODULE)
+      // GitHub #104: the texts a slide shows instead with the assistant off (slidesForVirtuProf)
+      add(slide?.withoutVirtuProf?.titleKey, SLIDES_MODULE)
+      add(slide?.withoutVirtuProf?.textKey, SLIDES_MODULE)
+      add(slide?.withoutVirtuProf?.textKeyWithoutGamification, SLIDES_MODULE)
     }
   }
 

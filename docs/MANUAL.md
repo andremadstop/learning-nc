@@ -131,6 +131,18 @@ These settings apply to all users of Learning:
 - **Daily Challenge enabled** / **Gamification enabled** — switch off the game elements
   (XP, levels, badges, streaks) if they do not fit your company culture. Worth considering
   for mandatory compliance training.
+- **Assistant VirtuProf** — on by default. Off hides the assistant for everyone, also for
+  people who switched it on themselves, and the server refuses its chat. With it go the AI
+  chat (ExplainBot), "Explain via VirtuProf" after a wrong answer, direct duel challenges
+  (duel codes still work) and reporting technical problems with their answers. Questions to
+  the course instructors still go through the course. Each person's own choice is kept and
+  applies again once you switch the assistant back on. Learners can delete their chat
+  history in their personal settings in either case.
+- **Introduction on first start** — on by default. Off: nobody gets the introduction on
+  their first visit, and the button *Show the introduction again* in the personal settings
+  is removed. When on, that button replays the tour; it leaves the learning profile, the
+  courses and the AI consent untouched. The tour follows the role Learning knows for the
+  person (learner, instructor, administrator); there is no role question in it.
 - **Max import file size (MB)** — raise this before importing large question sets.
 - **Audit-Trail — Liveness** and **Support tickets** — operational settings.
 - **Operator details (imprint and privacy notice)** — name, postal address and contact

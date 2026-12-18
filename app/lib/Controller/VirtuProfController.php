@@ -202,7 +202,7 @@ class VirtuProfController extends Controller {
     }
 
     /**
-     * @return array{dismissed: array<int, string>, enabled: bool, language: string, visited_tools: array<int, string>, ai_enabled: bool, tts_enabled: bool, stt_enabled: bool, bot_sounds_enabled: bool, voice_lang: string, onboarding_reminder_count: int, onboarding_declined: bool, skin: string}
+     * @return array{dismissed: array<int, string>, enabled: bool, available: bool, language: string, visited_tools: array<int, string>, ai_enabled: bool, tts_enabled: bool, stt_enabled: bool, bot_sounds_enabled: bool, voice_lang: string, onboarding_reminder_count: int, onboarding_declined: bool, skin: string}
      */
     private function buildStatePayload(): array {
         $dismissed = json_decode(
@@ -216,7 +216,11 @@ class VirtuProfController extends Controller {
 
         return [
             'dismissed' => is_array($dismissed) ? array_values($dismissed) : [],
-            'enabled' => $this->config->getUserValue($this->userId, 'learning', 'virtuprof_enabled', 'yes') === 'yes',
+            // GitHub #104: off for everyone when the admin switched the assistant off; the user's
+            // own choice is kept underneath for when it comes back.
+            'enabled' => $this->isVirtuProfAvailable()
+                && $this->config->getUserValue($this->userId, 'learning', 'virtuprof_enabled', 'yes') === 'yes',
+            'available' => $this->isVirtuProfAvailable(),
             'language' => $this->normalizeInterfaceLanguage(
                 $this->config->getUserValue($this->userId, 'learning', 'virtuprof_language', '')
             ),
@@ -331,6 +335,19 @@ class VirtuProfController extends Controller {
     }
 
     /**
+     * GitHub #104: the admin's switch for the assistant as a whole (Admin settings). Off means
+     * off for every user, whatever they chose themselves; the chat and the interview refuse on
+     * the server, not just in the page.
+     */
+    private function isVirtuProfAvailable(): bool {
+        return $this->config->getAppValue('learning', 'virtuprof_available', 'yes') !== 'no';
+    }
+
+    private function virtuProfDisabledResponse(): DataResponse {
+        return new DataResponse(['error' => 'VirtuProf is switched off by the administrator', 'virtuprof_disabled' => true], Http::STATUS_FORBIDDEN);
+    }
+
+    /**
      * @param array<int, mixed> $history
      * @return array<int, array{question: string, answer: string}>
      */
@@ -433,6 +450,10 @@ class VirtuProfController extends Controller {
             return new DataResponse(['error' => 'Not authenticated'], Http::STATUS_UNAUTHORIZED);
         }
 
+        if (!$this->isVirtuProfAvailable()) {
+            return $this->virtuProfDisabledResponse();
+        }
+
         $this->config->setUserValue($this->userId, 'learning', 'virtuprof_enabled', $enabled ? 'yes' : 'no');
 
         return new DataResponse(['ok' => true, 'enabled' => $enabled]);
@@ -513,6 +534,10 @@ class VirtuProfController extends Controller {
     public function interviewTurn(array $history = [], int $nextQuestionNumber = 2): DataResponse {
         if ($this->userId === null) {
             return new DataResponse(['error' => 'Not authenticated'], Http::STATUS_UNAUTHORIZED);
+        }
+
+        if (!$this->isVirtuProfAvailable()) {
+            return $this->virtuProfDisabledResponse();
         }
 
         if (!$this->isAiFeatureAvailable()) {
@@ -611,6 +636,11 @@ class VirtuProfController extends Controller {
     ): DataResponse {
         if ($this->userId === null) {
             return new DataResponse(['error' => 'Not authenticated'], Http::STATUS_UNAUTHORIZED);
+        }
+
+        // GitHub #104: the admin switched the assistant off for everyone
+        if (!$this->isVirtuProfAvailable()) {
+            return $this->virtuProfDisabledResponse();
         }
 
         // Admin guard: AI switched on and usable (connection snapshot)

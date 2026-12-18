@@ -237,8 +237,14 @@ export default {
       type: Boolean,
       default: true,
     },
+    // GitHub #104: the admin's switch for the introduction. Off also keeps the assistant's own
+    // welcome (the learning-profile intro below) from opening by itself.
+    introEnabled: {
+      type: Boolean,
+      default: true,
+    },
   },
-  emits: ['ai-enabled-change', 'close-fullscreen', 'enabled-change', 'open-duel', 'open-fullscreen', 'ready'],
+  emits: ['admin-disabled', 'ai-enabled-change', 'close-fullscreen', 'enabled-change', 'open-duel', 'open-fullscreen', 'ready'],
   data() {
     return {
       visible: false,
@@ -513,6 +519,14 @@ export default {
           { immediate: true },
         ),
         this.$watch(
+          () => virtuProfStore.chatHistoryCleared,
+          (value, oldValue) => {
+            if (value !== oldValue && value > 0) {
+              this.chatMessages = []
+            }
+          },
+        ),
+        this.$watch(
           () => virtuProfStore.refreshDuelInvites,
           (value, oldValue) => {
             if (value === oldValue || value === 0) {
@@ -707,7 +721,11 @@ export default {
           }
           return
         }
-        this.showWelcomeStep()
+        // GitHub #104: with the introduction switched off by the admin the profile stays
+        // reachable through the help menu and the settings, but does not open by itself.
+        if (this.introEnabled !== false) {
+          this.showWelcomeStep()
+        }
       } catch (e) {
         this.telosProfileLoaded = true
       }
@@ -2010,6 +2028,12 @@ export default {
           this.pendingChatMessage = message
           this.pendingChatIntent = intent
           this.showAiConsentDialog = true
+          return
+        }
+        // GitHub #104: the admin switched the assistant off while this page was open. Close it
+        // like the user's own switch would, instead of a "try again later" that never works.
+        if (e?.response?.data?.virtuprof_disabled === true) {
+          this.$emit('admin-disabled')
           return
         }
         let errorText

@@ -46,7 +46,7 @@
 <script>
 import { t } from '@nextcloud/l10n'
 import { useOnboardingStore } from '../../stores/onboardingStore.js'
-import { slidesForGamification, slidesForWizard } from '../../utils/onboarding-slides.js'
+import { slidesForGamification, slidesForVirtuProf, slidesForWizard } from '../../utils/onboarding-slides.js'
 
 export default {
   name: 'OnbTour',
@@ -56,6 +56,8 @@ export default {
     // GitHub #36: the admin's gamification switch (App.vue → OnboardingRedesign). Off swaps in
     // the slide texts without streak and level.
     gamificationEnabled: { type: Boolean, default: true },
+    // GitHub #104: the admin's assistant switch; off leaves the VirtuProf slides out.
+    virtuprofAvailable: { type: Boolean, default: true },
   },
 
   setup() {
@@ -73,7 +75,10 @@ export default {
 
   computed: {
     slides() {
-      return slidesForGamification(slidesForWizard(this.store.role || 'student'), this.gamificationEnabled)
+      return slidesForGamification(
+        slidesForVirtuProf(slidesForWizard(this.store.role || 'student'), this.virtuprofAvailable),
+        this.gamificationEnabled,
+      )
     },
     currentSlide() {
       return this.slides[this.store.tourSlideIndex] || this.slides[0]

@@ -4451,6 +4451,21 @@
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Deine Antworten konnten nicht übermittelt werden. Sie bleiben in diesem Tab erhalten, und die Prüfung ist noch nicht beendet. Bitte versuche es erneut.",
         "Try again": "Erneut versuchen",
         "Submit without these answers": "Ohne diese Antworten abgeben",
-        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Deine nicht gesendeten Antworten konnten in diesem Browser nicht gesichert werden. Wenn du jetzt zurückgehst, sind sie verloren."
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Deine nicht gesendeten Antworten konnten in diesem Browser nicht gesichert werden. Wenn du jetzt zurückgehst, sind sie verloren.",
+        "Assistent VirtuProf": "Assistent VirtuProf",
+        "Einführung beim ersten Start": "Einführung beim ersten Start",
+        "Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.": "Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.",
+        "Einführung": "Einführung",
+        "Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.": "Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.",
+        "Einführung erneut zeigen": "Einführung erneut zeigen",
+        "slide:instructor:settings:text:without-virtuprof": "Globale Einstellungen: KI-Funktionen, Gamification, Prüfungslimits, Tool-Aktivierung.\n\nJeder Teilnehmer hat zusätzlich persönliche Einstellungen, zum Beispiel für die Sprache.",
+        "Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?": "Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?",
+        "KI-Erklärungen?": "KI-Erklärungen?",
+        "KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.": "KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.",
+        "Chatverlauf mit VirtuProf löschen": "Chatverlauf mit VirtuProf löschen",
+        "Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.": "Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.",
+        "Chatverlauf gelöscht.": "Chatverlauf gelöscht.",
+        "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.",
+        "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs."
     }
 }

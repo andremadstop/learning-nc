@@ -332,7 +332,7 @@
                   {{ t('learning', 'Meine Einstellungen') }}
                 </button>
               </div>
-              <AdminSettings v-if="settingsSubTab === 'admin'" />
+              <AdminSettings v-if="settingsSubTab === 'admin'" @switches-saved="applyAdminSwitches" />
               <PersonalSettings
                 v-else
                 :user-role="userRole"
@@ -340,6 +340,8 @@
                 @content-language-changed="updateContentLanguage"
                 @virtuprof-enabled-changed="updateVirtuProfEnabled"
                 @fsrs-detailed-stats-changed="updateFsrsDetailedStats"
+                can-restart-onboarding
+                @restart-onboarding="restartOnboarding"
                 @student-view-override-changed="setStudentViewOverride" />
             </template>
             <!-- Student and non-admin instructor: only PersonalSettings, no sub-tabs -->
@@ -352,6 +354,8 @@
               @content-language-changed="updateContentLanguage"
               @virtuprof-enabled-changed="updateVirtuProfEnabled"
               @fsrs-detailed-stats-changed="updateFsrsDetailedStats"
+              can-restart-onboarding
+              @restart-onboarding="restartOnboarding"
               @student-view-override-changed="setStudentViewOverride" />
           </template>
 
@@ -470,23 +474,29 @@
           :enabled="virtuProfEnabled"
           :user-role="userRole"
           :gamification-enabled="gamificationEnabled"
+          :intro-enabled="onboardingEnabled"
           :fullscreen-active="mainView === 'virtuprof-fullscreen'"
           @open-duel="openVirtuProfDuel"
           @open-fullscreen="openVirtuProfFullscreen"
           @close-fullscreen="closeVirtuProfFullscreen"
           @ready="triggerInitialVirtuProfHints"
           @enabled-change="handleVirtuProfEnabledChange"
+          @admin-disabled="applyAdminSwitches({ virtuProfAvailable: false, onboardingEnabled })"
           @ai-enabled-change="handleVirtuProfAiChange" />
       </aside>
 
       <OnboardingRedesign
         v-if="showOnboarding"
         :gamification-enabled="gamificationEnabled"
+        :user-role="onboardingTourRole"
+        :virtuprof-available="virtuProfAvailable"
+        :replay="onboardingReplay"
         @done="onOnboardingDone" />
 
       <OnboardingIntro
         v-if="showInstructorOnboarding && !showOnboarding"
         role="instructor"
+        :virtuprof-available="virtuProfAvailable"
         @done="onInstructorOnboardingDone" />
     </div>
   </NcAppContent>
@@ -649,6 +659,14 @@ export default {
       gamificationEnabled: true,
       fsrsDetailedStats: false,
       virtuProfEnabled: true,
+      // GitHub #104: the admin's switches (GET /api/settings/personal). virtuProfEnabled above is
+      // the user's own choice; the assistant shows only when both are on. Unknown counts as on,
+      // the old behaviour — the server refuses the chat on its own when the admin switched it off.
+      virtuProfAvailable: true,
+      onboardingEnabled: true,
+      // GitHub #104: the introduction reopened from the personal settings ("Einführung erneut
+      // zeigen") rather than shown on a first visit.
+      onboardingReplay: false,
       // Whether the admin's AI is available (VirtuProf's GET /api/virtuprof/state). Until VirtuProf
       // has said so the ExplainBot tab stays hidden: off is the safe side for a chat (GitHub #36).
       virtuProfAiEnabled: false,
@@ -742,8 +760,13 @@ export default {
       }
       return this.modes;
     },
+    // GitHub #104: the tour follows the server's role. The server knows instructors and students;
+    // a Nextcloud admin gets the admin deck (settings, users), as the removed role step offered.
+    onboardingTourRole() {
+      return this.isNextcloudAdmin ? 'admin' : this.userRole;
+    },
     showVirtuProfDock() {
-      return this.appInitialized && this.virtuProfEnabled;
+      return this.appInitialized && this.virtuProfAvailable && this.virtuProfEnabled;
     },
     toolsTabs() {
       // Same rule as the course view (Codeberg #7): an empty course selection means no tools,
@@ -814,6 +837,16 @@ export default {
     this.appInitialized = true;
     this.checkOnboarding();
     this.checkInstructorOnboarding();
+    // GitHub #104: "Einführung erneut zeigen" on Nextcloud's own settings page links here.
+    try {
+      // Only for someone who has had the first run: a new user keeps the full introduction
+      // (profile, starter pool) that checkOnboarding() has just opened.
+      if (!this.showOnboarding && new URLSearchParams(window.location.search).get('intro') === 'replay') {
+        this.restartOnboarding();
+      }
+    } catch (_e) {
+      // no window.location outside a browser
+    }
     const openedAdventureRoute = this.applyInitialAdventureRoute();
     if (!openedAdventureRoute) {
       if (this.$route?.name === 'home') {
@@ -836,6 +869,22 @@ export default {
   watch: {
     $route(route) {
       this.applyRouteState(route);
+    },
+    // GitHub #104: views that hand work to the assistant (TrainingMode, DuelMode) read this
+    showVirtuProfDock: {
+      immediate: true,
+      handler() {
+        useOptionalVirtuProfStore()?.setAvailability({
+          dockVisible: this.showVirtuProfDock,
+          assistantAvailable: this.virtuProfAvailable,
+        });
+      },
+    },
+    virtuProfAvailable() {
+      useOptionalVirtuProfStore()?.setAvailability({
+        dockVisible: this.showVirtuProfDock,
+        assistantAvailable: this.virtuProfAvailable,
+      });
     },
     mainView() {
       this.emitVirtuProfContext();
@@ -914,6 +963,8 @@ export default {
         this.virtuProfEnabled = (response.data?.virtuprof_enabled || 'yes') !== 'no';
         this.onboardingAcknowledged = response.data?.onboarding_acknowledged === 'yes';
         this.gamificationEnabled = response.data?.gamification_enabled !== false;
+        this.virtuProfAvailable = response.data?.virtuprof_available !== false;
+        this.onboardingEnabled = response.data?.onboarding_enabled !== false;
         // "Ruhige Darstellung": hydrate the a11y store on every page load. PersonalSettings.vue
         // does this too, but renders only on the settings route — without this line the avatars
         // animated again after each reload until Settings was opened.
@@ -924,6 +975,7 @@ export default {
         this.contentLanguage = '';
         this.fsrsDetailedStats = false;
         this.virtuProfEnabled = true;
+        this.virtuProfAvailable = true;
         this.gamificationEnabled = true;
         // Codeberg #5: a failed load must SUPPRESS the onboarding, never force it. Showing it
         // again is the complaint; a server hiccup is no reason to inflict it on someone.
@@ -956,6 +1008,10 @@ export default {
       // Codeberg #5: the server decides, localStorage is only the offline fallback. See
       // utils/onboardingGate.js — created() awaits fetchPersonalSettings() before this runs,
       // so the value is already in place and the wizard cannot flash up first.
+      // GitHub #104: the admin can switch the introduction off for everyone.
+      if (!this.onboardingEnabled) {
+        return;
+      }
       if (hasSeenOnboarding(this.onboardingAcknowledged, currentOnboardingUid())) {
         return;
       }
@@ -963,11 +1019,36 @@ export default {
     },
     onOnboardingDone() {
       this.showOnboarding = false;
+      this.onboardingReplay = false;
+    },
+    // GitHub #104: "Einführung erneut zeigen" in the personal settings. Opens the wizard again in
+    // this browser only; finishing or skipping it acknowledges it on the server as before, and
+    // nothing is reset there, so a closed tab does not bring it back on every device.
+    // GitHub #104: the in-app admin page saved the switches; without this the page kept the
+    // values it loaded with until a reload (dock still shown, replay button refused).
+    applyAdminSwitches({ virtuProfAvailable, onboardingEnabled } = {}) {
+      this.virtuProfAvailable = virtuProfAvailable !== false;
+      this.onboardingEnabled = onboardingEnabled !== false;
+      if (!this.showVirtuProfDock && this.mainView === 'virtuprof-fullscreen') {
+        this.closeVirtuProfFullscreen();
+      }
+    },
+    restartOnboarding() {
+      if (!this.onboardingEnabled) {
+        return;
+      }
+      this.showInstructorOnboarding = false;
+      this.onboardingReplay = true;
+      this.showOnboarding = true;
     },
     checkInstructorOnboarding() {
       // Codeberg #5: this used to fire alongside checkOnboarding() off the same storage key, so
       // an instructor got the wizard and then the slide tour on top of it. See
       // utils/onboardingGate.js — one intro, one decision.
+      if (!this.onboardingEnabled) {
+        this.showInstructorOnboarding = false;
+        return;
+      }
       this.showInstructorOnboarding = shouldShowInstructorIntro({
         role: this.userRole,
         acknowledged: this.onboardingAcknowledged,
@@ -1745,6 +1826,13 @@ export default {
       }
 
       if (route.name === 'virtuprof') {
+        // GitHub #104: with the assistant switched off (by the admin or by the user) a bookmark
+        // to /virtuprof would open an empty page; go to the start page instead.
+        // Only once the settings are in: before that showVirtuProfDock is false for everyone.
+        if (this.appInitialized && !this.showVirtuProfDock) {
+          this.navigateToDefaultRoute(true);
+          return;
+        }
         this.mainView = 'virtuprof-fullscreen';
       }
     },

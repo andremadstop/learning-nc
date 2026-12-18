@@ -5920,6 +5920,16 @@
                                         "type": "string",
                                         "nullable": true,
                                         "default": null
+                                    },
+                                    "virtuprof_available": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null
+                                    },
+                                    "onboarding_enabled": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "default": null
                                     }
                                 }
                             }

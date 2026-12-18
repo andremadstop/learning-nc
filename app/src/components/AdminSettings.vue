@@ -219,6 +219,28 @@
         </NcCheckboxRadioSwitch>
       </div>
 
+      <!-- GitHub #104: the assistant and the introduction, for everyone at once. The help texts
+           say what goes with them, so switching off loses nothing silently. -->
+      <div class="switch-row">
+        <NcCheckboxRadioSwitch
+          :model-value="form.virtuProfAvailable"
+          type="switch"
+          :description="t('learning', 'Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.')"
+          @update:model-value="form.virtuProfAvailable = !!$event">
+          {{ t('learning', 'Assistent VirtuProf') }}
+        </NcCheckboxRadioSwitch>
+      </div>
+
+      <div class="switch-row">
+        <NcCheckboxRadioSwitch
+          :model-value="form.onboardingEnabled"
+          type="switch"
+          :description="t('learning', 'Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.')"
+          @update:model-value="form.onboardingEnabled = !!$event">
+          {{ t('learning', 'Einführung beim ersten Start') }}
+        </NcCheckboxRadioSwitch>
+      </div>
+
       <div class="field-row">
         <label>{{ t('learning', 'Enabled simulator tools') }}</label>
         <p class="field-help">
@@ -557,6 +579,7 @@ const OLLAMA_DEFAULT_MODEL = 'llama3'
 export default {
   name: 'AdminSettings',
   components: { AccessibleDialog, CertBackgroundLibrary, CertLogoLibrary, InstructorPicker, NcButton, NcCheckboxRadioSwitch, NcLoadingIcon, NcNoteCard, OperatorSettings },
+  emits: ['switches-saved'],
   data() {
     return {
       loading: true,
@@ -608,6 +631,8 @@ export default {
         defaultLanguage: 'de',
         maxImportSizeMb: 2,
         gamificationEnabled: true,
+        virtuProfAvailable: true,
+        onboardingEnabled: true,
         enabledTools: [...ALL_TOOL_IDS],
         // GitHub #60: picker options ('group:<gid>' / 'user:<uid>')
         instructors: [],
@@ -725,6 +750,8 @@ export default {
         this.form.defaultLanguage = ['en', 'zh'].includes(data.default_language) ? data.default_language : 'de'
         this.form.maxImportSizeMb = Math.max(1, Math.min(10, Number(data.max_import_size_mb || 2)))
         this.form.gamificationEnabled = (data.gamification_enabled || 'yes') === 'yes'
+        this.form.virtuProfAvailable = data.virtuprof_available !== 'no'
+        this.form.onboardingEnabled = data.onboarding_enabled !== 'no'
         this.form.enabledTools = this.normalizeEnabledTools(toolsResponse.data?.enabled_tools)
         await instructorsRequest
         this.form.allowCourseInstructorFallback = (data.allow_course_instructor_fallback || 'no') === 'yes'
@@ -806,6 +833,8 @@ export default {
           default_language: ['en', 'zh'].includes(this.form.defaultLanguage) ? this.form.defaultLanguage : 'de',
           max_import_size_mb: Math.max(1, Math.min(10, Number(this.form.maxImportSizeMb || 2))),
           gamification_enabled: this.form.gamificationEnabled ? 'yes' : 'no',
+          virtuprof_available: this.form.virtuProfAvailable ? 'yes' : 'no',
+          onboarding_enabled: this.form.onboardingEnabled ? 'yes' : 'no',
           allow_course_instructor_fallback: this.form.allowCourseInstructorFallback ? 'yes' : 'no',
           exam_attempt_limit_per_day: Math.max(1, Math.min(50, Number(this.form.examAttemptLimitPerDay || 5))),
           exam_attempt_cooldown_minutes: this.normalizeCooldownMinutes(this.form.examAttemptCooldownMinutes),
@@ -822,6 +851,11 @@ export default {
         this.form.geminiApiKeySet = keyEntered || this.aiKeySaved
         this.form.geminiApiKey = ''
         this.aiLoaded = { provider: this.form.aiProvider, url: (this.form.aiOllamaUrl || '').trim() }
+        // GitHub #104: the app around this page applies the switches without a reload
+        this.$emit('switches-saved', {
+          virtuProfAvailable: this.form.virtuProfAvailable,
+          onboardingEnabled: this.form.onboardingEnabled,
+        })
         await Promise.all([
           axios.put(generateUrl('/apps/learning/api/settings/tools'), {
             enabledTools: this.normalizeEnabledTools(this.form.enabledTools),

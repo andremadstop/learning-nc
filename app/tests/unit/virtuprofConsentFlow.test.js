@@ -92,6 +92,19 @@ describe('VirtuProf consent gate', () => {
 	})
 })
 
+describe('VirtuProf switched off by the admin while the page was open (GitHub #104)', () => {
+	it('closes itself instead of answering "try again later"', async () => {
+		axios.post.mockRejectedValueOnce({ response: { status: 403, data: { virtuprof_disabled: true } } })
+		const ctx = chatContext({ $emit: vi.fn() })
+		await VirtuProf.methods.handleChatSend.call(ctx, 'Was ist ein VLAN?')
+		// the admin's switch, not the user's own choice (that one stays as it is)
+		expect(ctx.$emit).toHaveBeenCalledWith('admin-disabled')
+		expect(ctx.$emit).not.toHaveBeenCalledWith('enabled-change', false)
+		expect(ctx.chatMessages.some((m) => m.role === 'assistant')).toBe(false)
+		expect(ctx.showAiConsentDialog).toBe(false)
+	})
+})
+
 describe('VirtuProf reacts to the dialog', () => {
 	it('granted: closes the dialog, marks the consent valid and sends the waiting message', () => {
 		const ctx = chatContext({ consentValid: false, showAiConsentDialog: true, pendingChatMessage: 'Frage', handleChatSend: vi.fn() })

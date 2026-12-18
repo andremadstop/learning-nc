@@ -10,8 +10,22 @@ export const useVirtuProfStore = defineStore('virtuProf', {
     guidePayload: null,
     voiceSettingsPayload: null,
     voiceSettingsVersion: 0,
+    // GitHub #104 (App.vue keeps them in step): whether the assistant is on the page for this
+    // user (admin switch and own choice), and whether the admin offers it at all. Views that
+    // hand work to the assistant hide those entry points when it is not there to take them.
+    dockVisible: true,
+    assistantAvailable: true,
+    // GitHub #104: the settings page deleted the chat history; the docked assistant clears its copy
+    chatHistoryCleared: 0,
   }),
   actions: {
+    clearedChatHistory() {
+      this.chatHistoryCleared += 1
+    },
+    setAvailability({ dockVisible, assistantAvailable } = {}) {
+      this.dockVisible = dockVisible !== false
+      this.assistantAvailable = assistantAvailable !== false
+    },
     trigger(type, payload = {}) {
       this.pendingTrigger = { type, payload, ts: Date.now() }
     },

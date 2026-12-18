@@ -96,6 +96,9 @@
         </NcCheckboxRadioSwitch>
       </div>
 
+      <!-- GitHub #104: with the assistant switched off by the admin there is nothing to set here.
+           The user's own choice stays stored (the server keeps it) for when it comes back. -->
+      <template v-if="virtuProfAvailable">
       <hr class="section-divider" />
 
       <h3>{{ t('learning', 'VirtuProf Settings') }}</h3>
@@ -189,6 +192,7 @@
         </div>
         </template>
       </template>
+      </template>
 
       <!-- NcNoteCard has no action prop or event; the retry button lives in its slot (audit #104). -->
       <NcNoteCard v-if="error" type="error">
@@ -206,6 +210,17 @@
           {{ saving ? t('learning', 'Saving...') : t('learning', 'Save') }}
         </NcButton>
       </div>
+
+      <!-- GitHub #104: the introduction could only be seen once; skipping it by accident or a
+           newer version with new slides left no way back. Hidden when the admin switched it off. -->
+      <template v-if="onboardingEnabled">
+        <hr class="section-divider" />
+        <h3>{{ t('learning', 'Einführung') }}</h3>
+        <p class="section-desc">{{ t('learning', 'Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.') }}</p>
+        <NcButton class="restart-onboarding" @click="restartOnboarding">
+          {{ t('learning', 'Einführung erneut zeigen') }}
+        </NcButton>
+      </template>
 
       <hr class="section-divider" />
 
@@ -272,6 +287,24 @@
           <p class="data-transparency__note">
             {{ t('learning', 'Du kannst dein Lernprofil oben zurücksetzen und den Chatverlauf im VirtuProf-Fenster löschen. Deine Daten bleiben auf diesem Server – außer du stimmst der KI-Nutzung zu: Dann gehen die in der Einwilligung genannten Daten an den KI-Dienst. Kein Tracking, keine Werbung, kein Datenverkauf.') }}
           </p>
+          <!-- GitHub #104: deleting the chat history was only possible in the assistant's window;
+               with the assistant switched off by the admin that window is gone, the data is not. -->
+          <div class="chat-history-delete">
+            <NcButton v-if="!chatDeleteConfirm" ref="chatDeleteTrigger" variant="secondary" :disabled="chatDeleting" @click="openChatDeleteConfirm">
+              {{ t('learning', 'Chatverlauf mit VirtuProf löschen') }}
+            </NcButton>
+            <div v-else class="chat-history-delete__confirm" role="group" :aria-label="t('learning', 'Chatverlauf mit VirtuProf löschen')">
+              <p>{{ t('learning', 'Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.') }}</p>
+              <NcButton ref="chatDeleteConfirmButton" variant="error" :disabled="chatDeleting" @click="deleteChatHistory">
+                {{ t('learning', 'Delete') }}
+              </NcButton>
+              <NcButton variant="tertiary" :disabled="chatDeleting" @click="closeChatDeleteConfirm">
+                {{ t('learning', 'Abbrechen') }}
+              </NcButton>
+            </div>
+            <!-- always rendered: a live region inserted together with its text is often not read out -->
+            <p class="chat-history-delete__result" role="status">{{ chatDeleteResult }}</p>
+          </div>
         </div>
       </details>
 
@@ -555,6 +588,12 @@ export default {
   components: { NcButton, NcCheckboxRadioSwitch, NcLoadingIcon, NcNoteCard, NcSelect, PrivacyInfo, SkinOptionPreview },
   mixins: [hintMixin],
   props: {
+    // GitHub #104: true inside the app, which opens the introduction itself. On Nextcloud's own
+    // settings page (personal-settings.js) nobody listens, so the button goes to the app instead.
+    canRestartOnboarding: {
+      type: Boolean,
+      default: false,
+    },
     userRole: {
       type: String,
       default: 'student',
@@ -564,7 +603,7 @@ export default {
       default: false,
     },
   },
-  emits: ['content-language-changed', 'virtuprof-enabled-changed', 'fsrs-detailed-stats-changed', 'student-view-override-changed'],
+  emits: ['content-language-changed', 'virtuprof-enabled-changed', 'fsrs-detailed-stats-changed', 'restart-onboarding', 'student-view-override-changed'],
   data() {
     return {
       loading: true,
@@ -608,6 +647,13 @@ export default {
       // VirtuProf's state (GET /api/virtuprof/state ai_enabled): whether the admin's AI is
       // available. Default on, so a failed read leaves the settings as they were (GitHub #70).
       virtuProfAiEnabled: true,
+      // GitHub #104: the admin's switches for the assistant and the introduction (GET
+      // /api/settings/personal); unknown counts as on, the old behaviour.
+      virtuProfAvailable: true,
+      onboardingEnabled: true,
+      chatDeleteConfirm: false,
+      chatDeleting: false,
+      chatDeleteResult: '',
       consentRecipient: null,
       consentLoaded: false,
       consentRevoking: false,
@@ -672,7 +718,7 @@ export default {
       // GitHub #57: the skins are VirtuProf's; with the assistant off the hint points at nothing.
       // Checked before the 7-day window starts, so it starts when the hint can actually be seen.
       // A failed load leaves virtuProfEnabled at its default (true), not the user's value.
-      if (this.skinHintClosed || this.loading || this.loadFailed || !this.form.virtuProfEnabled || !this.virtuProfAiEnabled) return false
+      if (this.skinHintClosed || this.loading || this.loadFailed || this.virtuProfAvailable === false || !this.form.virtuProfEnabled || !this.virtuProfAiEnabled) return false
       if (this.hintDismissed(HINT_ID)) return false
 
       const SHOWN_KEY = `learning-hint-${HINT_ID}-shown-at`
@@ -734,6 +780,42 @@ export default {
     }
   },
   methods: {
+    // Keyboard users keep their place: the swapped-in buttons get the focus.
+    openChatDeleteConfirm() {
+      this.chatDeleteConfirm = true
+      this.$nextTick(() => this.focusRef('chatDeleteConfirmButton'))
+    },
+    closeChatDeleteConfirm() {
+      this.chatDeleteConfirm = false
+      this.$nextTick(() => this.focusRef('chatDeleteTrigger'))
+    },
+    focusRef(name) {
+      const ref = this.$refs?.[name]
+      const el = ref?.$el || ref
+      el?.focus?.()
+    },
+    async deleteChatHistory() {
+      this.chatDeleting = true
+      this.chatDeleteResult = ''
+      try {
+        await axios.delete(generateUrl('/apps/learning/api/virtu-prof/chat-history'))
+        this.chatDeleteResult = t('learning', 'Chatverlauf gelöscht.')
+        // the docked assistant on the same page shows its copy until told
+        useOptionalVirtuProfStore()?.clearedChatHistory()
+        this.closeChatDeleteConfirm()
+      } catch (e) {
+        this.chatDeleteResult = t('learning', 'Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.')
+      } finally {
+        this.chatDeleting = false
+      }
+    },
+    restartOnboarding() {
+      if (this.canRestartOnboarding) {
+        this.$emit('restart-onboarding')
+        return
+      }
+      window.location.assign(generateUrl('/apps/learning/') + '?intro=replay')
+    },
     closeSkinPickerHint() {
       this.dismissHint('skin-picker-v440')
       this.skinHintClosed = true
@@ -854,6 +936,8 @@ export default {
         const data = settingsResponse.data || {}
         const virtuProfData = virtuProfResponse.data || {}
         this.gamificationEnabled = data.gamification_enabled !== false
+        this.virtuProfAvailable = data.virtuprof_available !== false
+        this.onboardingEnabled = data.onboarding_enabled !== false
         this.form.dailyChallengeEnabled = (data.daily_challenge || 'yes') === 'yes'
         this.form.contentLanguage = contentLanguageOrEmpty(data.content_language)
         this.form.virtuProfEnabled = (data.virtuprof_enabled || 'yes') !== 'no'
@@ -1305,6 +1389,26 @@ export default {
   color: var(--color-text-maxcontrast);
   line-height: 1.5;
   margin: 0;
+}
+
+.chat-history-delete {
+  margin-top: 12px;
+}
+
+.chat-history-delete__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-history-delete__confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.chat-history-delete__result {
+  margin: 8px 0 0;
 }
 
 .skin-option-row {

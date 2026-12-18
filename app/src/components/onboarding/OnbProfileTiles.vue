@@ -42,7 +42,8 @@
            GitHub #70: with AI off (no recipient) and no consent on record there is nothing to choose;
            mounted() already chose "no", so the question is left out. -->
       <div v-if="showAiQuestion" class="onb-tile-group">
-        <h3 class="onb-tile-group__label">{{ t('learning', 'NOVA KI-Erklaerungen?') }}</h3>
+        <!-- GitHub #104: NOVA is the assistant's persona; without the assistant the AI still explains -->
+        <h3 class="onb-tile-group__label">{{ virtuprofAvailable ? t('learning', 'NOVA KI-Erklaerungen?') : t('learning', 'KI-Erklärungen?') }}</h3>
         <div class="onb-tile-group__grid onb-tile-group__grid--two">
           <template v-for="tile in aiConsentTiles" :key="tile.id">
             <button
@@ -97,6 +98,10 @@ export default {
   name: 'OnbProfileTiles',
   components: { AiConsentPrompt },
   emits: ['next'],
+  props: {
+    // GitHub #104: the admin's assistant switch (names NOVA only while the assistant exists)
+    virtuprofAvailable: { type: Boolean, default: true },
+  },
 
   setup() {
     const store = useOnboardingStore()

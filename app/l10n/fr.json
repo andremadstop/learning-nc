@@ -4451,6 +4451,21 @@
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Vos réponses n’ont pas pu être envoyées. Elles sont conservées dans cet onglet et l’examen n’est pas encore terminé. Veuillez réessayer.",
         "Try again": "Réessayer",
         "Submit without these answers": "Soumettre sans ces réponses",
-        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Vos réponses non envoyées n’ont pas pu être conservées dans ce navigateur. Si vous revenez en arrière maintenant, elles seront perdues."
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Vos réponses non envoyées n’ont pas pu être conservées dans ce navigateur. Si vous revenez en arrière maintenant, elles seront perdues.",
+        "Assistent VirtuProf": "Assistant VirtuProf",
+        "Einführung beim ersten Start": "Prise en main au premier lancement",
+        "Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.": "Désactivé : personne ne reçoit la prise en main au premier lancement, et le bouton « Revoir la prise en main » disparaît des paramètres personnels.",
+        "Einführung": "Prise en main",
+        "Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.": "Revoir la prise en main du premier lancement. Ton profil d’apprentissage et tes cours restent inchangés.",
+        "Einführung erneut zeigen": "Revoir la prise en main",
+        "slide:instructor:settings:text:without-virtuprof": "Paramètres globaux : fonctions d’IA, ludification, limites d’examen, activation des outils.\n\nChaque participant dispose aussi de paramètres personnels, par exemple pour la langue.",
+        "Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?": "Sans profil, l’application ne peut pas t’accompagner de façon optimale. Passer quand même ?",
+        "KI-Erklärungen?": "Explications par l’IA ?",
+        "KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.": "Les fonctions d’IA sont facultatives : ce n’est que lorsque tu donnes ton accord explicite dans les paramètres, sous « Consentement à l’IA », que tes saisies sont envoyées au fournisseur d’IA configuré par ton administration.",
+        "Chatverlauf mit VirtuProf löschen": "Supprimer l’historique de discussion avec VirtuProf",
+        "Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.": "Supprimer vraiment tout l’historique de discussion ? Cette action est irréversible.",
+        "Chatverlauf gelöscht.": "Historique de discussion supprimé.",
+        "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "L’historique de discussion n’a pas pu être supprimé. Réessaie plus tard.",
+        "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Désactivé : personne ne voit l’assistant, même ceux qui l’ont activé eux-mêmes. Cela supprime aussi le chat IA (Erklärbot), « Expliquer via VirtuProf », les défis de duel directs (les codes de duel fonctionnent toujours) et le signalement de problèmes techniques avec les réponses. Les questions aux responsables du cours passent toujours par le cours."
     }
 }

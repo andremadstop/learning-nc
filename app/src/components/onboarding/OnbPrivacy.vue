@@ -7,7 +7,10 @@
         {{ t('learning', 'Dein Lernfortschritt bleibt auf diesem Server. Nur du und deine Dozenten sehen deine Ergebnisse.') }}
       </p>
       <p class="onb-privacy__text">
-        {{ t('learning', 'KI-Funktionen sind freiwillig: Erst wenn du im nächsten Schritt ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.') }}
+        <!-- GitHub #104: a replay has no consent step; the consent lives in the settings -->
+        {{ replay
+          ? t('learning', 'KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.')
+          : t('learning', 'KI-Funktionen sind freiwillig: Erst wenn du im nächsten Schritt ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.') }}
       </p>
       <a
         class="onb-privacy__link"
@@ -35,6 +38,10 @@ import { generateUrl } from '@nextcloud/router'
 export default {
   name: 'OnbPrivacy',
   emits: ['next'],
+  props: {
+    // GitHub #104: reopened from the settings, where no consent step follows
+    replay: { type: Boolean, default: false },
+  },
   computed: {
     // Through generateUrl, so a Nextcloud under a subpath or without pretty URLs opens the page
     // instead of a 404 (audit #115).

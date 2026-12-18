@@ -1,6 +1,13 @@
 <template>
   <transition name="onb-fade">
-    <div v-if="visible" class="onboarding-redesign">
+    <div
+      v-if="visible"
+      ref="root"
+      class="onboarding-redesign"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('learning', 'Einführung')"
+      tabindex="-1">
       <button
         class="onb-skip-global"
         type="button"
@@ -25,7 +32,9 @@
       >
         <div class="onb-dialog" role="alertdialog" aria-modal="true">
           <p class="onb-dialog__text">
-            {{ t('learning', 'NOVA kann dich ohne Profil nicht optimal unterstuetzen. Trotzdem ueberspringen?') }}
+            {{ virtuprofAvailable
+              ? t('learning', 'NOVA kann dich ohne Profil nicht optimal unterstuetzen. Trotzdem ueberspringen?')
+              : t('learning', 'Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?') }}
           </p>
           <div class="onb-dialog__actions">
             <button
@@ -57,18 +66,21 @@ import { useOnboardingStore } from '../stores/onboardingStore.js'
 import { INTENSITY_TILES } from '../utils/onboarding-slides.js'
 import { buildTelosPayload, createTelosForm } from '../utils/telosProfile.js'
 import OnbSplash from './onboarding/OnbSplash.vue'
-import OnbRoleSelect from './onboarding/OnbRoleSelect.vue'
 import OnbTour from './onboarding/OnbTour.vue'
 import OnbPrivacy from './onboarding/OnbPrivacy.vue'
 import OnbProfileTiles from './onboarding/OnbProfileTiles.vue'
 import OnbJumpstart from './onboarding/OnbJumpstart.vue'
 import OnbHook from './onboarding/OnbHook.vue'
 
-const STEP_ORDER = ['splash', 'role', 'tour', 'privacy', 'profile', 'jumpstart', 'hook', 'done']
+// GitHub #104: no "Wer bist du?" step any more. It looked like a choice of rights but granted
+// none (only the admin settings do); the tour now follows the role the server reports.
+const STEP_ORDER = ['splash', 'tour', 'privacy', 'profile', 'jumpstart', 'hook', 'done']
+// Reopened from the personal settings: the tour again, but no profile form (a full save would
+// overwrite the profile kept since) and no starter pool (it would be imported a second time).
+const REPLAY_STEP_ORDER = ['splash', 'tour', 'privacy', 'hook', 'done']
 
 const STEP_COMPONENTS = {
   splash: 'OnbSplash',
-  role: 'OnbRoleSelect',
   tour: 'OnbTour',
   privacy: 'OnbPrivacy',
   profile: 'OnbProfileTiles',
@@ -81,7 +93,6 @@ export default {
 
   components: {
     OnbSplash,
-    OnbRoleSelect,
     OnbTour,
     OnbPrivacy,
     OnbProfileTiles,
@@ -94,6 +105,12 @@ export default {
   props: {
     // GitHub #36: handed to the tour step only (the other steps have no use for it).
     gamificationEnabled: { type: Boolean, default: true },
+    // GitHub #104: the role the server reports ('student' | 'instructor' | 'admin'); it picks the
+    // tour. The admin's assistant switch leaves the VirtuProf slides out. replay = reopened from
+    // the personal settings.
+    userRole: { type: String, default: 'student' },
+    virtuprofAvailable: { type: Boolean, default: true },
+    replay: { type: Boolean, default: false },
   },
 
   setup() {
@@ -114,7 +131,15 @@ export default {
       return STEP_COMPONENTS[this.store.step] || null
     },
     currentStepProps() {
-      return this.store.step === 'tour' ? { gamificationEnabled: this.gamificationEnabled } : {}
+      if (this.store.step === 'tour') {
+        return { gamificationEnabled: this.gamificationEnabled, virtuprofAvailable: this.virtuprofAvailable }
+      }
+      if (this.store.step === 'privacy') return { replay: this.replay }
+      if (this.store.step === 'profile') return { virtuprofAvailable: this.virtuprofAvailable }
+      return {}
+    },
+    stepOrder() {
+      return this.replay ? REPLAY_STEP_ORDER : STEP_ORDER
     },
     transitionName() {
       return this.transitionDirection === 'next' ? 'onb-slide-next' : 'onb-slide-prev'
@@ -130,7 +155,23 @@ export default {
   },
 
   mounted() {
-    this.store.hydrate()
+    // A replay starts from the beginning; the pinia store still says 'done' from the last run,
+    // which would finish the wizard the moment it opens.
+    if (this.replay) {
+      this.store.reset()
+    } else {
+      this.store.hydrate()
+    }
+    // A role from saved progress belongs to the deck of the removed role step; a different
+    // deck may be shorter, so its slide position starts over.
+    if (this.store.role !== this.userRole) {
+      this.store.setTourSlide(0)
+    }
+    this.store.setRole(this.userRole)
+    if (!this.stepOrder.includes(this.store.step)) {
+      // progress saved by an older version on the removed role step, or a replay step list
+      this.store.setStep('tour')
+    }
     // If already done (e.g. corrupt state), finish immediately
     if (this.store.step === 'done') {
       this.finalize()
@@ -142,10 +183,19 @@ export default {
       }
     }
     document.addEventListener('keydown', this._handleKeydown)
+
+    // GitHub #104: it now also opens from a button; keyboard and screen-reader users land in it
+    // and get back to where they were when it closes.
+    this._returnFocusTo = typeof document !== 'undefined' ? document.activeElement : null
+    this.$nextTick?.(() => this.$refs?.root?.focus?.())
   },
 
   beforeUnmount() {
     document.removeEventListener('keydown', this._handleKeydown)
+    const target = this._returnFocusTo
+    if (target && typeof target.focus === 'function' && document.body.contains(target)) {
+      target.focus()
+    }
   },
 
   methods: {
@@ -153,14 +203,19 @@ export default {
 
     advance() {
       this.transitionDirection = 'next'
-      const currentIdx = STEP_ORDER.indexOf(this.store.step)
-      const nextStep = STEP_ORDER[currentIdx + 1]
+      const currentIdx = this.stepOrder.indexOf(this.store.step)
+      const nextStep = this.stepOrder[currentIdx + 1]
       if (nextStep) {
         this.store.setStep(nextStep)
       }
     },
 
     handleSkip() {
+      // The warning is about the profile; a replay asks for none, so there is nothing to lose.
+      if (this.replay) {
+        this.confirmSkip()
+        return
+      }
       this.showSkipConfirm = true
     },
 
@@ -178,11 +233,11 @@ export default {
       // consent, which since 5.7.0 is written only by the consent dialog) — several losses from one bug, none of them visible to the user, and the empty catch made
       // sure nothing was ever logged. Settle each step on its own so a failure in one can never
       // swallow the others again.
-      if (!this.store.skipped) {
+      if (!this.store.skipped && !this.replay) {
         await this.runFinalizeStep('telos profile', () => this.saveTelosProfile())
       }
 
-      if (this.store.selectedStarterPoolId) {
+      if (this.store.selectedStarterPoolId && !this.replay) {
         await this.runFinalizeStep('starter pool import', () => this.importStarterPool())
       }
 

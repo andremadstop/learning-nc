@@ -796,4 +796,81 @@ class VirtuProfControllerTest extends TestCase {
         $this->assertSame(['zh_CN'], $this->l10nLanguages);
         $this->assertStringStartsWith('[zh_CN] ', $resp->getData()['answer']);
     }
+
+    /**
+     * GitHub #104: AI on and consent given, but the admin switched the assistant off for
+     * everyone. The server refuses; hiding the dock in the page alone would leave the chat one
+     * request away.
+     */
+    private function switchAssistantOffWithAiOn(string $userChoice = 'yes'): void {
+        $this->configMock->method('getAppValue')
+            ->willReturnCallback(fn(string $app, string $key, string $default = ''): string
+                => match ($key) { 'ai_enabled' => 'yes', 'virtuprof_available' => 'no', default => $default });
+        $this->geminiMock->method('isAvailable')->willReturn(true);
+        $this->configMock->method('getUserValue')
+            ->willReturnCallback(fn(string $u, string $a, string $k, string $d = ''): string
+                => $k === 'virtuprof_enabled' ? $userChoice : $d);
+        $this->telosMock->method('hasAiConsent')->willReturn(true);
+    }
+
+    public function testChatIsRefusedWhileTheAdminHasTheAssistantOff(): void {
+        $this->switchAssistantOffWithAiOn();
+        $this->geminiMock->expects($this->never())->method('chat');
+        $this->ragMock->expects($this->never())->method('buildContext');
+        $this->ticketMock->expects($this->never())->method($this->anything());
+
+        $resp = $this->makeController('user-A')->chat('was ist ein vlan', 5, 5, 5);
+
+        $this->assertSame(403, $resp->getStatus());
+        $this->assertTrue($resp->getData()['virtuprof_disabled'] ?? false);
+    }
+
+    public function testInterviewIsRefusedWhileTheAdminHasTheAssistantOff(): void {
+        $this->switchAssistantOffWithAiOn();
+        $this->geminiMock->expects($this->never())->method('generateInterviewTurn');
+
+        $resp = $this->makeController('user-A')->interviewTurn([['question' => 'q', 'answer' => 'a']], 2);
+
+        $this->assertSame(403, $resp->getStatus());
+    }
+
+    public function testStateSaysOffWhileTheAdminHasTheAssistantOff(): void {
+        $this->switchAssistantOffWithAiOn('yes');
+
+        $data = $this->makeController('user-A')->getState()->getData();
+
+        $this->assertFalse($data['enabled']);
+        $this->assertFalse($data['available']);
+    }
+
+    public function testTheUserCannotSwitchItBackOnWhileTheAdminHasItOff(): void {
+        $this->switchAssistantOffWithAiOn('no');
+        $this->configMock->expects($this->never())->method('setUserValue');
+
+        $resp = $this->makeController('user-A')->setEnabled(true);
+
+        $this->assertSame(403, $resp->getStatus());
+    }
+
+    /**
+     * Deleting one's own chat history is a privacy right; it must keep working while the
+     * assistant is switched off (the settings page offers it for exactly that case).
+     */
+    public function testChatHistoryCanStillBeDeletedWhileTheAdminHasTheAssistantOff(): void {
+        $this->switchAssistantOffWithAiOn();
+        $this->chatMemoryMock->expects($this->once())->method('clearMemory')->with('user-A');
+
+        $resp = $this->makeController('user-A')->clearChatHistory();
+
+        $this->assertSame(200, $resp->getStatus());
+    }
+
+    public function testStateFollowsTheUserWhileTheAssistantIsAvailable(): void {
+        $this->enableAi();
+
+        $data = $this->makeController('user-A')->getState()->getData();
+
+        $this->assertTrue($data['enabled']);
+        $this->assertTrue($data['available']);
+    }
 }

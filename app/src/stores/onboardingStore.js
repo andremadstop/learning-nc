@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 
+// 'role' was a step until GitHub #104; it stays accepted so that old saved progress still loads
+// (OnboardingRedesign moves it on to the tour).
 const STEPS = ['splash', 'role', 'tour', 'privacy', 'profile', 'jumpstart', 'hook', 'done']
 
 function getUid() {

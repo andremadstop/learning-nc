@@ -162,7 +162,7 @@
               <AiConsentHint v-if="aiConsentRequired" @granted="aiConsentRequired = false; requestExplain()" />
             </div>
             <!-- Fresh-eyes C4: the VirtuProf chat answers with the AI; with AI off the button led nowhere. -->
-            <div v-if="!isCorrect && aiAvailable" class="ai-explain-row">
+            <div v-if="!isCorrect && aiAvailable && virtuProfDockVisible" class="ai-explain-row">
               <NcButton variant="tertiary" size="small" @click="explainViaVirtuProf">
                 {{ t('learning', 'Explain via VirtuProf') }}
               </NcButton>
@@ -202,7 +202,7 @@
               <AiConsentHint v-if="aiConsentRequired" @granted="aiConsentRequired = false; requestExplain()" />
             </div>
             <!-- Fresh-eyes C4: the VirtuProf chat answers with the AI; with AI off the button led nowhere. -->
-            <div v-if="!isCorrect && aiAvailable" class="ai-explain-row">
+            <div v-if="!isCorrect && aiAvailable && virtuProfDockVisible" class="ai-explain-row">
               <NcButton variant="tertiary" size="small" @click="explainViaVirtuProf">
                 {{ t('learning', 'Explain via VirtuProf') }}
               </NcButton>
@@ -390,6 +390,11 @@ export default {
     },
   },
   computed: {
+    // GitHub #104: "Explain via VirtuProf" hands the question to the assistant; without it on
+    // the page (switched off by the admin or the user) the button would do nothing.
+    virtuProfDockVisible() {
+      return useOptionalVirtuProfStore()?.dockVisible !== false;
+    },
     scoreWithheld() {
       return !!this.results && this.results.score_percentage === null;
     },

@@ -4515,6 +4515,21 @@
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "تعذّر إرسال إجاباتك. إنها محفوظة في علامة التبويب هذه، ولم ينتهِ الاختبار بعد. يُرجى المحاولة مرة أخرى.",
         "Try again": "حاول مرة أخرى",
         "Submit without these answers": "إرسال من دون هذه الإجابات",
-        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "تعذّر حفظ إجاباتك غير المرسلة في هذا المتصفح. إذا عدت الآن، فستُفقد."
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "تعذّر حفظ إجاباتك غير المرسلة في هذا المتصفح. إذا عدت الآن، فستُفقد.",
+        "Assistent VirtuProf": "المساعد VirtuProf",
+        "Einführung beim ersten Start": "المقدمة عند التشغيل الأول",
+        "Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.": "إيقاف: لا يحصل أحد على المقدمة عند التشغيل الأول، ويختفي زر «عرض المقدمة مرة أخرى» من الإعدادات الشخصية.",
+        "Einführung": "المقدمة",
+        "Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.": "شاهد مقدمة التشغيل الأول مرة أخرى. يبقى ملفك التعليمي ودوراتك كما هي.",
+        "Einführung erneut zeigen": "عرض المقدمة مرة أخرى",
+        "slide:instructor:settings:text:without-virtuprof": "الإعدادات العامة: ميزات الذكاء الاصطناعي والتلعيب وحدود الاختبارات وتفعيل الأدوات.\n\nلكل مشارك أيضًا إعدادات شخصية، مثل اللغة.",
+        "Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?": "بدون ملف تعريفي لا يستطيع التطبيق دعمك على النحو الأمثل. هل تريد التخطي رغم ذلك؟",
+        "KI-Erklärungen?": "شروحات بالذكاء الاصطناعي؟",
+        "KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.": "ميزات الذكاء الاصطناعي اختيارية: لا تُرسل مدخلاتك إلى مزوّد الذكاء الاصطناعي الذي أعدّته إدارتك إلا بعد موافقتك الصريحة في الإعدادات ضمن «الموافقة على الذكاء الاصطناعي».",
+        "Chatverlauf mit VirtuProf löschen": "حذف سجل الدردشة مع VirtuProf",
+        "Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.": "هل تريد فعلًا حذف سجل الدردشة بالكامل؟ لا يمكن التراجع عن ذلك.",
+        "Chatverlauf gelöscht.": "تم حذف سجل الدردشة.",
+        "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "تعذّر حذف سجل الدردشة. يرجى المحاولة لاحقًا.",
+        "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "إيقاف: لا يرى أحد المساعد، حتى من شغّله بنفسه. ويختفي معه أيضًا دردشة الذكاء الاصطناعي (Erklärbot) و«اشرح عبر VirtuProf» وتحديات المبارزة المباشرة (تبقى رموز المبارزة متاحة) والإبلاغ عن المشكلات التقنية مع الردود عليها. وتبقى الأسئلة الموجهة إلى مدرّسي الدورة متاحة عبر الدورة."
     }
 }

@@ -79,6 +79,9 @@ class SettingsController extends Controller {
             'default_language' => $this->config->getAppValue('learning', 'default_language', 'de'),
             'max_import_size_mb' => (int)$this->config->getAppValue('learning', 'max_import_size_mb', '2'),
             'gamification_enabled' => $this->config->getAppValue('learning', 'gamification_enabled', 'yes'),
+            // GitHub #104: the assistant and the introduction, switched off for everyone by the admin
+            'virtuprof_available' => $this->config->getAppValue('learning', 'virtuprof_available', 'yes') === 'no' ? 'no' : 'yes',
+            'onboarding_enabled' => $this->config->getAppValue('learning', 'onboarding_enabled', 'yes') === 'no' ? 'no' : 'yes',
             // GitHub #60: the first group in force (the lists once saved, the 5.11 key before),
             // '' when only people are instructors — never the raw legacy key, which no longer
             // decides anything once the lists exist.
@@ -220,7 +223,9 @@ class SettingsController extends Controller {
         string $ai_ollama_model = 'llama3',
         string $ai_enabled = 'no',
         string $ai_allow_internal_network = 'no',
-        ?string $notice_reminder_offsets = null
+        ?string $notice_reminder_offsets = null,
+        ?string $virtuprof_available = null,
+        ?string $onboarding_enabled = null
     ): DataResponse {
         // Notices: the default reminder days (null = unchanged, '' = back to 3 and 0). Checked
         // before anything is written, so an invalid value saves nothing.
@@ -279,6 +284,14 @@ class SettingsController extends Controller {
         $this->config->setAppValue('learning', 'default_language', in_array($default_language, ['de', 'en', 'zh'], true) ? $default_language : 'de');
         $this->config->setAppValue('learning', 'max_import_size_mb', (string)max(1, min(10, $max_import_size_mb)));
         $this->config->setAppValue('learning', 'gamification_enabled', $gamification_enabled === 'yes' ? 'yes' : 'no');
+        // GitHub #104: null means "not sent, leave as is" — a client that predates the switches
+        // must not turn the assistant or the introduction back on by saving something else.
+        if ($virtuprof_available !== null) {
+            $this->config->setAppValue('learning', 'virtuprof_available', $virtuprof_available === 'no' ? 'no' : 'yes');
+        }
+        if ($onboarding_enabled !== null) {
+            $this->config->setAppValue('learning', 'onboarding_enabled', $onboarding_enabled === 'no' ? 'no' : 'yes');
+        }
         // Codeberg #6: the group that grants global instructor rights (create courses and
         // pools) has always existed as an app value, but nothing exposed it — the admin
         // page referred to "the configured instructor group" without ever naming it, and
@@ -341,6 +354,11 @@ class SettingsController extends Controller {
             // GitHub #36: the admin's global gamification switch, read-only for everyone. The
             // frontend hides XP, level, streak and badges with it (App.vue holds the one copy).
             'gamification_enabled' => $this->config->getAppValue('learning', 'gamification_enabled', 'yes') === 'yes',
+            // GitHub #104: the admin's switches for the assistant and the introduction, read-only
+            // here. virtuprof_enabled above stays the user's own choice; the assistant shows only
+            // when both are on, and the user's choice is kept for when the admin turns it back on.
+            'virtuprof_available' => $this->config->getAppValue('learning', 'virtuprof_available', 'yes') !== 'no',
+            'onboarding_enabled' => $this->config->getAppValue('learning', 'onboarding_enabled', 'yes') !== 'no',
         ]);
     }
 
@@ -446,7 +464,11 @@ class SettingsController extends Controller {
         // answered 200 and stored '' instead. The set is TranslationService::ALLOWED_LANGS, the
         // languages a translation can be stored in (fr and uk since 5.18.0), plus '' (original).
         $this->config->setUserValue($this->userId, 'learning', 'content_language', in_array($content_language, TranslationService::ALLOWED_LANGS, true) ? $content_language : '');
-        $this->config->setUserValue($this->userId, 'learning', 'virtuprof_enabled', $virtuprof_enabled === 'no' ? 'no' : 'yes');
+        // GitHub #104: with the assistant switched off by the admin the settings page cannot show
+        // the user's own choice, so whatever it sends back is not a decision: keep the stored one.
+        if ($this->config->getAppValue('learning', 'virtuprof_available', 'yes') !== 'no') {
+            $this->config->setUserValue($this->userId, 'learning', 'virtuprof_enabled', $virtuprof_enabled === 'no' ? 'no' : 'yes');
+        }
         $this->config->setUserValue($this->userId, 'learning', 'notifications_enabled', $notifications_enabled === 'yes' ? 'yes' : 'no');
         $this->config->setUserValue($this->userId, 'learning', 'fsrs_detailed_stats', $fsrs_detailed_stats === 'yes' ? 'yes' : 'no');
         $this->config->setUserValue($this->userId, 'learning', 'animations_enabled', $animations_enabled === 'no' ? 'no' : 'yes');

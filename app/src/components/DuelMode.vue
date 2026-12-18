@@ -25,7 +25,10 @@
         </select>
       </div>
 
-      <div v-if="courseId" class="pool-picker">
+      <!-- GitHub #104: a direct challenge reaches the other person only through the assistant
+           (its invite list); with the admin's switch off it would never arrive. The duel code
+           below still works. -->
+      <div v-if="courseId && directChallengeAvailable" class="pool-picker">
         <label for="duel-opponent" class="pool-picker-label">{{ t('learning', 'Directly challenge an opponent') }}</label>
         <select id="duel-opponent" v-model="selectedOpponentUid" class="pool-select">
           <option value="">{{ t('learning', 'Create duel code only') }}</option>
@@ -380,6 +383,9 @@ export default {
   },
 
   computed: {
+    directChallengeAvailable() {
+      return useOptionalVirtuProfStore()?.assistantAvailable !== false;
+    },
     myRole() {
       return this.duelState ? this.duelState.my_role : null;
     },

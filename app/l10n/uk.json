@@ -4467,6 +4467,21 @@
         "Your answers could not be submitted. They are kept in this tab and the exam is not finished yet. Please try again.": "Не вдалося надіслати ваші відповіді. Вони збережені в цій вкладці, а іспит ще не завершено. Будь ласка, спробуйте ще раз.",
         "Try again": "Спробувати ще раз",
         "Submit without these answers": "Надіслати без цих відповідей",
-        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Ваші невідправлені відповіді не вдалося зберегти в цьому браузері. Якщо ви зараз повернетеся назад, їх буде втрачено."
+        "Your unsent answers could not be kept in this browser. If you go back now, they are lost.": "Ваші невідправлені відповіді не вдалося зберегти в цьому браузері. Якщо ви зараз повернетеся назад, їх буде втрачено.",
+        "Assistent VirtuProf": "Асистент VirtuProf",
+        "Einführung beim ersten Start": "Вступ під час першого запуску",
+        "Aus: Niemand bekommt beim ersten Start die Einführung, und der Knopf „Einführung erneut zeigen“ in den persönlichen Einstellungen entfällt.": "Вимк.: ніхто не отримує вступ під час першого запуску, а кнопка «Показати вступ знову» в особистих налаштуваннях зникає.",
+        "Einführung": "Вступ",
+        "Die Einführung vom ersten Start noch einmal ansehen. Dein Lernprofil und deine Kurse bleiben dabei unverändert.": "Ще раз переглянути вступ із першого запуску. Твій навчальний профіль і твої курси залишаться без змін.",
+        "Einführung erneut zeigen": "Показати вступ знову",
+        "slide:instructor:settings:text:without-virtuprof": "Глобальні налаштування: функції ШІ, гейміфікація, ліміти іспитів, активація інструментів.\n\nКожен учасник також має особисті налаштування, наприклад мови.",
+        "Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?": "Без профілю застосунок не зможе підтримувати тебе оптимально. Все одно пропустити?",
+        "KI-Erklärungen?": "Пояснення від ШІ?",
+        "KI-Funktionen sind freiwillig: Erst wenn du in den Einstellungen unter „KI-Einwilligung“ ausdrücklich zustimmst, werden deine Eingaben an den KI-Anbieter gesendet, den deine Administration eingerichtet hat.": "Функції ШІ добровільні: лише коли ти явно погодишся в налаштуваннях у розділі «Згода на використання ШІ», твої дані буде надіслано постачальнику ШІ, якого налаштувала адміністрація.",
+        "Chatverlauf mit VirtuProf löschen": "Видалити історію чату з VirtuProf",
+        "Wirklich den ganzen Chatverlauf löschen? Das lässt sich nicht rückgängig machen.": "Справді видалити всю історію чату? Це не можна скасувати.",
+        "Chatverlauf gelöscht.": "Історію чату видалено.",
+        "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "Не вдалося видалити історію чату. Спробуй пізніше.",
+        "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Вимк.: ніхто не бачить асистента, навіть ті, хто ввімкнув його сам. Разом із ним зникають ШІ-чат (Erklärbot), «Пояснити через VirtuProf», прямі виклики на дуель (коди дуелей працюють) і повідомлення про технічні проблеми разом із відповідями. Запитання до викладачів курсу й надалі ставляться через курс."
     }
 }
