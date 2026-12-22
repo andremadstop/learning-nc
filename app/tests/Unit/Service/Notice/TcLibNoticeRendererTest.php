@@ -133,7 +133,7 @@ class TcLibNoticeRendererTest extends TestCase {
         $report['rows'] = array_merge(...array_fill(0, 30, $report['rows']));
         $export = NoticeReportPdfTest::service($this, $l10n, new TcLibNoticeRenderer())->export(42, 'owner', $report, null, null, 1_798_759_800);
 
-        $hash = hash('sha256', (new NoticeReportCsv(new CsvExportL10n($l10n)))->body($report));
+        $hash = hash('sha256', CsvExportL10n::BOM . (new NoticeReportCsv(new CsvExportL10n($l10n)))->body($report));
         $file = $this->file($export['pdf']);
         $pages = $this->pages($file);
         $this->assertGreaterThan(1, count($pages));

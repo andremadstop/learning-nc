@@ -152,7 +152,7 @@
           </div>
 
           <div v-if="poolSearchResults.length === 0 && questionSearchResults.length === 0 && searchTerm.length >= 2" class="empty-search-results">
-            {{ t('learning', 'No results found for "{searchTerm}"', { searchTerm: searchTerm }) }}
+            {{ t('learning', 'No results found for "{searchTerm}"', { searchTerm: searchTerm }, undefined, { escape: false, sanitize: false }) }}
           </div>
         </div>
       </div>
@@ -191,7 +191,7 @@
     <!-- My Pools -->
     <div v-else-if="activeTab === 'own'">
       <NcEmptyContent v-if="filteredPools.length === 0 && !searchTerm" :name="t('learning', 'No pools yet')" :description="userRole === 'instructor' ? t('learning', 'Create a pool, add questions (or import CSV/JSON) and assign it to a course.') : t('learning', 'The question pools of your courses open from the Courses tab. Only instructors can create pools; pools shared with you for editing are listed under Shared with me.')" />
-      <NcEmptyContent v-else-if="filteredPools.length === 0 && searchTerm" :name="t('learning', 'No pools matching \'{searchTerm}\'', { searchTerm: searchTerm })" :description="t('learning', 'Try a different search term')" />
+      <NcEmptyContent v-else-if="filteredPools.length === 0 && searchTerm" :name="t('learning', 'No pools matching \'{searchTerm}\'', { searchTerm: searchTerm }, undefined, { escape: false, sanitize: false })" :description="t('learning', 'Try a different search term')" />
       <div v-else class="pool-grid">
         <div v-for="pool in filteredPools" :key="pool.id" class="pool-card" @click="selectPool(pool)">
           <div class="pool-card-header">
@@ -232,7 +232,7 @@
             </span>
           </div>
           <p v-if="pool.description" class="pool-description">{{ pool.description }}</p>
-          <div class="pool-meta">{{ t('learning', 'Shared by {name}', { name: pool.shared_by }) }}</div>
+          <div class="pool-meta">{{ t('learning', 'Shared by {name}', { name: pool.shared_by }, undefined, { escape: false, sanitize: false }) }}</div>
         </div>
       </div>
     </div>
@@ -255,7 +255,7 @@
             </span>
           </div>
           <p v-if="pool.description" class="pool-description">{{ pool.description }}</p>
-          <div class="pool-meta course-pool-courses">{{ t('learning', 'Kurse: {courses}', { courses: courseTitles(pool) }) }}</div>
+          <div class="pool-meta course-pool-courses">{{ t('learning', 'Kurse: {courses}', { courses: courseTitles(pool) }, undefined, { escape: false, sanitize: false }) }}</div>
         </div>
       </div>
     </div>
@@ -317,7 +317,7 @@
     </AccessibleDialog>
 
     <AccessibleDialog v-if="showDeleteConfirm" :name="t('learning', 'Delete Pool')" @closing="showDeleteConfirm = false; poolToDelete = null">
-      <p>{{ t('learning', 'Are you sure you want to delete "{name}"? This action cannot be undone.', { name: poolToDelete ? poolToDelete.name : '' }) }}</p>
+      <p>{{ t('learning', 'Are you sure you want to delete "{name}"? This action cannot be undone.', { name: poolToDelete ? poolToDelete.name : '' }, undefined, { escape: false, sanitize: false }) }}</p>
       <template #actions>
         <NcButton type="button" variant="tertiary" @click="showDeleteConfirm = false; poolToDelete = null">{{ t('learning', 'Cancel') }}</NcButton>
         <NcButton type="button" variant="error" @click="confirmDeletePool">{{ t('learning', 'Delete') }}</NcButton>
@@ -591,7 +591,7 @@ export default {
         return '';
       }
       return pool.chapter_order
-        ? t('learning', 'Chapter {n}: {title}', { n: pool.chapter_order, title: pool.chapter_title })
+        ? t('learning', 'Chapter {n}: {title}', { n: pool.chapter_order, title: pool.chapter_title }, undefined, { escape: false, sanitize: false })
         : pool.chapter_title
     },
     async loadPools() {

@@ -249,7 +249,7 @@
           <template v-if="res.isOpen">
             <div class="open-answer-review">
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ res.userAnswerText || t('learning', 'Skipped') }}</span></div>
-              <div v-if="!res.answersWithheld" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ res.correctAnswerText }}</span></div>
+              <div v-if="!res.answersWithheld && res.correctAnswerText" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ res.correctAnswerText }}</span></div>
             </div>
           </template>
           <template v-else-if="res.isMulti && res.answerDetails && res.answersWithheld">
@@ -1029,6 +1029,10 @@ export default {
     }
   },
   watch: {
+    userAnswers: { deep: true, handler: 'keepAnswersWhileRunning' },
+    multiSelections: { deep: true, handler: 'keepAnswersWhileRunning' },
+    openAnswerTexts: { deep: true, handler: 'keepAnswersWhileRunning' },
+    pbqAnswers: { deep: true, handler: 'keepAnswersWhileRunning' },
     // GitHub #92: the setup screen counts down a wait known from the pass status and enables the
     // start locally when it is over; no re-fetch (pass status is rate-limited and evaluates).
     setupWaitKey: {
@@ -1384,8 +1388,9 @@ export default {
     pendingKey() {
       return this.session ? `learning_exam_pending_${getCurrentUser()?.uid || ''}_${this.session}` : null;
     },
-    // Answers a failed submission could not send are kept on this device, so that leaving the
-    // error screen does not lose them; the same session, resumed, takes them back.
+    // The answers reach the server only with the submission. Until then they are kept on this
+    // device after every change, so that a reload, a crash or leaving the error screen does not
+    // lose them; the same session, resumed, takes them back.
     savePendingAnswers() {
       const key = this.pendingKey();
       if (!key) {
@@ -1409,6 +1414,11 @@ export default {
         // Storage full or blocked: the answers stay in this tab only, and the error screen says so.
         this.pendingSaveFailed = true;
       }
+    },
+    keepAnswersWhileRunning() {
+      // Only the tab that answers the exam writes: a read-only tab would overwrite its answers.
+      if (this.screen !== 'exam' || this.lockDenied || this.lockedAtDeadline) return;
+      this.savePendingAnswers();
     },
     clearPendingAnswers() {
       const key = this.pendingKey();
@@ -1536,8 +1546,10 @@ export default {
         this.lockHeartbeat = null
       }
     },
-    releaseExamLock() {
-      this.stopLockHeartbeat()
+    // A reload or a closed tab never unmounts the component. Without this the reloaded page
+    // finds the lock of its own predecessor and stays read-only for up to 15 seconds. The
+    // heartbeat keeps running: a page restored from the back/forward cache claims it again.
+    removeOwnLock() {
       const key = this.lockKey()
       if (!key || !this.tabLockId) return
       const raw = localStorage.getItem(key)
@@ -1548,6 +1560,10 @@ export default {
           localStorage.removeItem(key)
         }
       } catch (_e) { /* intentional */ }
+    },
+    releaseExamLock() {
+      this.stopLockHeartbeat()
+      this.removeOwnLock()
     },
     startStatusPolling() {
       if (this.statusPollTimer) clearInterval(this.statusPollTimer)
@@ -2010,6 +2026,7 @@ export default {
   mounted() {
     window.addEventListener('keydown', this.handleExamHotkeys);
     window.addEventListener('pointerdown', this.markPointerFocus, true);
+    window.addEventListener('pagehide', this.removeOwnLock);
     this.emitVirtuProf('exam-first-start');
   },
 
@@ -2018,6 +2035,7 @@ export default {
     useOptionalVirtuProfStore()?.updateContext({ questionContext: null });
     window.removeEventListener('keydown', this.handleExamHotkeys);
     window.removeEventListener('pointerdown', this.markPointerFocus, true);
+    window.removeEventListener('pagehide', this.removeOwnLock);
     if (this.timerInterval) clearInterval(this.timerInterval);
     this.stopGuideTimer();
     this.stopSetupTimer();

@@ -3,7 +3,7 @@
 		<div v-for="(sess, idx) in sessions" :key="idx" class="session-item">
 			<span class="session-date">{{ formatDate(sess.completed_at) }}</span>
 			<span class="session-pool">{{ sess.pool_name }}</span>
-			<span v-if="modeLabel(sess.mode)" class="session-mode">{{ modeLabel(sess.mode) }}</span>
+			<span v-if="modeLabel(sess)" class="session-mode">{{ modeLabel(sess) }}</span>
 			<span class="session-score">{{ sess.score }}</span>
 		</div>
 	</div>
@@ -35,15 +35,16 @@ export default {
 		/**
 		 * The session mode in the reader's language. The server sends the stored value
 		 * (training, exam, …); shown raw it was English in every language. An unknown value
-		 * gets no badge rather than a raw database word.
+		 * gets no badge rather than a raw database word. A practice exam is named as one: it is
+		 * stored with mode 'exam' but never counts.
 		 *
-		 * @param {string} mode stored session mode
+		 * @param {object} sess session of recent_sessions
 		 * @return {string}
 		 */
-		modeLabel(mode) {
-			switch (mode) {
+		modeLabel(sess) {
+			switch (sess.mode) {
 			case 'training': return t('learning', 'Training')
-			case 'exam': return t('learning', 'Prüfung')
+			case 'exam': return sess.is_practice ? t('learning', 'Probeprüfung') : t('learning', 'Prüfung')
 			case 'leitner': return t('learning', 'Leitner')
 			case 'duel': return t('learning', 'Duell')
 			case 'gameshow': return t('learning', 'Gameshow')

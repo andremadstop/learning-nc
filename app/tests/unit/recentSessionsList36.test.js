@@ -39,6 +39,15 @@ describe('RecentSessionsList in the reader\'s language (GitHub #36)', () => {
 		expect(modes).toEqual(['Examen', 'Entraînement'])
 	})
 
+	it('names a practice exam as one, not as an exam', async () => {
+		const el = await render([
+			{ completed_at: 1700000000, pool_name: 'P', mode: 'exam', is_practice: true, score: '3/4' },
+			{ completed_at: 1700000000, pool_name: 'P', mode: 'exam', is_practice: false, score: '9/10' },
+		])
+		const modes = Array.from(el.querySelectorAll('.session-mode')).map((n) => n.textContent.trim())
+		expect(modes).toEqual(['Probeprüfung', 'Prüfung'])
+	})
+
 	it('shows no badge for an unknown mode instead of the raw value', async () => {
 		const el = await render([{ completed_at: 1700000000, pool_name: 'P', mode: 'xyz_internal', score: '1/1' }])
 		expect(el.querySelector('.session-mode')).toBeNull()

@@ -494,6 +494,43 @@ describe('ExamMode — submitting the answers', () => {
 		expect(host.textContent).not.toContain('could not be kept in this browser')
 	})
 
+	// A reload runs no unmount hook: only pagehide fires and the page starts from nothing.
+	it('answers given before a reload are back in the resumed exam, in an editable tab', async () => {
+		const questions = [singleChoice(1), singleChoice(2), singleChoice(3)]
+		const vm = await mountAndStart(questions)
+		vm.userAnswers[1] = 10
+		await nextTick()
+		vm.openAnswerTexts[2] = 'half a sent'
+		await nextTick()
+		const reloaded = JSON.stringify({ ...localStorage })
+		window.dispatchEvent(new Event('pagehide'))
+		expect(localStorage.getItem('learning_exam_lock_77')).toBeNull()
+		app.unmount()
+		host.remove()
+		app = null
+		for (const [key, value] of Object.entries(JSON.parse(reloaded))) {
+			if (key.startsWith('learning_exam_pending_')) localStorage.setItem(key, value)
+		}
+
+		const again = await mountAndStart(questions, {})
+		expect(again.lockDenied).toBe(false)
+		expect(again.userAnswers).toEqual({ 1: 10 })
+		expect(again.openAnswerTexts).toEqual({ 2: 'half a sent' })
+		expect(again.currentQuestionIndex).toBe(1)
+	})
+
+	it('a read-only tab does not overwrite the answers the answering tab keeps', async () => {
+		const pendingKey = 'learning_exam_pending_alice_77'
+		const kept = JSON.stringify({ userAnswers: { 1: 10 }, multiSelections: {}, openAnswerTexts: {}, pbqAnswers: {} })
+		localStorage.setItem(pendingKey, kept)
+		localStorage.setItem('learning_exam_lock_77', JSON.stringify({ tabId: 'other', ts: Date.now() }))
+		const vm = await mountAndStart([singleChoice(1), singleChoice(2)], {})
+		expect(vm.lockDenied).toBe(true)
+		vm.userAnswers[2] = 20
+		await nextTick()
+		expect(localStorage.getItem(pendingKey)).toBe(kept)
+	})
+
 	it('a restored answer does not replace the one the server stored', async () => {
 		const vm = await mountAndStart([singleChoice(1), singleChoice(2)])
 		vm.userAnswers[1] = 10

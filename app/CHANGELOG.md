@@ -4,7 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Reloading the page during an exam no longer loses the answers.** They were held only in the
+  open tab until the exam was handed in. They are now also kept in this browser after every
+  change and come back when the exam is resumed there; they are removed once the exam is handed
+  in or aborted. A reloaded page is also no longer read-only for some seconds. The answers still
+  reach the server only with the submission, so an exam cannot be continued on another device.
+- **The SHA-256 of the CSV in the PDF report of a notice matches the downloaded file.** It left
+  out the three bytes (UTF-8 BOM) at the start of the file. PDFs exported before this version
+  keep the old number: it is the hash of the CSV from its fourth byte on.
+- Practice exams are called "Practice exam" in the list of recent sessions, no longer "Exam".
+- The review of an exam no longer shows an empty "Model answer:" for a skipped open question.
+- "&" in a course title showed as "&amp;" in the pool list.
+
 ### Changed
+- **Coverage report: "No certificate" instead of "Never passed".** The status says whether there
+  is a valid certificate, also for someone who passed before certificates were switched on.
+- The hint for the reminder days of a notice names the default from the admin settings instead
+  of always "3 days before".
 - **Report of a notice: disabled accounts are counted apart.** Someone assigned (for example
   through a group) whose Nextcloud account is disabled stays assigned, but no longer counts as
   open or overdue. This also applies to someone who had already confirmed: they leave the main

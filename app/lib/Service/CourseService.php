@@ -3019,7 +3019,7 @@ class CourseService {
         $recentSessions = [];
         if (!empty($poolIds)) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('pool_id', 'mode', 'total_questions', 'correct_answers', 'completed_at')
+            $qb->select('pool_id', 'mode', 'exam_kind', 'total_questions', 'correct_answers', 'completed_at')
                 ->from('learning_sessions')
                 ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($studentId)))
                 ->andWhere($qb->expr()->in('pool_id', $qb->createNamedParameter($poolIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))
@@ -3031,6 +3031,8 @@ class CourseService {
                 $recentSessions[] = [
                     'pool_name' => $poolNames[(int)$row['pool_id']] ?? '(deleted)',
                     'mode' => $row['mode'],
+                    // Every non-NULL exam_kind is a practice attempt that never counts.
+                    'is_practice' => ($row['exam_kind'] ?? null) !== null,
                     'score' => $row['correct_answers'] . '/' . $row['total_questions'],
                     'completed_at' => (int)$row['completed_at'],
                 ];

@@ -127,10 +127,10 @@ class NoticeReportPdfTest extends TestCase {
         $export = self::service($this, $l10n, null, $this->drawn)->export(42, 'owner', self::report(), null, null, 1_798_759_800);
 
         $csvBody = (new NoticeReportCsv(new CsvExportL10n($l10n)))->body(self::report());
-        $this->assertSame(hash('sha256', $csvBody), $export['csv_sha256']);
+        $this->assertSame(hash('sha256', CsvExportL10n::BOM . $csvBody), $export['csv_sha256']);
         $this->assertSame(6, $export['rows'], 'persons × documents, as the CSV');
         $this->assertCount(1, $this->drawn);
-        $this->assertStringContainsString(hash('sha256', $csvBody), $this->drawn[0]['footer']);
+        $this->assertStringContainsString(hash('sha256', CsvExportL10n::BOM . $csvBody), $this->drawn[0]['footer']);
         $this->assertStringContainsString('17 (abcdef012345)', $this->drawn[0]['footer'], 'the audit chain head');
         $this->assertSame('%PDF-1.7' . "\n" . '%%EOF', $export['pdf']);
     }
@@ -139,7 +139,7 @@ class NoticeReportPdfTest extends TestCase {
         $de = self::service($this, self::catalogue('de', $this), null, $this->drawn)->export(42, 'owner', self::report(), null, null, 1);
         $fr = self::service($this, self::catalogue('fr', $this), null, $this->drawn)->export(42, 'owner', self::report(), null, null, 1);
         $this->assertNotSame($de['csv_sha256'], $fr['csv_sha256'], 'the CSV has its headers in the caller\'s language');
-        $this->assertSame(hash('sha256', (new NoticeReportCsv(new CsvExportL10n(self::catalogue('fr', $this))))->body(self::report())), $fr['csv_sha256']);
+        $this->assertSame(hash('sha256', CsvExportL10n::BOM . (new NoticeReportCsv(new CsvExportL10n(self::catalogue('fr', $this))))->body(self::report())), $fr['csv_sha256']);
     }
 
     public function testOneSectionPerDocumentWithItsVersionsSummaryAndPeople(): void {

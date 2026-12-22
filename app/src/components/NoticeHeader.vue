@@ -100,7 +100,7 @@
 				{{ t('learning', 'Eine geänderte Frist gilt für Runden, die ab jetzt beginnen. Laufende Fristen bleiben, wie sie sind.') }}
 			</p>
 			<p class="notice-header__hint">
-				{{ t('learning', 'Leer lassen = Standard (3 Tage vorher und am Tag der Frist). Erlaubt sind 0 bis 60 Tage, durch Komma getrennt.') }}
+				{{ t('learning', 'Leer lassen = Vorgabe aus den Admin-Einstellungen. Erlaubt sind 0 bis 60 Tage, durch Komma getrennt.') }}
 			</p>
 			<p v-if="error" class="notice-header__error" role="alert" data-test="notice-error">
 				{{ error }}

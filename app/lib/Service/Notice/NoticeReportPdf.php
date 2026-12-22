@@ -17,8 +17,8 @@ use Psr\Log\LoggerInterface;
  * the CSV, laid out per document (version list, summary bar, one row per person) for
  * NoticePdfRenderer, in the caller's language and right to left for Arabic.
  *
- * The footer of every page names the sha256 of the CSV of the same moment
- * (NoticeReportCsv::body() of the same report, in the same language) and the head of the audit
+ * The footer of every page names the sha256 of the CSV file of the same moment
+ * (BOM + NoticeReportCsv::body() of the same report, in the same language) and the head of the audit
  * chain (learning_audit_chain_state, read only), so a printed report can be matched to its CSV and
  * to the audit log. Times are in the notice's timezone.
  */
@@ -58,7 +58,9 @@ class NoticeReportPdf {
         if ($rows > self::MAX_ROWS) {
             throw new NoticeException('too_many_rows', 413, ['max_rows' => self::MAX_ROWS, 'rows' => $rows]);
         }
-        $csvSha256 = hash('sha256', implode("\n", $lines));
+        // The bytes NoticeController::reportCsv() sends, BOM included: sha256sum of the downloaded
+        // file must give the number in the footer.
+        $csvSha256 = hash('sha256', CsvExportL10n::BOM . implode("\n", $lines));
         $model = $this->model($courseId, $actor, $report, $status, $documentId, $now, $csvSha256, $csvL10n);
         return ['pdf' => $this->renderer->render($model), 'rows' => $rows, 'csv_sha256' => $csvSha256];
     }
