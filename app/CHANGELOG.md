@@ -7,7 +7,8 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Report of a notice: disabled accounts are counted apart.** Someone assigned (for example
   through a group) whose Nextcloud account is disabled stays assigned, but no longer counts as
-  open or overdue. The summary names them separately, the list shows them last with a note, and
+  open or overdue. This also applies to someone who had already confirmed: they leave the main
+  numbers, and their row keeps the confirmation. The summary names them separately, the list shows them last with a note, and
   there is a filter for them; the same in the CSV (new last column "Account status") and the PDF.
   Once the account is enabled again, the person is back in the numbers with the original due date.
 
