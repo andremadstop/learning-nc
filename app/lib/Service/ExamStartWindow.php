@@ -15,6 +15,10 @@ use OCP\IDBConnection;
  * both ask here, so the countdown a learner sees after an attempt and the one on returning to
  * the Exam tab are the same number.
  *
+ * A running exam makes no one wait: starting it again resumes it (TrainingService checks for it
+ * before the cooldown). Counting it kept the start button closed after a page reload, for most of
+ * the exam's own time limit.
+ *
  * The course's total limit (ExamAttemptLimitService) is not part of it: once that is used up no
  * wait helps, and attempt_policy carries it separately (total_limit, used_by_pool).
  */
@@ -30,20 +34,22 @@ class ExamStartWindow {
     public function nextStartAt(string $userId, int $courseId, int $poolId, ?int $now = null): ?int {
         $now ??= time();
         $qb = $this->db->getQueryBuilder();
-        $qb->select('started_at');
+        $qb->select('started_at', 'time_limit_seconds', 'completed_at');
         $this->whereRecentStarts($qb, $userId, $courseId, $now);
         $qb->andWhere($qb->expr()->eq('pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)))
             ->orderBy('started_at', 'DESC')
             ->setMaxResults(max($this->policy->limitPerDay(), 1));
         $result = $qb->executeQuery();
         $starts = [];
+        $running = false;
         while (($row = $result->fetch()) !== false) {
             if (is_array($row) && isset($row['started_at'])) {
                 $starts[] = (int)$row['started_at'];
+                $running = $running || self::isRunning($row, $now);
             }
         }
         $result->closeCursor();
-        return $this->policy->nextStartAt($starts, $now);
+        return $running ? null : $this->policy->nextStartAt($starts, $now);
     }
 
     /**
@@ -54,18 +60,22 @@ class ExamStartWindow {
     public function nextStartByPool(string $userId, int $courseId, ?int $now = null): array {
         $now ??= time();
         $qb = $this->db->getQueryBuilder();
-        $qb->select('pool_id', 'started_at');
+        $qb->select('pool_id', 'started_at', 'time_limit_seconds', 'completed_at');
         $this->whereRecentStarts($qb, $userId, $courseId, $now);
         $result = $qb->executeQuery();
         $startsByPool = [];
+        $running = [];
         while (($row = $result->fetch()) !== false) {
             if (is_array($row) && isset($row['pool_id'], $row['started_at'])) {
                 $startsByPool[(int)$row['pool_id']][] = (int)$row['started_at'];
+                if (self::isRunning($row, $now)) {
+                    $running[(int)$row['pool_id']] = true;
+                }
             }
         }
         $result->closeCursor();
         $next = [];
-        foreach ($startsByPool as $poolId => $starts) {
+        foreach (array_diff_key($startsByPool, $running) as $poolId => $starts) {
             $at = $this->policy->nextStartAt($starts, $now);
             if ($at !== null) {
                 $next[$poolId] = $at;
@@ -73,6 +83,16 @@ class ExamStartWindow {
         }
         ksort($next);
         return $next;
+    }
+
+    /**
+     * Not handed in and still within its time limit (every counting exam has one).
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function isRunning(array $row, int $now): bool {
+        return empty($row['completed_at'])
+            && $now <= (int)$row['started_at'] + (int)($row['time_limit_seconds'] ?? 0);
     }
 
     /**

@@ -57,6 +57,20 @@ class ExamStartWindowTest extends TestCase {
         );
     }
 
+    /** Found in the browser: after a reload the cooldown of the running exam closed its own start button. */
+    public function testARunningExamCanBeResumedWithoutWaiting(): void {
+        $row = static fn (int $ago, ?int $completed): array => [
+            'pool_id' => '3', 'started_at' => (string)(self::NOW - $ago), 'time_limit_seconds' => '300', 'completed_at' => $completed];
+
+        $this->assertSame([], $this->window([$row(120, null)])->nextStartByPool('alice', 7, self::NOW));
+        $this->assertNull($this->window([$row(120, null)])->nextStartAt('alice', 7, 3, self::NOW));
+        // Its daily limit does not close it either.
+        $this->assertSame([], $this->window([$row(120, null)], limitPerDay: 1)->nextStartByPool('alice', 7, self::NOW));
+        // Handed in, or out of time: the wait applies again.
+        $this->assertSame([3 => self::NOW + 480], $this->window([$row(120, self::NOW - 60)])->nextStartByPool('alice', 7, self::NOW));
+        $this->assertSame([3 => self::NOW + 200], $this->window([$row(400, null)])->nextStartByPool('alice', 7, self::NOW));
+    }
+
     public function testNoStartsMeansNoWait(): void {
         $this->assertSame([], $this->window([])->nextStartByPool('alice', 7, self::NOW));
     }

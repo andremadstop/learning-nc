@@ -64,6 +64,8 @@ All notable changes to this project will be documented in this file.
   change and come back when the exam is resumed there; they are removed once the exam is handed
   in or aborted. A reloaded page is also no longer read-only for some seconds. The answers still
   reach the server only with the submission, so an exam cannot be continued on another device.
+- **A running exam can be resumed at once after a reload.** The waiting time between two attempts
+  also closed the start button of the exam that was still running.
 - **The SHA-256 of the CSV in the PDF report of a notice matches the downloaded file.** It left
   out the three bytes (UTF-8 BOM) at the start of the file. PDFs exported before this version
   keep the old number: it is the hash of the CSV from its fourth byte on.
