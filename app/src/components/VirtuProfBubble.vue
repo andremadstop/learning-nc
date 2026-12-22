@@ -2,24 +2,8 @@
   <div class="virtuprof-bubble" :dir="textDirection">
     <div class="bubble-content">
 
-      <!-- ── Welcome step (opt-in / opt-out) ──────────────── -->
-      <template v-if="step.kind === 'welcome'">
-        <p v-if="step.title" class="bubble-title">{{ step.title }}</p>
-        <p v-if="step.text" class="bubble-text bubble-text--welcome">{{ step.text }}</p>
-        <div class="bubble-actions stacked">
-          <NcButton
-            v-for="action in step.actions"
-            :key="action.label"
-            :variant="action.type === 'start-journey' ? 'primary' : 'secondary'"
-            size="small"
-            @click="$emit('action', action)">
-            {{ action.label }}
-          </NcButton>
-        </div>
-      </template>
-
       <!-- ── Preset selection ────────────────────────── -->
-      <template v-else-if="step.kind === 'preset-select'">
+      <template v-if="step.kind === 'preset-select'">
         <p v-if="step.title" class="bubble-title">{{ step.title }}</p>
         <p v-if="step.text" class="bubble-text">{{ step.text }}</p>
         <div class="preset-cards">
@@ -1447,7 +1431,6 @@ export default {
   font-weight: 600;
 }
 
-.bubble-text--welcome,
 .bubble-text--journey {
   white-space: pre-line;
   line-height: 1.5;

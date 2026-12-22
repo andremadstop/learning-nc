@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **One introduction instead of two.** Learners who skipped the introduction, or had not set up a
+  learning profile, got a second tour from VirtuProf right after it and again on every visit. That
+  tour is gone; the profile can still be set up through VirtuProf and the settings. The
+  introduction now ends with the next step for your role, and choosing a starter pool leads to it.
+  Learners are no longer told to join courses or create pools themselves, and instructors no longer
+  that they manage the global settings.
+- **"End Exam" stays reachable.** On a phone, and in exams with many questions on any screen, the
+  button was cut off at the edge. The question numbers now scroll on their own.
+- After a page reload during the last allowed attempt, the Exam tab no longer says that there are no
+  attempts left while the exam can still be continued.
+- The report of a notice keeps the person's name in view when it is scrolled sideways.
+- The open tab in the simulators stands out from the others.
+- The league shows its states, and Today its daily missions, in the interface language. Counted days
+  use the right form ("1 day"), and similar pool names stay distinguishable on the skill map.
+- The hint about creating pools names the instructor group only if there is exactly one.
 - **The league and duels show names by the same rule as the leaderboard.** Learners saw the full
   name of everyone in the league, and login names in challenges, in the Champions League, in
   duels and in the list of opponents. They now see the full name of others only if the class

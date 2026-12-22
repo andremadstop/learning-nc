@@ -10,6 +10,7 @@ import { createApp, h, nextTick } from 'vue'
 
 vi.hoisted(() => {
 	globalThis.t = (_app, text) => String(text)
+	globalThis.n = (_app, singular, plural, count) => (count === 1 ? singular : plural).replace('%n', String(count))
 })
 
 const { api } = vi.hoisted(() => ({ api: { schedule: null, progress: null } }))
@@ -50,6 +51,7 @@ describe('CourseTimeline (GitHub #35)', () => {
 		document.body.appendChild(host)
 		app = createApp({ render: () => h(CourseTimeline, { courseId: 5, ...props }) })
 		app.config.globalProperties.t = globalThis.t
+		app.config.globalProperties.n = globalThis.n
 		app.config.warnHandler = () => {}
 		app.mount(host)
 		await flush()

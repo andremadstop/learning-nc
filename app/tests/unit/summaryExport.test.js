@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest'
 vi.mock('@nextcloud/l10n', () => ({
 	// marks translated strings so a test can tell a translated badge name from a raw id
 	translate: (app, str) => (str.startsWith('badge.') ? `T(${str})` : str),
+	translatePlural: (app, singular, plural, count) => (count === 1 ? singular : plural).replace('%n', String(count)),
 	getCanonicalLocale: () => 'en-US',
 }))
 

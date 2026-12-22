@@ -4,7 +4,7 @@
 		<div class="exam-countdown__digits">
 			<div class="cd-unit">
 				<span class="cd-num" :key="'d'+days">{{ pad(days) }}</span>
-				<span class="cd-label">{{ t('learning', 'Tage') }}</span>
+				<span class="cd-label">{{ n('learning', 'Tag', 'Tage', days) }}</span>
 			</div>
 			<span class="cd-sep">:</span>
 			<div class="cd-unit">

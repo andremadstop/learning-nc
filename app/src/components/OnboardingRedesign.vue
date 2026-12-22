@@ -32,9 +32,7 @@
       >
         <div class="onb-dialog" role="alertdialog" aria-modal="true">
           <p class="onb-dialog__text">
-            {{ virtuprofAvailable
-              ? t('learning', 'NOVA kann dich ohne Profil nicht optimal unterstuetzen. Trotzdem ueberspringen?')
-              : t('learning', 'Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?') }}
+            {{ t('learning', 'Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?') }}
           </p>
           <div class="onb-dialog__actions">
             <button
@@ -135,7 +133,7 @@ export default {
         return { gamificationEnabled: this.gamificationEnabled, virtuprofAvailable: this.virtuprofAvailable }
       }
       if (this.store.step === 'privacy') return { replay: this.replay }
-      if (this.store.step === 'profile') return { virtuprofAvailable: this.virtuprofAvailable }
+      if (this.store.step === 'hook') return { userRole: this.userRole, replay: this.replay }
       return {}
     },
     stepOrder() {
@@ -216,6 +214,12 @@ export default {
         this.confirmSkip()
         return
       }
+      // On the last step the profile is already filled in: skipping the sample question finishes
+      // the wizard, it must not throw the answers away.
+      if (this.store.step === 'hook') {
+        this.advance()
+        return
+      }
       this.showSkipConfirm = true
     },
 
@@ -237,9 +241,11 @@ export default {
         await this.runFinalizeStep('telos profile', () => this.saveTelosProfile())
       }
 
+      let poolImported = false
       if (this.store.selectedStarterPoolId && !this.replay) {
-        await this.runFinalizeStep('starter pool import', () => this.importStarterPool())
+        poolImported = await this.runFinalizeStep('starter pool import', () => this.importStarterPool())
       }
+      const nextView = this.nextView(poolImported)
 
       // Codeberg #5: localStorage alone is scoped to one browser on one machine, so a second
       // device brought the whole wizard back. This runs for a skipped wizard too — skipping is a
@@ -262,20 +268,37 @@ export default {
 
       this.visible = false
       setTimeout(() => {
-        this.$emit('done')
+        this.$emit('done', nextView)
       }, 600)
     },
 
     /**
      * Runs one finalize step best-effort: onboarding completion must never be blocked by a
      * backend hiccup, but the failure has to leave a trace instead of vanishing.
+     *
+     * @return {Promise<boolean>} whether the step went through
      */
     async runFinalizeStep(label, step) {
       try {
         await step()
+        return true
       } catch (e) {
         console.error(`[learning] onboarding finalize step failed: ${label}`, e)
+        return false
       }
+    },
+
+    /**
+     * Where the last step promised to lead (OnbHook names the same place). null = stay: after a
+     * replay, a skip, a failed import, and for learners, whom their instructor enrolls.
+     *
+     * @param {boolean} poolImported whether the chosen starter pool is in the account now
+     * @return {?string} a main view of App.vue
+     */
+    nextView(poolImported) {
+      if (poolImported) return 'pools'
+      if (this.replay || this.store.skipped || this.store.selectedStarterPoolId) return null
+      return { instructor: 'courses', admin: 'settings' }[this.userRole] || null
     },
 
     async acknowledgeOnboarding() {

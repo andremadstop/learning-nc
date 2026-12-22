@@ -161,6 +161,7 @@ describe('OnboardingRedesign without the role step, and as a replay (GitHub #104
 			importStarterPool: vi.fn(() => Promise.resolve()),
 			acknowledgeOnboarding: OnboardingRedesign.methods.acknowledgeOnboarding,
 			runFinalizeStep: OnboardingRedesign.methods.runFinalizeStep,
+			nextView: OnboardingRedesign.methods.nextView,
 			$emit: vi.fn(),
 		}
 		await OnboardingRedesign.methods.finalize.call(finalCtx)

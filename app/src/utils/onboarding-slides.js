@@ -144,7 +144,7 @@ export const STUDENT_SLIDES = [
     id: 'courses',
     icon: '📚',
     titleKey: 'Kurse & Fragenpools',
-    textKey: 'Deine Kurse und Fragenpools findest du unter "Kurse". Tritt einem Kurs bei oder erstelle eigene Pools.',
+    textKey: 'Deine Kursleitung schreibt dich in Kurse ein. Du findest sie unter „Kurse“, mit allen Fragen zum Üben.',
   },
   {
     id: 'training',

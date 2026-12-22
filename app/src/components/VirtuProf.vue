@@ -1,6 +1,5 @@
 <template>
   <div>
-    <OnboardingIntro v-if="showOnboardingIntro" :role="userRole" :gamification-enabled="gamificationEnabled" @done="onIntroFinished" />
     <AiConsentPrompt
       v-if="showAiConsentDialog"
       source="dialog"
@@ -94,7 +93,6 @@ import VirtuProfBubble from './VirtuProfBubble.vue'
 import VirtuProfFullscreen from './VirtuProfFullscreen.vue'
 import { novaReactions } from '../utils/nova-reaction-engine.js'
 import { novaAudio } from '../utils/nova-audio-manager.js'
-import OnboardingIntro from './OnboardingIntro.vue'
 import { faqCatalogue, SCRIPTS } from '../utils/virtuprof-scripts.js'
 import {
   detectVirtuProfLanguage,
@@ -218,7 +216,7 @@ const VOICE_LANGUAGE_OPTIONS = [
 
 export default {
   name: 'VirtuProf',
-  components: { SkinRenderer, NovaPanel, VirtuProfBubble, VirtuProfFullscreen, OnboardingIntro, AiConsentPrompt },
+  components: { SkinRenderer, NovaPanel, VirtuProfBubble, VirtuProfFullscreen, AiConsentPrompt },
   props: {
     enabled: {
       type: Boolean,
@@ -234,12 +232,6 @@ export default {
     },
     // GitHub #36: the admin's gamification switch (App.vue), for the onboarding slides and the FAQ.
     gamificationEnabled: {
-      type: Boolean,
-      default: true,
-    },
-    // GitHub #104: the admin's switch for the introduction. Off also keeps the assistant's own
-    // welcome (the learning-profile intro below) from opening by itself.
-    introEnabled: {
       type: Boolean,
       default: true,
     },
@@ -318,7 +310,6 @@ export default {
       journeyStepIndex: 0,
       onboardingDeclined: false,
       telosProfileLoaded: false,
-      showOnboardingIntro: false,
       selectedPresetId: null,
       // HINT: graduated hint tracking per question
       hintLevel: 0,
@@ -721,24 +712,12 @@ export default {
           }
           return
         }
-        // GitHub #104: with the introduction switched off by the admin the profile stays
-        // reachable through the help menu and the settings, but does not open by itself.
-        if (this.introEnabled !== false) {
-          this.showWelcomeStep()
-        }
+        // No tour of its own here: the wizard (OnboardingRedesign) is the one introduction. A
+        // second one opened right behind it, and again on every load after the wizard was skipped.
+        // The profile stays reachable: the dock says it is missing, the help menu sets it up.
       } catch (e) {
         this.telosProfileLoaded = true
       }
-    },
-    showWelcomeStep() {
-      this.showOnboardingIntro = true
-    },
-    onIntroFinished() {
-      this.showOnboardingIntro = false
-      this.helpView = 'welcome'
-      this.visible = true
-      this.isMinimized = false
-      this.currentAnimation = 'wave'
     },
     startJourney() {
       this.telosOnboardingActive = true
@@ -1411,9 +1390,6 @@ export default {
       if (this.helpView === 'guide') {
         return this.buildGuideStep()
       }
-      if (this.helpView === 'welcome') {
-        return this.buildWelcomeStepContent()
-      }
       if (this.helpView === 'preset-select') {
         return this.buildPresetSelectStep()
       }
@@ -1459,21 +1435,6 @@ export default {
         disableSuggestions: true,
         actions: [
           { label: this.vt('Ok, got it'), type: 'close-help' },
-        ],
-      }
-    },
-    buildWelcomeStepContent() {
-      return {
-        title: this.vt('Welcome!'),
-        text: this.vt('I am VirtuProf — your personal learning assistant. I can explain topics, give tips when you get stuck, and help you find the right exercises.\n\nThe more I know about you, the better I can help. Want to set up your learning profile? It takes about 2 minutes.'),
-        kind: 'welcome',
-        hideMoreOptions: true,
-        showIntroInline: true,
-        renderActionsInline: true,
-        disableSuggestions: true,
-        actions: [
-          { label: this.vt('Set up profile'), type: 'start-journey' },
-          { label: this.vt('Skip for now'), type: 'decline-onboarding' },
         ],
       }
     },

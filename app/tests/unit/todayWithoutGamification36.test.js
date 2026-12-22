@@ -11,6 +11,7 @@ import { createPinia, setActivePinia } from 'pinia'
 
 vi.hoisted(() => {
 	globalThis.t = (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), String(text))
+	globalThis.n = (_app, singular, plural, count) => (count === 1 ? singular : plural).replace('%n', String(count))
 })
 
 vi.mock('@nextcloud/axios', () => ({
@@ -55,6 +56,7 @@ async function render(component, props) {
 	document.body.appendChild(host)
 	app = createApp({ render: () => h(component, props) })
 	app.config.globalProperties.t = globalThis.t
+	app.config.globalProperties.n = globalThis.n
 	app.config.warnHandler = () => {}
 	const pinia = createPinia()
 	app.use(pinia)

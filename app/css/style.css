@@ -328,7 +328,9 @@ select:focus-visible,
   background: var(--sim-border);
 }
 
-.sim-tool__tab {
+/* Three classes: Nextcloud's own button rules (button:not(.button-vue, …)) outranked a single one
+   and painted all tabs alike, so the open tab could not be told from the others. */
+.sim-tool__tabs .sim-tool__tab.sim-tool__tab {
   padding: 8px 20px;
   border: none;
   border-radius: 6px;
@@ -342,11 +344,12 @@ select:focus-visible,
   transition: all 0.15s ease;
 }
 
-.sim-tool__tab:hover {
+.sim-tool__tabs .sim-tool__tab.sim-tool__tab:hover {
   color: var(--sim-text);
 }
 
-.sim-tool__tab--active {
+.sim-tool__tabs .sim-tool__tab.sim-tool__tab--active,
+.sim-tool__tabs .sim-tool__tab.sim-tool__tab--active:hover {
   background: var(--sim-accent-dim);
   /* GitHub #64: a lighter blue than --sim-accent (3.77:1 on the tinted tab), 4.89:1 */
   color: #79c0ff;

@@ -86,6 +86,30 @@ class ExamStartWindow {
     }
 
     /**
+     * The pools of this course on which a counting exam of this learner is running. Its start is
+     * already counted, so on the last attempt "none left" is true and the exam can still be
+     * continued: TrainingService resumes it before it checks any limit.
+     *
+     * @return list<int>
+     */
+    public function runningPools(string $userId, int $courseId, ?int $now = null): array {
+        $now ??= time();
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('pool_id', 'started_at', 'time_limit_seconds', 'completed_at');
+        $this->whereRecentStarts($qb, $userId, $courseId, $now);
+        $qb->andWhere($qb->expr()->isNull('completed_at'));
+        $result = $qb->executeQuery();
+        $pools = [];
+        while (($row = $result->fetch()) !== false) {
+            if (is_array($row) && isset($row['pool_id'], $row['started_at']) && self::isRunning($row, $now)) {
+                $pools[(int)$row['pool_id']] = true;
+            }
+        }
+        $result->closeCursor();
+        return array_keys($pools);
+    }
+
+    /**
      * Not handed in and still within its time limit (every counting exam has one).
      *
      * @param array<string, mixed> $row

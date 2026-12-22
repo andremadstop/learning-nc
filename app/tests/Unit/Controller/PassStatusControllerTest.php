@@ -106,11 +106,15 @@ class PassStatusControllerTest extends TestCase {
         $window->expects($this->once())->method('nextStartByPool')
             ->with('alice', 7, $this->isInt())
             ->willReturn([3 => 1700000600]);
+        $window->expects($this->once())->method('runningPools')
+            ->with('alice', 7, $this->isInt())
+            ->willReturn([4]);
 
         $before = time();
         $data = $this->makeCourseController($pass, true, window: $window)->getPassStatus(7)->getData();
 
         $this->assertEquals((object)[3 => 1700000600], $data['attempt_policy']['next_start_by_pool']);
+        $this->assertSame([4], $data['attempt_policy']['running_pools']);
         $this->assertGreaterThanOrEqual($before, $data['server_time']);
         $this->assertLessThanOrEqual(time(), $data['server_time']);
     }

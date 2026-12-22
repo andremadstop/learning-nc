@@ -89,7 +89,7 @@
       <template v-else-if="season">
         <div class="league-summary">
           <div class="league-summary-main">
-            <div class="league-pill" :class="'status-' + season.status">{{ season.status }}</div>
+            <div class="league-pill" :class="'status-' + season.status">{{ statusLabel(season.status) }}</div>
             <h3>{{ season.name }}</h3>
             <p>{{ t('learning', 'Liga Pool: {pool}', { pool: season.pool_name }) }}</p>
             <p v-if="season.chapter_title">{{ t('learning', 'Chapter Focus: {chapter}', { chapter: seasonChapterLabel }) }}</p>
@@ -196,7 +196,7 @@
                   @click="openLeagueDuel(challenge.duel_code)">
                   {{ t('learning', 'Open Duel') }}
                 </NcButton>
-                <span v-else class="challenge-status">{{ challenge.status }}</span>
+                <span v-else class="challenge-status">{{ statusLabel(challenge.status) }}</span>
               </div>
             </div>
           </div>
@@ -277,7 +277,7 @@
               <h6>{{ round.title }}</h6>
               <div v-for="match in round.matches" :key="'match-' + match.id" class="challenge-card">
                 <p>{{ match.challenger_name }} vs {{ match.opponent_name }}</p>
-                <p>{{ t('learning', 'Status: {status}', { status: match.status }) }}</p>
+                <p>{{ t('learning', 'Status: {status}', { status: statusLabel(match.status) }) }}</p>
                 <p v-if="match.winner_name">{{ t('learning', 'Winner: {user}', { user: match.winner_name }, undefined, { escape: false, sanitize: false }) }}</p>
                 <div class="league-actions">
                   <NcButton
@@ -433,6 +433,17 @@ export default {
         return '—'
       }
       return new Date(timestamp * 1000).toLocaleString()
+    },
+    // season, challenge and Champions League match share these states (LeagueService)
+    statusLabel(status) {
+      const labels = {
+        open: t('learning', 'Noch nicht gestartet'),
+        active: t('learning', 'Aktiv'),
+        accepted: t('learning', 'Angenommen'),
+        finished: t('learning', 'Abgeschlossen'),
+        forfeit: t('learning', 'Kampflos gewertet'),
+      }
+      return labels[status] || status
     },
     pairingLabel(state) {
       const labels = {

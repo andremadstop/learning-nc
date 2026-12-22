@@ -36,6 +36,7 @@ function makeContext(storeOverrides = {}) {
 		importStarterPool: vi.fn(() => Promise.resolve()),
 		acknowledgeOnboarding: OnboardingRedesign.methods.acknowledgeOnboarding,
 		runFinalizeStep: OnboardingRedesign.methods.runFinalizeStep,
+		nextView: OnboardingRedesign.methods.nextView,
 		$emit: vi.fn(),
 	}
 }

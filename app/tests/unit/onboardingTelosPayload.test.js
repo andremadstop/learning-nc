@@ -146,6 +146,7 @@ describe('OnboardingRedesign.finalize — one failing step must not eat the othe
 			visible: true,
 			$emit: vi.fn(),
 			runFinalizeStep: OnboardingRedesign.methods.runFinalizeStep,
+			nextView: OnboardingRedesign.methods.nextView,
 			saveTelosProfile: vi.fn(() => {
 				calls.push('telos')
 				return Promise.reject(new Error('boom: 500 from the dispatcher'))
@@ -203,7 +204,7 @@ describe('OnboardingRedesign.finalize — one failing step must not eat the othe
 		expect(window.localStorage.getItem('learning:onboarding-seen:alex')).toBe('yes')
 
 		vi.runAllTimers()
-		expect(ctx.$emit).toHaveBeenCalledWith('done')
+		expect(ctx.$emit).toHaveBeenCalledWith('done', null)
 		errorSpy.mockRestore()
 	})
 

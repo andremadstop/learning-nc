@@ -61,12 +61,12 @@
             <div class="streak-main">
               <span class="streak-flame">&#x1F525;</span>
               <span class="streak-number">{{ streakCurrent }}</span>
-              <span class="streak-unit">{{ t('learning', 'Tage') }}</span>
+              <span class="streak-unit">{{ n('learning', 'Tag', 'Tage', streakCurrent) }}</span>
               <span v-if="streakActiveToday" class="streak-active-badge">{{ t('learning', 'Heute aktiv') }}</span>
             </div>
             <div class="streak-details">
               <span class="streak-detail">{{ t('learning', 'Freeze-Token: {n}', { n: streakFreezeTokens }) }}</span>
-              <span class="streak-detail">{{ t('learning', 'Längste: {n} Tage', { n: streakLongest }) }}</span>
+              <span class="streak-detail">{{ n('learning', 'Längste: %n Tag', 'Längste: %n Tage', streakLongest) }}</span>
             </div>
           </div>
 

@@ -4,7 +4,7 @@
  * Generates Markdown (Obsidian-compatible). Works entirely client-side — no backend endpoint needed.
  */
 
-import { getCanonicalLocale, translate as t } from '@nextcloud/l10n'
+import { getCanonicalLocale, translate as t, translatePlural as n } from '@nextcloud/l10n'
 
 /**
  * A date in the user's Nextcloud locale (was fixed to de-DE, audit #244).
@@ -73,7 +73,7 @@ export function summaryToMarkdown(summary, courseName, userName, { gamificationE
 		const x = summary.xp || {}
 		lines.push(`## ${t('learning', 'Fortschritt')}`)
 		lines.push(`- **${x.total_xp || 0} XP** — Level ${x.current_level || 1}`)
-		lines.push(`- ${t('learning', 'Streak')}: ${x.current_streak || 0} ${t('learning', 'Tage')}`)
+		lines.push(`- ${t('learning', 'Streak')}: ${n('learning', '%n Tag', '%n Tage', Number(x.current_streak) || 0)}`)
 		lines.push('')
 	}
 
@@ -120,7 +120,7 @@ export function summaryToMarkdown(summary, courseName, userName, { gamificationE
 	const st = summary.streak || {}
 	if (gamification && st.longest_streak > 0) {
 		lines.push(`## ${t('learning', 'Streak-Details')}`)
-		lines.push(`- ${t('learning', 'Längster Streak')}: ${st.longest_streak} ${t('learning', 'Tage')}`)
+		lines.push(`- ${t('learning', 'Längster Streak')}: ${n('learning', '%n Tag', '%n Tage', Number(st.longest_streak) || 0)}`)
 		if (st.freeze_tokens > 0) {
 			lines.push(`- ${t('learning', 'Freeze-Tokens')}: ${st.freeze_tokens}`)
 		}

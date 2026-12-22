@@ -101,8 +101,8 @@ describe('onboarding (audit #185, #197)', () => {
 	})
 
 	it('the German skip question is written with umlauts', () => {
-		const key = 'NOVA kann dich ohne Profil nicht optimal unterstuetzen. Trotzdem ueberspringen?'
-		expect(catalogue('de')[key]).toBe('NOVA kann dich ohne Profil nicht optimal unterstützen. Trotzdem überspringen?')
+		const key = 'Ohne Profil kann dich die App nicht optimal unterstützen. Trotzdem überspringen?'
+		expect(catalogue('de')[key]).toBe(key)
 		for (const lang of ['fr', 'ru', 'ar']) {
 			expect(catalogue(lang)[key], lang).not.toBe(catalogue('en')[key])
 		}

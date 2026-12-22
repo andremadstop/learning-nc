@@ -37,7 +37,7 @@
         <div class="stat-card"><div class="stat-value">{{ stats.accuracy }}%</div><div class="stat-label">{{ t('learning', 'Accuracy') }}</div></div>
         <div class="stat-card"><div class="stat-value">{{ stats.mastery_percentage }}%</div><div class="stat-label">{{ t('learning', 'Mastered') }}</div></div>
         <div class="stat-card"><div class="stat-value">{{ stats.total_answered }}</div><div class="stat-label">{{ t('learning', 'Reviews Done') }}</div></div>
-        <div v-if="streak.current_streak > 0" class="stat-card streak-card" :title="t('learning', 'Longest: {n} days', { n: streak.longest_streak })"><div class="stat-value streak-value">{{ streak.current_streak }}</div><div class="stat-label"><span class="streak-flames"><span v-for="i in Math.min(streak.current_streak, 5)" :key="i" class="streak-flame" :style="{ animationDelay: (i * 0.12) + 's' }">&#x1F525;</span></span> {{ t('learning', 'Day Streak') }}</div></div>
+        <div v-if="streak.current_streak > 0" class="stat-card streak-card" :title="n('learning', 'Längste: %n Tag', 'Längste: %n Tage', Number(streak.longest_streak) || 0)"><div class="stat-value streak-value">{{ streak.current_streak }}</div><div class="stat-label"><span class="streak-flames"><span v-for="i in Math.min(streak.current_streak, 5)" :key="i" class="streak-flame" :style="{ animationDelay: (i * 0.12) + 's' }">&#x1F525;</span></span> {{ t('learning', 'Day Streak') }}</div></div>
       </div>
 
       <h4 class="section-title">{{ t('learning', 'Review Buckets') }}</h4>
@@ -427,7 +427,7 @@ export default {
         const nowSec = Math.floor(Date.now() / 1000);
         const overdueDays = Math.floor((nowSec - nextReview) / 86400);
         if (overdueDays > 0) {
-          return boxLabel + ' \u00B7 ' + t('learning', 'Due since {n} days', { n: overdueDays });
+          return boxLabel + ' \u00B7 ' + n('learning', 'Fällig seit %n Tag', 'Fällig seit %n Tagen', overdueDays);
         }
         return boxLabel + ' \u00B7 ' + t('learning', 'Due today');
       }
@@ -559,9 +559,7 @@ export default {
     },
     formatFsrsInterval(intervalDays) {
       const safeDays = Math.max(1, Number(intervalDays) || 1)
-      return safeDays === 1
-        ? t('learning', '1 day')
-        : t('learning', '{n} days', { n: safeDays })
+      return n('learning', '%n Tag', '%n Tage', safeDays)
     },
     labelForFsrsOption(id) {
       const labels = this.fsrsDetailedStats
@@ -582,11 +580,13 @@ export default {
       return labels[id] || t('learning', 'Good')
     },
     fsrsOptionAriaLabel(option) {
-      const interval = option?.intervalLabel || t('learning', 'Soon again')
-      return t('learning', '{label} — next review in {interval}', {
-        label: option?.label || t('learning', 'Good'),
-        interval,
-      })
+      const label = option?.label || t('learning', 'Good')
+      // "Soon again" is no span of time and does not fit behind "in"
+      if (!option?.preview || (option.id === 'again' && !this.lastAnswer)) {
+        return `${label} — ${option?.intervalLabel || t('learning', 'Soon again')}`
+      }
+      const days = Math.max(1, Number(option.preview.intervalDays) || 1)
+      return n('learning', '{label} — nächste Wiederholung in %n Tag', '{label} — nächste Wiederholung in %n Tagen', days, { label })
     },
     badgeDisplayName(badge) {
       return badge?.badge_name || badge?.name || badge?.title || t('learning', 'New badge');
@@ -793,9 +793,7 @@ export default {
     },
     showFsrsIntervalNotice(intervalDays) {
       this.clearFsrsIntervalNotice()
-      this.fsrsIntervalNotice = intervalDays === 1
-        ? t('learning', 'Next review in 1 day')
-        : t('learning', 'Next review in {n} days', { n: intervalDays })
+      this.fsrsIntervalNotice = n('learning', 'Nächste Wiederholung in %n Tag', 'Nächste Wiederholung in %n Tagen', intervalDays)
       this.fsrsIntervalNoticeVisible = true
       this.fsrsIntervalNoticeTimer = window.setTimeout(() => {
         this.fsrsIntervalNoticeVisible = false

@@ -1200,6 +1200,8 @@ export default {
 			}
 			return this.sortedPools
 				.filter((pool) => attemptsLeft(status.attempt_policy, pool.pool_id) === 0)
+				// the last attempt is counted from its start: while it runs it can be continued
+				.filter((pool) => !(status.attempt_policy?.running_pools || []).includes(Number(pool.pool_id)))
 				.filter((pool) => !this.examCertRequiresPools || (this.examCertPool(pool) && this.examCertPool(pool).passed !== true))
 				.map((pool) => pool.pool_name)
 		},

@@ -50,6 +50,19 @@ export function createSkillMap(svgElement, width, height) {
 	return { svg: svg, g: g };
 }
 
+/**
+ * At most 18 characters, shortened in the middle: similar pools often differ only at the end
+ * ("… Lernen" / "… Prüfung"), and cutting the end made them look the same.
+ * @param {string} label - the pool name
+ * @returns {string}
+ */
+export function shortenLabel(label) {
+	var chars = Array.from(label || '');
+	return chars.length > 18
+		? chars.slice(0, 8).join('').trimEnd() + '\u2026' + chars.slice(-9).join('').trimStart()
+		: chars.join('');
+}
+
 /** Half the width of a truncated 18-character label at up to 12px, in px. */
 export const LABEL_HALF_WIDTH = 56;
 
@@ -186,8 +199,7 @@ export function renderNodes(g, nodes, onNodeClick) {
 			return Math.max(9, Math.min(12, d.radius * 0.4)) + 'px';
 		})
 		.text(function(d) {
-			var label = d.label || '';
-			return label.length > 18 ? label.substring(0, 17) + '\u2026' : label;
+			return shortenLabel(d.label);
 		});
 
 	// Trend indicator above-right of circle

@@ -90,9 +90,12 @@ class CourseController extends Controller {
 
     #[NoAdminRequired]
     public function role(): DataResponse {
+        $groups = $this->roleService->getInstructorGroups();
         return new DataResponse([
             'role' => $this->roleService->getRole($this->userId),
-            'group' => $this->roleService->getInstructorGroup(),
+            // Named in the hint "ask to be added to the group …". With several groups the first one
+            // may be the wrong one (the default group next to the one in use): then none is named.
+            'group' => count($groups) === 1 ? $groups[0] : '',
         ]);
     }
 
@@ -1092,6 +1095,7 @@ class CourseController extends Controller {
             if ($this->examStartWindow !== null) {
                 try {
                     $payload['attempt_policy']['next_start_by_pool'] = (object)$this->examStartWindow->nextStartByPool($this->userId, $courseId, $now);
+                    $payload['attempt_policy']['running_pools'] = $this->examStartWindow->runningPools($this->userId, $courseId, $now);
                 } catch (\Throwable $e) {
                     $this->logger->warning('getPassStatus: next exam start unavailable: ' . $e->getMessage(), ['app' => 'learning']);
                 }

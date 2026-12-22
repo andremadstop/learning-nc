@@ -117,7 +117,7 @@
 				<table class="notice-report__table" data-test="notice-report-table">
 					<thead>
 						<tr>
-							<th scope="col">{{ t('learning', 'Person') }}</th>
+							<th scope="col" class="notice-report__person">{{ t('learning', 'Person') }}</th>
 							<th scope="col">{{ t('learning', 'Zugewiesen seit') }}</th>
 							<th scope="col">{{ t('learning', 'Dokument') }}</th>
 							<th scope="col">{{ t('learning', 'Fällig am') }}</th>
@@ -134,7 +134,7 @@
 								v-if="row.documents.length === 0"
 								:class="{ 'notice-report__row--left': row.left_at || row.account_disabled }"
 								:data-test="'notice-report-row-' + row.member_ref">
-								<td>
+								<td class="notice-report__person">
 									<bdi>{{ row.display_name }}</bdi>
 									<span v-if="row.left_at" class="notice-report__muted notice-report__left" :data-test="'notice-report-left-' + row.member_ref">
 										{{ leftText(row) }}
@@ -152,7 +152,7 @@
 								:key="row.member_ref + '-' + cell.document_id"
 								:class="{ 'notice-report__row--left': row.left_at || row.account_disabled }"
 								:data-test="'notice-report-row-' + row.member_ref">
-								<td v-if="index === 0" :rowspan="row.documents.length">
+								<td v-if="index === 0" :rowspan="row.documents.length" class="notice-report__person">
 									<bdi>{{ row.display_name }}</bdi>
 									<span v-if="row.left_at" class="notice-report__muted notice-report__left" :data-test="'notice-report-left-' + row.member_ref">
 										{{ leftText(row) }}
@@ -579,7 +579,22 @@ export default {
 
 .notice-report__table {
 	inline-size: 100%;
-	border-collapse: collapse;
+	/* not "collapse": a sticky cell leaves its collapsed border behind while the rest scrolls */
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+/* The person stays in view while the columns scroll. A class, not :first-child: with a rowspan the
+   first cell of the following rows is the document. */
+.notice-report__person {
+	position: sticky;
+	inset-inline-start: 0;
+	z-index: 1;
+	background: var(--color-main-background);
+	min-inline-size: 110px;
+	max-inline-size: min(45vw, 320px);
+	overflow-wrap: anywhere;
+	border-inline-end: 1px solid var(--color-border);
 }
 
 .notice-report__table th,

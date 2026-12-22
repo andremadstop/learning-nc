@@ -78,6 +78,7 @@ describe('OnboardingRedesign no longer writes the consent', () => {
 			getUid: () => 'alex',
 			$emit: vi.fn(),
 			runFinalizeStep: OnboardingRedesign.methods.runFinalizeStep,
+			nextView: OnboardingRedesign.methods.nextView,
 			saveTelosProfile: vi.fn(() => Promise.resolve()),
 			importStarterPool: vi.fn(() => Promise.resolve()),
 			acknowledgeOnboarding: vi.fn(() => Promise.resolve()),
@@ -107,7 +108,7 @@ describe('OnbProfileTiles consent tile', () => {
 	}
 
 	const consentTiles = () => {
-		const group = [...host.querySelectorAll('.onb-tile-group')].find((g) => g.textContent.includes('NOVA KI-Erklaerungen?'))
+		const group = [...host.querySelectorAll('.onb-tile-group')].find((g) => g.textContent.includes('KI-Erklärungen?'))
 		return group ? group.querySelectorAll('button.onb-tile') : []
 	}
 	const acceptButton = () => host.querySelector('.actions button:last-child')
@@ -308,7 +309,7 @@ describe('OnbProfileTiles consent tile', () => {
 		mountTiles()
 		await flush()
 		expect(consentTiles()).toHaveLength(0)
-		expect(host.textContent).not.toContain('NOVA KI-Erklaerungen?')
+		expect(host.textContent).not.toContain('KI-Erklärungen?')
 		expect(store.profileChoices.aiConsent).toBe('no')
 	})
 

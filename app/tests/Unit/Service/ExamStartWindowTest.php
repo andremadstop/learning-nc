@@ -71,6 +71,18 @@ class ExamStartWindowTest extends TestCase {
         $this->assertSame([3 => self::NOW + 200], $this->window([$row(400, null)])->nextStartByPool('alice', 7, self::NOW));
     }
 
+    /** The last attempt is counted from its start; the client must know that it can be continued. */
+    public function testRunningPoolsNamesOnlyExamsThatCanBeContinued(): void {
+        $row = static fn (string $pool, int $ago): array => [
+            'pool_id' => $pool, 'started_at' => (string)(self::NOW - $ago), 'time_limit_seconds' => '300', 'completed_at' => null];
+
+        $window = $this->window([$row('3', 120), $row('4', 400)], builder: $builder);
+
+        $this->assertSame([3], $window->runningPools('alice', 7, self::NOW));
+        $this->assertSame([], $this->window([])->runningPools('alice', 7, self::NOW));
+        $this->assertContains('alice', array_column($builder->namedParameters, 'value'));
+    }
+
     public function testNoStartsMeansNoWait(): void {
         $this->assertSame([], $this->window([])->nextStartByPool('alice', 7, self::NOW));
     }

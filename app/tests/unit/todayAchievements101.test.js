@@ -12,6 +12,7 @@ import { resolve } from 'node:path'
 
 vi.hoisted(() => {
 	globalThis.t = (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), String(text))
+	globalThis.n = (_app, singular, plural, count) => (count === 1 ? singular : plural).replace('%n', String(count))
 })
 
 const state = vi.hoisted(() => ({ badges: [], failing: [] }))
@@ -73,6 +74,7 @@ async function render(props) {
 	dashboard = null
 	app = createApp({ render: () => h(StudentDashboard, { ...reactiveProps, ref: (vm) => { dashboard = vm } }) })
 	app.config.globalProperties.t = globalThis.t
+	app.config.globalProperties.n = globalThis.n
 	app.config.warnHandler = () => {}
 	app.mount(host)
 	await flush()

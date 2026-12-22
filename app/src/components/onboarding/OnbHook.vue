@@ -25,6 +25,10 @@
           <span class="onb-hook__badge-icon" aria-hidden="true">⭐</span>
           <h2 class="onb-hook__badge-text">{{ t('learning', 'Erste Karte gemeistert!') }}</h2>
         </div>
+        <p v-if="nextStep.text" class="onb-hook__next" data-test="onb-next-step">{{ nextStep.text }}</p>
+        <button ref="finish" type="button" class="onb-btn onb-btn--primary" data-test="onb-finish" @click="$emit('next')">
+          {{ nextStep.button }}
+        </button>
       </template>
     </div>
   </div>
@@ -33,10 +37,22 @@
 <script>
 import { t } from '@nextcloud/l10n'
 import { celebrateBadge } from '../../confetti.js'
+import { useOnboardingStore } from '../../stores/onboardingStore.js'
 
 export default {
   name: 'OnbHook',
   emits: ['next'],
+
+  props: {
+    // The server's role ('student' | 'instructor' | 'admin'); it picks the next step named at the end.
+    userRole: { type: String, default: 'student' },
+    replay: { type: Boolean, default: false },
+  },
+
+  setup() {
+    const store = useOnboardingStore()
+    return { store }
+  },
 
   data() {
     return {
@@ -44,7 +60,6 @@ export default {
       badgeVisible: false,
       wrongAnswer: null,
       shakeTimer: null,
-      doneTimer: null,
     }
   },
 
@@ -56,11 +71,39 @@ export default {
     options() {
       return [6, 8, 10, 16]
     },
+    // One clear end: what to do next in this role. The button leads there
+    // (OnboardingRedesign.nextView names the same places).
+    nextStep() {
+      if (this.replay) {
+        return { text: '', button: t('learning', 'Fertig') }
+      }
+      if (this.store.selectedStarterPoolId) {
+        return {
+          text: t('learning', 'Dein Fragenpool liegt unter „Pools“. Dort kannst du sofort üben.'),
+          button: t('learning', 'Zu meinem Fragenpool'),
+        }
+      }
+      if (this.userRole === 'admin') {
+        return {
+          text: t('learning', 'Lege als Nächstes in den Einstellungen fest, wer Kurse anlegen darf.'),
+          button: t('learning', 'Zu den Einstellungen'),
+        }
+      }
+      if (this.userRole === 'instructor') {
+        return {
+          text: t('learning', 'Erstelle als Nächstes deinen ersten Kurs.'),
+          button: t('learning', 'Zu den Kursen'),
+        }
+      }
+      return {
+        text: t('learning', 'Siehst du noch keinen Kurs? Bitte deine Kursleitung, dich einzuschreiben.'),
+        button: t('learning', 'Fertig'),
+      }
+    },
   },
 
   beforeUnmount() {
     if (this.shakeTimer) clearTimeout(this.shakeTimer)
-    if (this.doneTimer) clearTimeout(this.doneTimer)
   },
 
   methods: {
@@ -73,9 +116,8 @@ export default {
         requestAnimationFrame(() => {
           this.badgeVisible = true
         })
-        this.doneTimer = setTimeout(() => {
-          this.$emit('next')
-        }, 2000)
+        // the answer button that had the focus is gone
+        this.$nextTick?.(() => this.$refs?.finish?.focus?.())
       } else {
         this.wrongAnswer = value
         this.shakeTimer = setTimeout(() => {
@@ -172,6 +214,12 @@ export default {
 .onb-hook__badge--visible {
   opacity: 1;
   transform: scale(1);
+}
+
+.onb-hook__next {
+  margin: 0;
+  color: var(--lnc-text-primary, #e8ecf4);
+  line-height: 1.5;
 }
 
 .onb-hook__badge-icon {

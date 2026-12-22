@@ -37,8 +37,7 @@ import VirtuProf from '../../src/components/VirtuProf.vue'
  * a different endpoint (/api/virtuprof/state) and already present on the component: loadState()
  * is awaited before checkTelosOnboarding(), and applyVirtuProfState() assigns it.
  *
- * This goes RED against the pre-fix component: showOnboardingIntro becomes true even though
- * the user declined.
+ * The assistant no longer opens a tour of its own at all; the wizard is the one introduction.
  */
 function makeContext(overrides = {}) {
 	return {
@@ -48,30 +47,31 @@ function makeContext(overrides = {}) {
 		telosProfileLoaded: false,
 		telosSaved: false,
 		telosForm: {},
-		showOnboardingIntro: false,
-		showWelcomeStep: VirtuProf.methods.showWelcomeStep,
 		...overrides,
 	}
 }
 
 describe('VirtuProf.checkTelosOnboarding', () => {
-	it('does not show the intro when the user already declined it', async () => {
-		// The status endpoint never carries onboarding_declined — that is the whole point.
-		axios.get.mockResolvedValueOnce({ data: { onboarding_completed: false } })
+	it('does not ask the server when the user already declined', async () => {
 		const ctx = makeContext({ onboardingDeclined: true })
 
 		await VirtuProf.methods.checkTelosOnboarding.call(ctx)
 
-		expect(ctx.showOnboardingIntro).toBe(false)
+		expect(axios.get).not.toHaveBeenCalled()
 	})
 
-	it('still shows the intro for a user who has neither completed nor declined', async () => {
+	// It used to open a second tour right behind the wizard, and again on every load after the
+	// wizard had been skipped. The profile is offered by the dock and the help menu instead.
+	it('opens nothing by itself for a user without a profile, but knows that it is missing', async () => {
 		axios.get.mockResolvedValueOnce({ data: { onboarding_completed: false } })
-		const ctx = makeContext({ onboardingDeclined: false })
+		const ctx = makeContext({ visible: false, helpView: null, telosOnboardingActive: false })
 
 		await VirtuProf.methods.checkTelosOnboarding.call(ctx)
 
-		expect(ctx.showOnboardingIntro).toBe(true)
+		expect(ctx.visible).toBe(false)
+		expect(ctx.helpView).toBeNull()
+		expect(VirtuProf.components.OnboardingIntro).toBeUndefined()
+		expect(VirtuProf.computed.isBasicMode.call(ctx)).toBe(true)
 	})
 
 	it('still counts as loaded so the assistant knows it runs without a profile', async () => {

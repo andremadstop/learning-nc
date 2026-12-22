@@ -34,7 +34,7 @@
       <!-- Summary Cards — Asymmetric Grid -->
       <h3 class="section-heading">{{ t('learning', 'Overview') }}</h3>
       <div class="summary-grid">
-        <div v-if="gamificationEnabled && streak.current_streak > 0" class="summary-card streak-card" :title="t('learning', 'Longest: {n} days', { n: streak.longest_streak })">
+        <div v-if="gamificationEnabled && streak.current_streak > 0" class="summary-card streak-card" :title="n('learning', 'Längste: %n Tag', 'Längste: %n Tage', Number(streak.longest_streak) || 0)">
           <span class="card-watermark">&#x1F525;</span>
           <p class="card-label">{{ t('learning', 'Streak') }}</p>
           <p class="card-value streak-value">{{ streak.current_streak }}</p>
@@ -126,8 +126,8 @@
         <h3 class="section-heading">{{ t('learning', 'Daily Missions') }}</h3>
         <div class="missions-grid">
           <div v-for="m in missionsData.missions" :key="m.key" class="mission-card" :class="{ done: m.completed, claimed: m.claimed }">
-            <div class="mission-title">{{ m.name }}</div>
-            <div class="mission-desc">{{ m.description }}</div>
+            <div class="mission-title">{{ missionText(m).name }}</div>
+            <div class="mission-desc">{{ missionText(m).description }}</div>
             <div class="mission-progress">{{ m.current }}/{{ m.target }}</div>
             <div class="mission-actions">
               <span class="mission-xp">+{{ m.xp }} XP</span>
@@ -379,6 +379,25 @@ export default {
     },
   },
   methods: {
+    // The server names the daily missions in English; the key decides, so that they follow the
+    // interface language. An unknown key keeps the server's words.
+    missionText(mission) {
+      const texts = {
+        daily_sessions_1: {
+          name: t('learning', 'Aufwärmen'),
+          description: t('learning', 'Schließe heute eine Lernrunde ab.'),
+        },
+        daily_cards_20: {
+          name: t('learning', 'Wiederholungssprint'),
+          description: t('learning', 'Wiederhole heute 20 Leitner-Karten.'),
+        },
+        daily_high_score: {
+          name: t('learning', 'Volle Konzentration'),
+          description: t('learning', 'Beende heute eine Runde mit mindestens 10 Fragen und 80 % richtigen Antworten.'),
+        },
+      };
+      return texts[mission.key] || { name: mission.name, description: mission.description };
+    },
     // question texts in a table: their words, without Markdown markers
     plainText(text) { return stripMarkdown(text); },
     async fetchStats() {

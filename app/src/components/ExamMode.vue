@@ -131,7 +131,7 @@
 
       <!-- Question navigation bar -->
       <div class="nav-bar">
-        <div class="nav-bar-inner">
+        <div ref="questionDots" class="nav-bar-inner">
           <div
             v-for="(q, index) in questions"
             :key="q.id"
@@ -1029,6 +1029,8 @@ export default {
     }
   },
   watch: {
+    // the dots scroll on their own now: keep the current one in view
+    currentQuestionIndex: { flush: 'post', handler: 'showCurrentDot' },
     userAnswers: { deep: true, handler: 'keepAnswersWhileRunning' },
     multiSelections: { deep: true, handler: 'keepAnswersWhileRunning' },
     openAnswerTexts: { deep: true, handler: 'keepAnswersWhileRunning' },
@@ -1098,6 +1100,15 @@ export default {
   },
   methods: {
     shouldShowNote,
+    showCurrentDot() {
+      const row = this.$refs.questionDots;
+      const dot = row?.children?.[this.currentQuestionIndex];
+      if (dot) {
+        // not scrollIntoView(): that would scroll the page as well
+        row.scrollLeft += dot.getBoundingClientRect().left + dot.offsetWidth / 2
+          - row.getBoundingClientRect().left - row.clientWidth / 2;
+      }
+    },
     emitVirtuProf(triggerId, context = {}) {
       useOptionalVirtuProfStore()?.trigger(triggerId, context);
     },
@@ -2220,13 +2231,19 @@ export default {
   box-shadow: 0 -2px 8px rgba(0,0,0,0.1);
   padding: 10px 16px;
   z-index: 5;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.nav-bar-inner { display: flex; gap: 6px; flex: 1; justify-content: center; flex-wrap: nowrap; }
+/* Only the question dots scroll; "End Exam" and "Abort" stay in view however many questions there
+   are. "safe": centred overflow would put the first dots out of reach. The padding leaves room for
+   the enlarged current dot and the focus ring. */
+.nav-bar-inner {
+  display: flex; gap: 6px; flex: 1; min-width: 0;
+  justify-content: safe center; flex-wrap: nowrap;
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+  padding: 4px 6px;
+}
 .end-exam-btn { flex-shrink: 0; }
 .abort-exam-btn { flex-shrink: 0; }
 .nav-dot {
@@ -2255,7 +2272,7 @@ export default {
 .nav-dot-current:hover { background: var(--color-primary-element-hover); }
 
 /* Exam screen needs bottom padding for nav bar */
-.exam-screen { padding-bottom: 70px; }
+.exam-screen { padding-bottom: 80px; }
 
 /* Results */
 .results-screen { padding: 32px 20px; }
@@ -2359,6 +2376,10 @@ export default {
   .question-card { padding: 56px 20px 20px; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   .setup-screen { padding: 24px 12px; }
+  .nav-bar { flex-wrap: wrap; gap: 6px 12px; padding: 6px 12px; }
+  .nav-bar-inner { flex: 1 0 100%; }
+  .end-exam-btn { flex: 1 1 auto; }
+  .exam-screen { padding-bottom: 130px; }
   .preset-card {
     flex-direction: column;
     text-align: center;

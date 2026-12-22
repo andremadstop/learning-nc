@@ -317,6 +317,23 @@ describe('CourseDetail guides the learner on (GitHub #92)', () => {
 			expect(wait()).toBeNull()
 		})
 
+		it('the last attempt, still running after a reload, is not reported as used up', async () => {
+			const last = { used_by_pool: { 3: 3 } }
+			api.passStatus = status({ attempt_policy: policy({ ...last, running_pools: [3] }) })
+			await mountDetail()
+			nextStep().click()
+			await flush()
+			expect(host.querySelector('[data-test="exam-tab-exhausted"]')).toBeNull()
+
+			app.unmount()
+			host.remove()
+			api.passStatus = status({ attempt_policy: policy({ ...last, running_pools: [] }) })
+			await mountDetail()
+			nextStep().click()
+			await flush()
+			expect(host.querySelector('[data-test="exam-tab-exhausted"]')).not.toBeNull()
+		})
+
 		it('a pool without attempts left shows the warning, not a countdown', async () => {
 			const now = Math.floor(Date.now() / 1000)
 			api.passStatus = status({ server_time: now, attempt_policy: policy({ used_by_pool: { 3: 3 }, next_start_by_pool: { 3: now + 240 } }) })

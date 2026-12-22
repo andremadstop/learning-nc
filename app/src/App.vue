@@ -165,6 +165,7 @@
 
             <PoolList
               v-else-if="currentView === 'pools'"
+              ref="poolList"
               :userRole="effectiveUserRole"
               :instructor-group="roleGroup"
               :student-view-active="studentViewActive"
@@ -478,7 +479,6 @@
           :enabled="virtuProfEnabled"
           :user-role="userRole"
           :gamification-enabled="gamificationEnabled"
-          :intro-enabled="onboardingEnabled"
           :fullscreen-active="mainView === 'virtuprof-fullscreen'"
           @open-duel="openVirtuProfDuel"
           @open-fullscreen="openVirtuProfFullscreen"
@@ -1025,9 +1025,23 @@ export default {
       }
       this.showOnboarding = true;
     },
-    onOnboardingDone() {
+    onOnboardingDone(nextView = null) {
       this.showOnboarding = false;
+      if (!this.onboardingReplay) {
+        // The dock asked for the learning profile while the wizard was still open; without asking
+        // again it offers to set up the one just saved, and that form would overwrite it.
+        this.$refs?.virtuprof?.checkTelosOnboarding?.();
+      }
       this.onboardingReplay = false;
+      if (!nextView) {
+        return;
+      }
+      if (nextView === this.mainView && nextView === 'pools') {
+        // the list was loaded behind the wizard, before the chosen starter pool was imported
+        this.$refs.poolList?.loadPools?.();
+      } else {
+        this.switchMainView(nextView);
+      }
     },
     // GitHub #104: "Einführung erneut zeigen" in the personal settings. Opens the wizard again in
     // this browser only; finishing or skipping it acknowledges it on the server as before, and

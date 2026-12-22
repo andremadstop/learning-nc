@@ -455,7 +455,7 @@
 					<ul v-if="(telosAggregate.upcoming_exams || []).length" class="class-profile-list">
 						<li v-for="exam in telosAggregate.upcoming_exams" :key="exam.user_id + '-' + exam.target_date">
 							<span>{{ exam.user_id }} · {{ exam.target_cert || t('learning', 'Exam') }}</span>
-							<strong>{{ exam.target_date }} · {{ t('learning', '{n} days', { n: exam.days_until }) }}</strong>
+							<strong>{{ exam.target_date }} · {{ n('learning', '%n Tag', '%n Tage', Number(exam.days_until) || 0) }}</strong>
 						</li>
 					</ul>
 					<p v-else class="class-profile-empty">{{ t('learning', 'Keine anstehenden Prüfungstermine in den nächsten 180 Tagen.') }}</p>

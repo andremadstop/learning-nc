@@ -49,7 +49,7 @@
 						<span class="station-title station-title--exam">{{ t('learning', 'Pruefung') }}</span>
 						<span class="station-date">{{ formatDate(examDate) }}</span>
 						<span v-if="examCountdown > 0" class="exam-countdown-label">
-							{{ examCountdown }} {{ t('learning', 'Tage') }}
+							{{ n('learning', '%n Tag', '%n Tage', examCountdown) }}
 						</span>
 						<span v-else-if="examCountdown === 0" class="exam-countdown-label exam-countdown--today">
 							{{ t('learning', 'Heute!') }}
