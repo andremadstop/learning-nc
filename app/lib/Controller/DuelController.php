@@ -85,14 +85,14 @@ class DuelController extends Controller {
 
     #[NoAdminRequired]
     #[UserRateLimit(limit: 20, period: 60)]
-    public function invite(?int $poolId = null, string $inviteeUid = '', int $numQuestions = 10, int $courseId = 0): DataResponse {
+    public function invite(?int $poolId = null, string $inviteeRef = '', int $numQuestions = 10, int $courseId = 0): DataResponse {
         try {
             $numQuestions = max(5, min(50, $numQuestions));
             if ($courseId <= 0) {
                 throw new \RuntimeException('Course context is required for duel invitations');
             }
             return new DataResponse(
-                $this->service->createInvite($poolId, $this->userId, $inviteeUid, $numQuestions, $courseId),
+                $this->service->createInvite($poolId, $this->userId, $inviteeRef, $numQuestions, $courseId),
                 Http::STATUS_CREATED
             );
         } catch (\Throwable $e) {

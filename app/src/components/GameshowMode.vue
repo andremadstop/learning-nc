@@ -188,17 +188,7 @@
         />
         <QuestionText tag="p" class="question-text" :text="currentQuestion && currentQuestion.text" />
 
-        <div v-if="hasAnswered" class="waiting-overlay">
-          <span>{{ t('learning', 'Warte auf andere Spieler...') }}</span>
-        </div>
-
-        <div v-else-if="isEliminationMode && amIEliminated" class="waiting-overlay elimination-spectator-overlay">
-          <span>{{ t('learning', 'Du bist eliminiert und schaust jetzt zu.') }}</span>
-        </div>
-
-        <div v-if="timerExpired && !hasAnswered" class="waiting-overlay timeout-overlay">
-          <span>{{ t('learning', 'Zeit abgelaufen!') }}</span>
-        </div>
+        <p class="waiting-note" role="status">{{ waitingNoteText }}</p>
       </div>
 
       <div class="answer-grid">
@@ -497,6 +487,7 @@ import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import { botAnswersCorrectly, botResponseDelay, botPhrase as getBotPhrase } from '../utils/botPlayer.js';
 import { gradeBotAnswer } from '../utils/botGrading.js';
+import { gameErrorText } from '../utils/gameErrorText.js';
 import { createSseClient } from '../utils/sse-client.js';
 import { useOptionalVirtuProfStore } from '../stores/virtuProfStore.js';
 import { celebrateGameshowWin } from '../confetti.js';
@@ -543,6 +534,8 @@ export default {
       sseClient: null,
       pollingInterval: null,
       hasAnswered: false,
+      // Answered before a reload or new login: the verdict is only known from the outcome.
+      answerRestored: false,
       answeredCorrect: false,
       correctAnswerId: null,
       selectedAnswerId: null,
@@ -700,6 +693,12 @@ export default {
     },
     timerExpired() {
       return this.timerValue <= 0;
+    },
+    // One line below the question; it used to cover the question's text.
+    waitingNoteText() {
+      if (this.hasAnswered) return t('learning', 'Warte auf andere Spieler...');
+      if (this.isEliminationMode && this.amIEliminated) return t('learning', 'Du bist eliminiert und schaust jetzt zu.');
+      return this.timerExpired ? t('learning', 'Zeit abgelaufen!') : '';
     },
     timerClass() {
       if (this.timerValue <= 3) return 'timer-critical';
@@ -1051,12 +1050,18 @@ export default {
           this.lastLivesLost,
           Math.max(0, Number(previousLives || 0) - Number(currentLives || 0))
         );
+        if (this.answerRestored) {
+          this.answeredCorrect = this.lastLivesLost === 0;
+        }
         this.syncEliminationState(baselineState, nextState);
         return;
       }
 
       const nextScore = this.findMyPlayer(nextState)?.score || 0;
       this.lastPoints = nextScore - this.scoreBeforeAnswer;
+      if (this.answerRestored) {
+        this.answeredCorrect = this.lastPoints > 0;
+      }
     },
 
     enterFinishedPhase() {
@@ -1089,6 +1094,7 @@ export default {
 
     resetRoundState() {
       this.hasAnswered = false;
+      this.answerRestored = false;
       this.lastPoints = 0;
       this.lastLivesLost = 0;
       this.answeredCorrect = false;
@@ -1108,6 +1114,17 @@ export default {
       this.disconnectDetected = false;
     },
 
+    // Back in a running game: a question this player already answered shows the waiting state.
+    restoreAnsweredQuestion(state) {
+      if (state.status !== 'active' || !this.findMyPlayer(state)?.answered) return;
+      this.hasAnswered = true;
+      this.answerRestored = true;
+      this.lastQuestion = this.currentQuestion;
+      this.scoreBeforeAnswer = this.myScore;
+      this.livesBeforeAnswer = this.myLives;
+      this.roundBaselineState = state;
+    },
+
     async recoverSession(code) {
       this.loading = true;
       try {
@@ -1122,6 +1139,7 @@ export default {
           this.finishedCelebrated = false;
           this.readyClicked = false;
           this.resetRoundState();
+          this.restoreAnsweredQuestion(r.data);
           this.updateClockOffset(r.data);
           if (r.data.status === 'active') {
             this.enterQuestionWhenStarted();
@@ -1356,7 +1374,7 @@ export default {
         localStorage.setItem('learning_gameshow_session', JSON.stringify({ code: this.gameshowCode }));
         this.startPolling();
       } catch (e) {
-        this.error = e.response?.data?.error || t('learning', 'Gameshow konnte nicht erstellt werden');
+        this.error = gameErrorText(e, t('learning', 'Gameshow konnte nicht erstellt werden'));
       } finally {
         this.loading = false;
       }
@@ -1376,10 +1394,15 @@ export default {
         this.finishedCelebrated = false;
         this.readyClicked = false;
         if (r.data.status === 'active') {
+          // A participant came back; during the reveal the next question has not started yet
           this.lastQuestionIndex = (r.data.current_question_index || 0) - 1;
-          this.phase = 'question';
-          this.spotlightActive = true;
-          this.startTimer();
+          this.restoreAnsweredQuestion(r.data);
+          this.updateClockOffset(r.data);
+          this.enterQuestionWhenStarted();
+        } else if (r.data.status === 'finished' || r.data.status === 'expired') {
+          // Came back after the end: show how it ended
+          this.phase = r.data.status;
+          return;
         } else {
           this.lastQuestionIndex = -1;
           this.phase = 'lobby';
@@ -1387,7 +1410,7 @@ export default {
         localStorage.setItem('learning_gameshow_session', JSON.stringify({ code: this.gameshowCode }));
         this.startPolling();
       } catch (e) {
-        this.error = e.response?.data?.error || t('learning', 'Beitreten fehlgeschlagen');
+        this.error = gameErrorText(e, t('learning', 'Beitreten fehlgeschlagen'));
       } finally {
         this.loading = false;
       }
@@ -1416,7 +1439,7 @@ export default {
         this.applyStateTransitions(r.data);
       } catch (e) {
         this.readyClicked = false;
-        this.error = e.response?.data?.error || t('learning', 'Bereit-Status konnte nicht gesetzt werden');
+        this.error = gameErrorText(e, t('learning', 'Bereit-Status konnte nicht gesetzt werden'));
       }
     },
 
@@ -1457,7 +1480,7 @@ export default {
           if (this.botMode && this.currentQuestion === question) {
             this.hasAnswered = false;
             this.selectedAnswerId = null;
-            this.error = e.response?.data?.error || t('learning', 'Antwort konnte nicht gesendet werden');
+            this.error = gameErrorText(e, t('learning', 'Antwort konnte nicht gesendet werden'));
           }
           return;
         } finally {
@@ -1540,7 +1563,7 @@ export default {
         this.selectedAnswerId = null;
         this.correctAnswerId = null;
         this.lastQuestion = null;
-        this.error = e.response?.data?.error || t('learning', 'Antwort konnte nicht gesendet werden');
+        this.error = gameErrorText(e, t('learning', 'Antwort konnte nicht gesendet werden'));
       } finally {
         this.loading = false;
       }
@@ -2336,27 +2359,14 @@ export default {
   margin: 0;
 }
 
-.waiting-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.18);
-  backdrop-filter: blur(1px);
-  border-radius: 14px;
+.waiting-note {
+  /* a line of its own below the question, reserved so the answers do not jump */
+  min-height: 24px;
+  margin: 16px 0 0;
   font-size: 16px;
   font-weight: 600;
+  line-height: 24px;
   color: var(--color-text-maxcontrast);
-}
-
-.timeout-overlay {
-  background: rgba(220, 38, 38, 0.15);
-}
-
-.elimination-spectator-overlay {
-  background: rgba(15, 23, 42, 0.28);
-  color: var(--color-main-text);
 }
 
 .answer-grid {

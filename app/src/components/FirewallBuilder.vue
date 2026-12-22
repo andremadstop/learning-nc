@@ -76,10 +76,22 @@
                   <option value="icmp">ICMP</option>
                 </select>
               </td>
-              <td><input v-model.trim="rule.srcIp" class="sim-tool__input" type="text" :aria-label="t('learning', 'Src IP')"></td>
-              <td><input v-model.trim="rule.srcPort" class="sim-tool__input" type="text" :aria-label="t('learning', 'Src Port')"></td>
-              <td><input v-model.trim="rule.dstIp" class="sim-tool__input" type="text" :aria-label="t('learning', 'Dst IP')"></td>
-              <td><input v-model.trim="rule.dstPort" class="sim-tool__input" type="text" :aria-label="t('learning', 'Dst Port')"></td>
+              <td>
+                <input v-model.trim="rule.srcIp" class="sim-tool__input" type="text" :aria-label="t('learning', 'Src IP')" :aria-invalid="errors[`${rule.id}.srcIp`] ? 'true' : null">
+                <small v-if="errors[`${rule.id}.srcIp`]" class="sim-tool__field-error" role="alert">{{ errors[`${rule.id}.srcIp`] }}</small>
+              </td>
+              <td>
+                <input v-model.trim="rule.srcPort" class="sim-tool__input" type="text" :aria-label="t('learning', 'Src Port')" :aria-invalid="errors[`${rule.id}.srcPort`] ? 'true' : null">
+                <small v-if="errors[`${rule.id}.srcPort`]" class="sim-tool__field-error" role="alert">{{ errors[`${rule.id}.srcPort`] }}</small>
+              </td>
+              <td>
+                <input v-model.trim="rule.dstIp" class="sim-tool__input" type="text" :aria-label="t('learning', 'Dst IP')" :aria-invalid="errors[`${rule.id}.dstIp`] ? 'true' : null">
+                <small v-if="errors[`${rule.id}.dstIp`]" class="sim-tool__field-error" role="alert">{{ errors[`${rule.id}.dstIp`] }}</small>
+              </td>
+              <td>
+                <input v-model.trim="rule.dstPort" class="sim-tool__input" type="text" :aria-label="t('learning', 'Dst Port')" :aria-invalid="errors[`${rule.id}.dstPort`] ? 'true' : null">
+                <small v-if="errors[`${rule.id}.dstPort`]" class="sim-tool__field-error" role="alert">{{ errors[`${rule.id}.dstPort`] }}</small>
+              </td>
               <td><input v-model="rule.log" class="sim-tool__checkbox" type="checkbox" :aria-label="t('learning', 'Log')"></td>
               <td>
                 <button class="sim-tool__btn sim-tool__btn--secondary" type="button" :disabled="rules.length === 1" @click="removeRule(index)">
@@ -113,19 +125,23 @@
       <div class="sim-tool__grid">
         <label class="sim-tool__field">
           <span>Src IP</span>
-          <input v-model.trim="packet.srcIp" class="sim-tool__input" type="text">
+          <input v-model.trim="packet.srcIp" class="sim-tool__input" type="text" :aria-invalid="errors.srcIp ? 'true' : null">
+          <small v-if="errors.srcIp" class="sim-tool__field-error" role="alert">{{ errors.srcIp }}</small>
         </label>
         <label class="sim-tool__field">
           <span>Src Port</span>
-          <input v-model.number="packet.srcPort" class="sim-tool__input" type="number" min="0">
+          <input v-model.number="packet.srcPort" class="sim-tool__input" type="number" min="1" max="65535" :aria-invalid="errors.srcPort ? 'true' : null">
+          <small v-if="errors.srcPort" class="sim-tool__field-error" role="alert">{{ errors.srcPort }}</small>
         </label>
         <label class="sim-tool__field">
           <span>Dst IP</span>
-          <input v-model.trim="packet.dstIp" class="sim-tool__input" type="text">
+          <input v-model.trim="packet.dstIp" class="sim-tool__input" type="text" :aria-invalid="errors.dstIp ? 'true' : null">
+          <small v-if="errors.dstIp" class="sim-tool__field-error" role="alert">{{ errors.dstIp }}</small>
         </label>
         <label class="sim-tool__field">
           <span>Dst Port</span>
-          <input v-model.number="packet.dstPort" class="sim-tool__input" type="number" min="0">
+          <input v-model.number="packet.dstPort" class="sim-tool__input" type="number" min="1" max="65535" :aria-invalid="errors.dstPort ? 'true' : null">
+          <small v-if="errors.dstPort" class="sim-tool__field-error" role="alert">{{ errors.dstPort }}</small>
         </label>
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Protocol') }}</span>
@@ -195,6 +211,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import PracticumRunner from './PracticumRunner.vue'
 import firewallScenarios from '../../data/firewall_scenarios.json'
 import { createRule, evaluatePacket, reorderRules } from '../utils/firewallEngine.js'
+import { isIpv4, isIpv4OrCidr, isPort, isPortExpression } from '../utils/subnetMath.js'
 import { moveTablistFocus } from '../utils/tablistKeydown.js'
 
 export default {
@@ -238,6 +255,7 @@ export default {
         protocol: 'tcp',
       },
       dragIndex: null,
+      errors: {},
       result: null,
       scenarios: firewallScenarios,
       activeScenario: null,
@@ -286,12 +304,42 @@ export default {
     },
     removeRule(index) {
       this.rules.splice(index, 1)
+      // nextRuleId() may hand the id out again: a message must not stick to the new rule.
+      this.errors = {}
     },
     dropRule(index) {
       this.rules = reorderRules(this.rules, this.dragIndex, index)
       this.dragIndex = null
     },
+    /** One message per field without a usable value; keys are the packet field and "<rule id>.<field>". */
+    inputErrors() {
+      const errors = {}
+      for (const rule of this.rules) {
+        for (const field of ['srcIp', 'dstIp']) {
+          const value = String(rule[field] || 'any').toLowerCase()
+          if (value !== 'any' && !isIpv4OrCidr(value)) errors[`${rule.id}.${field}`] = t('learning', 'Bitte any, eine IPv4-Adresse oder ein Netz wie 10.0.0.0/24 eingeben.')
+        }
+        for (const field of ['srcPort', 'dstPort']) {
+          if (!isPortExpression(rule[field])) errors[`${rule.id}.${field}`] = t('learning', 'Bitte any, einen Port von 1 bis 65535, eine Liste wie 80,443 oder einen Bereich wie 1000-2000 eingeben.')
+        }
+      }
+      for (const field of ['srcIp', 'dstIp']) {
+        if (!isIpv4(this.packet[field])) errors[field] = t('learning', 'Bitte eine gültige IPv4-Adresse eingeben, z. B. 192.168.1.10.')
+      }
+      // ICMP has no ports.
+      if (this.packet.protocol !== 'icmp') {
+        for (const field of ['srcPort', 'dstPort']) {
+          if (!isPort(this.packet[field])) errors[field] = t('learning', 'Bitte einen Port von 1 bis 65535 eingeben.')
+        }
+      }
+      return errors
+    },
     evaluateCurrentPacket() {
+      this.errors = this.inputErrors()
+      if (Object.keys(this.errors).length) {
+        this.result = null
+        return
+      }
       this.result = evaluatePacket(this.rules, this.packet)
       this.$emit('result', this.result)
     },
@@ -300,6 +348,7 @@ export default {
       this.rules = (entry.rules || []).map((rule, index) => createRule({ ...rule, id: rule.id || `scenario-rule-${index + 1}` }))
       this.packet = { ...entry.packet }
       this.feedback = null
+      this.errors = {}
       this.result = evaluatePacket(this.rules, this.packet)
     },
     answerScenario(optionId) {
@@ -353,6 +402,14 @@ export default {
   cursor: grab;
   font-family: var(--sim-text-mono);
   font-size: 1rem;
+}
+.sim-tool__field-error {
+  display: block;
+  margin-top: 4px;
+  /* lighter than --sim-danger, which has 3.6:1 on a hovered table row */
+  color: #ff7b72;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 .sim-tool__checkbox {
   accent-color: var(--sim-accent);

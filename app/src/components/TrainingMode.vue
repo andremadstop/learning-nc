@@ -226,7 +226,10 @@
           {{ results.improvement > 0 ? '+' : '' }}{{ results.improvement }}% {{ t('learning', 'vs average') }}
         </div>
       </div>
-      <div v-if="results.xp_earned" class="xp-earned">+{{ results.xp_earned }} XP</div>
+      <div v-if="earnedXp" class="xp-earned">
+        +{{ earnedXp.total }} XP
+        <div class="xp-breakdown">{{ t('learning', '{answers} XP für richtige Antworten + {completion} XP für den Abschluss', { answers: earnedXp.answers, completion: earnedXp.completion }) }}</div>
+      </div>
       <div class="result-actions">
         <NcButton variant="primary" @click="restartTraining">{{ t('learning', 'Train Again') }}</NcButton>
         <NcButton variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back to Questions') }}</NcButton>
@@ -334,6 +337,8 @@ export default {
       // Feedback per answered question id (audit #42): the server accepts one answer per question,
       // so a jump back shows the stored result instead of an answer form it would refuse.
       answeredFeedback: {},
+      // XP booked while answering; the completion adds its own on top.
+      answerXp: 0,
       // #66: rich_feedback of the answer response (feedback per option, background, takeaway)
       richFeedback: null,
       // #66: question_media of the answer response (dialog tracks with grant, cues)
@@ -397,6 +402,14 @@ export default {
     },
     scoreWithheld() {
       return !!this.results && this.results.score_percentage === null;
+    },
+    // The account got XP per correct answer and again for finishing the round. Withheld with the
+    // score (xp_earned null): the answer part alone would tell how many answers were right.
+    earnedXp() {
+      const completion = this.results?.xp_earned ?? null;
+      if (completion === null) return null;
+      const total = this.answerXp + completion;
+      return total > 0 ? { answers: this.answerXp, completion, total } : null;
     },
     currentQuestion() { return this.questions[this.currentIndex] || null; },
     // #66: the chosen answers, for the spoken explanation of each
@@ -603,6 +616,7 @@ export default {
         const response = await axios.post(generateUrl('/apps/learning/api/training/start'), this.requestPayload(payload));
         this.session = response.data.session_id; this.questions = response.data.questions;
         this.answeredFeedback = {};
+        this.answerXp = 0;
       } catch (error) { this.loadError = modeClosedMessage(error) || error.response?.data?.error || t('learning', 'Failed to start training.'); }
       finally { this.starting = false; }
     },
@@ -624,6 +638,7 @@ export default {
           ...(this.effectiveContentLanguage ? { lang: this.effectiveContentLanguage } : {}),
         });
         this.isCorrect = response.data.is_correct;
+        this.answerXp += response.data.xp_earned || 0;
         this.pbqPoints = response.data.pbq_points ?? 0;
         this.pbqMaxPoints = response.data.pbq_max_points ?? 1;
         this.correctAnswerTexts = [];
@@ -645,6 +660,7 @@ export default {
           ...(this.effectiveContentLanguage ? { lang: this.effectiveContentLanguage } : {}),
         });
         this.isCorrect = response.data.is_correct;
+        this.answerXp += response.data.xp_earned || 0;
         this.correctAnswerTexts = [response.data.correct_answer_text || ''];
         this.richFeedback = response.data.rich_feedback ?? null;
         this.questionMedia = response.data.question_media ?? null;
@@ -664,6 +680,7 @@ export default {
           ...(this.effectiveContentLanguage ? { lang: this.effectiveContentLanguage } : {}),
         });
         this.isCorrect = response.data.is_correct;
+        this.answerXp += response.data.xp_earned || 0;
         this.correctAnswerTexts = response.data.correct_answer_texts || [response.data.correct_answer_text || ''];
         this.correctAnswerIds = correctIdsFrom(response.data);
         this.richFeedback = response.data.rich_feedback ?? null;
@@ -685,6 +702,7 @@ export default {
           ...(this.effectiveContentLanguage ? { lang: this.effectiveContentLanguage } : {}),
         });
         this.isCorrect = response.data.is_correct;
+        this.answerXp += response.data.xp_earned || 0;
         this.correctAnswerTexts = response.data.correct_answer_texts || [response.data.correct_answer_text || ''];
         this.correctAnswerIds = correctIdsFrom(response.data);
         this.richFeedback = response.data.rich_feedback ?? null;
@@ -929,6 +947,7 @@ export default {
 .improvement-label { font-size: 14px; font-weight: 600; margin-top: 8px; }
 .improvement-up { color: var(--color-success-text); }
 .improvement-down { color: var(--color-text-maxcontrast); }
+.xp-breakdown { font-size: 14px; font-weight: 400; color: var(--color-main-text); }
 .xp-earned { font-size: 22px; font-weight: 700; color: var(--color-primary-element); margin-bottom: 24px; text-align: center; animation: xpFadeIn 0.5s ease-out 0.5s both; }
 @keyframes xpFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 

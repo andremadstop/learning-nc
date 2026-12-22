@@ -247,8 +247,14 @@
 							<tr v-for="(entry, index) in vlanEntries" :key="'vlan-entry-' + index">
 								<td><input v-model.number="entry.vlanId" class="subnet-input" type="number" min="1" max="4094" :aria-label="t('learning', 'VLAN-ID')"></td>
 								<td><input v-model.trim="entry.name" class="subnet-input" type="text" :aria-label="t('learning', 'Name')"></td>
-								<td><input v-model.trim="entry.subnet" class="subnet-input" type="text" :aria-label="t('learning', 'Subnetz')"></td>
-								<td><input v-model.trim="entry.gateway" class="subnet-input" type="text" :aria-label="t('learning', 'Gateway')"></td>
+								<td>
+									<input v-model.trim="entry.subnet" class="subnet-input" type="text" :aria-label="t('learning', 'Subnetz')" :aria-invalid="vlanFieldErrors[index].subnet.length ? 'true' : null">
+									<small v-for="message in vlanFieldErrors[index].subnet" :key="message" class="vlan-field-error">{{ message }}</small>
+								</td>
+								<td>
+									<input v-model.trim="entry.gateway" class="subnet-input" type="text" :aria-label="t('learning', 'Gateway')" :aria-invalid="vlanFieldErrors[index].gateway.length ? 'true' : null">
+									<small v-for="message in vlanFieldErrors[index].gateway" :key="message" class="vlan-field-error">{{ message }}</small>
+								</td>
 								<td>
 									<button
 										class="subnet-button subnet-button--ghost"
@@ -594,6 +600,7 @@ import {
 	calculateSubinterfaces,
 	canRoute,
 	createVlanSetup,
+	findVlanAddressIssues,
 	isValidVlanId,
 } from '../utils/vlanSimulator.js'
 
@@ -857,6 +864,19 @@ export default {
 			}
 
 			return ''
+		},
+
+		/** Messages under the subnet and gateway field of each VLAN row. */
+		vlanFieldErrors() {
+			const messages = {
+				'gateway-invalid': t('learning', 'Das Gateway ist keine gültige IPv4-Adresse.'),
+				'gateway-outside': t('learning', 'Das Gateway ist keine Host-Adresse aus dem Subnetz dieses VLANs.'),
+				'gateway-duplicate': t('learning', 'Dieses Gateway ist schon bei einem anderen VLAN eingetragen.'),
+			}
+			return findVlanAddressIssues(this.vlanEntries).map((issues) => ({
+				subnet: issues.includes('subnet-invalid') ? [t('learning', 'Das Subnetz ist ungültig. Beispiel: 10.10.40.0/24.')] : [],
+				gateway: issues.filter((issue) => messages[issue]).map((issue) => messages[issue]),
+			}))
 		},
 
 		ipv6Parsed() {
@@ -1635,6 +1655,19 @@ export default {
 
 .vlan-table input {
 	min-width: 120px;
+}
+
+.vlan-field-error {
+	color: var(--subnet-danger);
+	display: block;
+	font-size: 0.8rem;
+	margin-top: 4px;
+}
+
+/* on the lighter card the red tint left the red text below 4.5:1 */
+.vlan-card .subnet-state--error {
+	background: transparent;
+	padding-inline: 0;
 }
 
 .vlan-ports {

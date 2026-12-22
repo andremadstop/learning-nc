@@ -134,3 +134,12 @@ describe('CourseList: notice profile', () => {
 		expect(vm.isNoticeCourse({ course_type: 'course' })).toBe(false)
 	})
 })
+
+describe('CourseList: closing a notice', () => {
+	it('the menu names archiving a notice "close"; other courses and archived ones keep their words', () => {
+		const vm = instance()
+		expect(vm.statusActionLabel({ status: 'active', course_type: 'notice' })).toBe('Abschließen (archivieren)')
+		expect(vm.statusActionLabel({ status: 'active', course_type: 'course' })).toBe('Archive')
+		expect(vm.statusActionLabel({ status: 'archived', course_type: 'notice' })).toBe('Activate')
+	})
+})

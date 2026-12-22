@@ -37,4 +37,11 @@ describe('coverage report helpers (B2)', () => {
 			expect(vue).toMatch(new RegExp(`case '${status}': return t\\('learning', '[^']+ \\(Abdeckungsstatus\\)'\\)`))
 		}
 	})
+
+	// Finding 218: after a higher pass mark the count drops beside a certificate that is still valid.
+	it('says in the table and in the CSV that the pools are counted by the current rule', () => {
+		const title = "t('learning', 'Pflicht-Pools nach heutiger Regel bestanden')"
+		expect(readFileSync(resolve(__dirname, '../../src/components/CourseTabTeilnehmer.vue'), 'utf8')).toContain(title)
+		expect(readFileSync(resolve(__dirname, '../../lib/Service/CsvExportL10n.php'), 'utf8')).toContain("$this->t('Pflicht-Pools nach heutiger Regel bestanden')")
+	})
 })

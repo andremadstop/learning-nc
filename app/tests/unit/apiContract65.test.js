@@ -44,6 +44,8 @@ const UNRESOLVED_ALLOWED = {
 	'components/InstructorDashboard.vue <el>.href(url)': 'URL.createObjectURL(blob)',
 	// the notice report PDF, fetched by downloadNoticeReportPdf() (report/export/pdf, route-checked)
 	'components/NoticeReport.vue <el>.href(url)': 'URL.createObjectURL(blob)',
+	// the pool export, fetched from pools/{poolId}/export/json (route-checked)
+	'components/QuestionList.vue <el>.href(url)': 'URL.createObjectURL(blob)',
 	// GitHub #110: the reader gets the material's download URL as a prop from its two callers
 	// (CourseMaterials.downloadUrl(), requiredContent.requiredDocumentUrl()), both route-checked.
 	'components/MaterialReader.vue :href(url)': 'documents/{documentId}/download (prop)',

@@ -27,6 +27,10 @@ final class ConsistencyCheckXpTest extends TestCase {
     private const KEPT = 'h3-xp-kept';
     private const KEPT_LEVEL = 'h3-xp-kept-level';
     private const RAISED = 'h3-xp-raised';
+    private const SKIPPED = 'h3-xp-skipped';
+    private const SKIPPED_BOOKED = 'h3-xp-skipped-booked';
+    private const ALL_WRONG = 'h3-xp-all-wrong';
+    private const EXAM_EMPTY = 'h3-xp-exam-empty';
 
     private ContainerInterface $container;
     private IDBConnection $db;
@@ -81,6 +85,46 @@ final class ConsistencyCheckXpTest extends TestCase {
         $this->assertSame(1, $raised['total_sessions']);
     }
 
+    /**
+     * Tester finding 216: a training round in which every question was skipped (no answer row)
+     * brings no XP in the recalculation either. All wrong keeps the base amount, exams are
+     * unchanged, and XP booked before the rule stays.
+     */
+    public function testASkippedTrainingRoundBringsNoXp(): void {
+        $xp = $this->container->get(XpService::class);
+        $this->completedSession(self::SKIPPED, 4, 0);
+        $this->storeStats(self::SKIPPED_BOOKED, 10, 1, 1, 0);
+        $this->completedSession(self::SKIPPED_BOOKED, 4, 0);
+        $this->wrongAnswer($this->completedSession(self::ALL_WRONG, 4, 0));
+        $this->completedSession(self::EXAM_EMPTY, 4, 0, 'exam');
+
+        foreach ([self::SKIPPED => 0, self::SKIPPED_BOOKED => 10, self::ALL_WRONG => 10, self::EXAM_EMPTY => 20] as $uid => $expected) {
+            $xp->updateUserStats($uid);
+            $this->assertSame($expected, $this->stats($uid)['total_xp'], $uid);
+        }
+    }
+
+    private function wrongAnswer(int $sessionId): void {
+        $now = time();
+        $qb = $this->db->getQueryBuilder();
+        $qb->insert('learning_questions')->values([
+            'pool_id' => $qb->createNamedParameter($this->poolId, IQueryBuilder::PARAM_INT),
+            'user_id' => $qb->createNamedParameter(self::OWNER),
+            'text' => $qb->createNamedParameter('H3 question'),
+            'review_status' => $qb->createNamedParameter('published'),
+            'created_at' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+            'updated_at' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+        ])->executeStatement();
+        $questionId = $qb->getLastInsertId();
+        $qb = $this->db->getQueryBuilder();
+        $qb->insert('learning_user_answers')->values([
+            'session_id' => $qb->createNamedParameter($sessionId, IQueryBuilder::PARAM_INT),
+            'question_id' => $qb->createNamedParameter($questionId, IQueryBuilder::PARAM_INT),
+            'is_correct' => $qb->createNamedParameter(false, IQueryBuilder::PARAM_BOOL),
+            'answered_at' => $qb->createNamedParameter($now, IQueryBuilder::PARAM_INT),
+        ])->executeStatement();
+    }
+
     private function storeStats(string $uid, int $totalXp, int $level, int $sessions, int $mastered): void {
         $qb = $this->db->getQueryBuilder();
         $qb->insert('learning_user_stats')->values([
@@ -96,18 +140,19 @@ final class ConsistencyCheckXpTest extends TestCase {
         ])->executeStatement();
     }
 
-    private function completedSession(string $uid, int $total, int $correct): void {
+    private function completedSession(string $uid, int $total, int $correct, string $mode = 'training'): int {
         $now = time();
         $qb = $this->db->getQueryBuilder();
         $qb->insert('learning_sessions')->values([
             'pool_id' => $qb->createNamedParameter($this->poolId, IQueryBuilder::PARAM_INT),
             'user_id' => $qb->createNamedParameter($uid),
-            'mode' => $qb->createNamedParameter('training'),
+            'mode' => $qb->createNamedParameter($mode),
             'started_at' => $qb->createNamedParameter($now - 600, IQueryBuilder::PARAM_INT),
             'completed_at' => $qb->createNamedParameter($now - 60, IQueryBuilder::PARAM_INT),
             'total_questions' => $qb->createNamedParameter($total, IQueryBuilder::PARAM_INT),
             'correct_answers' => $qb->createNamedParameter($correct, IQueryBuilder::PARAM_INT),
         ])->executeStatement();
+        return $qb->getLastInsertId();
     }
 
     /** @return array{total_xp:int,current_level:int,total_sessions:int,total_mastered:int} */
@@ -129,7 +174,7 @@ final class ConsistencyCheckXpTest extends TestCase {
     }
 
     private function cleanUp(): void {
-        $uids = [self::KEPT, self::KEPT_LEVEL, self::RAISED];
+        $uids = [self::KEPT, self::KEPT_LEVEL, self::RAISED, self::SKIPPED, self::SKIPPED_BOOKED, self::ALL_WRONG, self::EXAM_EMPTY];
         foreach (['learning_sessions', 'learning_user_stats'] as $table) {
             $qb = $this->db->getQueryBuilder();
             $qb->delete($table)

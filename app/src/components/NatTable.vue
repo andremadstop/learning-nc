@@ -26,19 +26,23 @@
         </label>
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Inside Source') }}</span>
-          <input v-model.trim="packet.sourceIp" class="sim-tool__input" type="text">
+          <input v-model.trim="packet.sourceIp" class="sim-tool__input" type="text" :aria-invalid="errors.sourceIp ? 'true' : null">
+          <small v-if="errors.sourceIp" class="sim-tool__field-error" role="alert">{{ errors.sourceIp }}</small>
         </label>
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Source Port') }}</span>
-          <input v-model.number="packet.sourcePort" class="sim-tool__input" type="number" min="0">
+          <input v-model.number="packet.sourcePort" class="sim-tool__input" type="number" min="1" max="65535" :aria-invalid="errors.sourcePort ? 'true' : null">
+          <small v-if="errors.sourcePort" class="sim-tool__field-error" role="alert">{{ errors.sourcePort }}</small>
         </label>
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Outside Destination') }}</span>
-          <input v-model.trim="packet.destinationIp" class="sim-tool__input" type="text">
+          <input v-model.trim="packet.destinationIp" class="sim-tool__input" type="text" :aria-invalid="errors.destinationIp ? 'true' : null">
+          <small v-if="errors.destinationIp" class="sim-tool__field-error" role="alert">{{ errors.destinationIp }}</small>
         </label>
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Destination Port') }}</span>
-          <input v-model.number="packet.destinationPort" class="sim-tool__input" type="number" min="0">
+          <input v-model.number="packet.destinationPort" class="sim-tool__input" type="number" min="1" max="65535" :aria-invalid="errors.destinationPort ? 'true' : null">
+          <small v-if="errors.destinationPort" class="sim-tool__field-error" role="alert">{{ errors.destinationPort }}</small>
         </label>
       </div>
 
@@ -132,6 +136,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import PracticumRunner from './PracticumRunner.vue'
 import natScenarios from '../../data/nat_scenarios.json'
 import { buildNatVisualization, findHairpinTranslation, simulateNat } from '../utils/natEngine.js'
+import { isIpv4, isPort } from '../utils/subnetMath.js'
 import { moveTablistFocus } from '../utils/tablistKeydown.js'
 
 export default {
@@ -163,6 +168,7 @@ export default {
         destinationPort: 443,
         protocol: 'tcp',
       },
+      errors: {},
       translation: null,
       visualization: null,
       scenarios: natScenarios,
@@ -196,7 +202,24 @@ export default {
   },
   methods: {
     moveTablistFocus,
+    /** One message per field that holds no usable address or port. */
+    packetErrors() {
+      const errors = {}
+      for (const field of ['sourceIp', 'destinationIp']) {
+        if (!isIpv4(this.packet[field])) errors[field] = t('learning', 'Bitte eine gültige IPv4-Adresse eingeben, z. B. 192.168.1.10.')
+      }
+      for (const field of ['sourcePort', 'destinationPort']) {
+        if (!isPort(this.packet[field])) errors[field] = t('learning', 'Bitte einen Port von 1 bis 65535 eingeben.')
+      }
+      return errors
+    },
     simulateCurrent() {
+      this.errors = this.packetErrors()
+      if (Object.keys(this.errors).length) {
+        this.translation = null
+        this.visualization = null
+        return
+      }
       const config = this.natType === 'static'
         ? {
           type: 'static',
@@ -254,6 +277,14 @@ export default {
 .sim-tool__stage--device {
   background: linear-gradient(135deg, rgba(88, 166, 255, 0.12), rgba(0, 230, 118, 0.08));
   box-shadow: var(--sim-glow-accent);
+}
+.sim-tool__field-error {
+  display: block;
+  margin-top: 4px;
+  /* lighter than --sim-danger, which has 3.6:1 on a hovered table row */
+  color: #ff7b72;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 .sim-tool__hint {
   padding: 0.75rem 1rem;

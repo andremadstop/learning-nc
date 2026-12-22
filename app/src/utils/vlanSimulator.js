@@ -1,3 +1,5 @@
+import { isHostInNetwork, isIpv4, parseInput } from './subnetMath.js'
+
 const RESERVED_VLANS = new Set([1002, 1003, 1004, 1005])
 const DEFAULT_ROUTER_INTERFACE = 'Gi0/0'
 
@@ -21,10 +23,35 @@ export function isValidVlanId(id) {
 	return Number.isInteger(vlanId) && vlanId >= 1 && vlanId <= 4094 && !RESERVED_VLANS.has(vlanId)
 }
 
+/**
+ * Address problems per VLAN entry, in the order of the entries. Empty fields are not reported
+ * (a new row starts empty). Codes: subnet-invalid, gateway-invalid, gateway-outside (not a host
+ * address of the VLAN's own subnet), gateway-duplicate.
+ */
+export function findVlanAddressIssues(entries) {
+	const vlans = (entries || []).map(normalizeVlanEntry)
+	const own = vlans.map((vlan) => {
+		const network = parseInput(vlan.subnet)
+		const issues = []
+		if (vlan.subnet && !network) issues.push('subnet-invalid')
+		if (vlan.gateway && !isIpv4(vlan.gateway)) issues.push('gateway-invalid')
+		else if (vlan.gateway && network && !isHostInNetwork(vlan.gateway, network.ip, network.prefix)) issues.push('gateway-outside')
+		return issues
+	})
+
+	// The VLAN the address belongs to keeps working; only the one that borrowed it is reported.
+	return vlans.map((vlan, index) => {
+		const duplicate = isIpv4(vlan.gateway)
+			&& vlans.some((other, otherIndex) => otherIndex !== index && other.gateway === vlan.gateway && own[otherIndex].length === 0)
+		return duplicate ? [...own[index], 'gateway-duplicate'] : own[index]
+	})
+}
+
 export function calculateSubinterfaces(vlans) {
+	const issues = findVlanAddressIssues(vlans)
 	return (vlans || [])
 		.map(normalizeVlanEntry)
-		.filter((vlan) => isValidVlanId(vlan.vlanId) && vlan.gateway)
+		.filter((vlan, index) => isValidVlanId(vlan.vlanId) && vlan.gateway && issues[index].length === 0)
 		.map((vlan) => ({
 			interface: DEFAULT_ROUTER_INTERFACE,
 			subinterface: `${DEFAULT_ROUTER_INTERFACE}.${vlan.vlanId}`,

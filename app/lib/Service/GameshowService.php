@@ -154,6 +154,13 @@ class GameshowService {
      */
     public function joinSession(string $code, string $userId): array {
         $session = $this->sessionMapper->findByCode($code);
+        $players = $this->playerMapper->findBySession($session->getId());
+
+        foreach ($players as $p) {
+            if ($p->getUserId() === $userId) {
+                return $this->returnToSession($session, $p);
+            }
+        }
 
         if ($session->getStatus() !== 'waiting') {
             throw new \RuntimeException('Session is no longer open for joining');
@@ -161,16 +168,7 @@ class GameshowService {
         // Joining by code checked nothing about the pool: anyone who got the code played it.
         $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId());
 
-        // Check not already joined
-        try {
-            $this->playerMapper->findBySessionAndUser($session->getId(), $userId);
-            throw new \RuntimeException('You have already joined this session');
-        } catch (DoesNotExistException $e) {
-            // Good -- player not yet in session
-        }
-
         // Check not full (count active, non-removed players)
-        $players = $this->playerMapper->findBySession($session->getId());
         $activeCount = 0;
         foreach ($players as $p) {
             if (!$p->getIsRemoved()) {
@@ -204,6 +202,31 @@ class GameshowService {
         }
 
         return $this->buildState($session, $userId);
+    }
+
+    /**
+     * The current state for a participant who joins again (reload, new login).
+     *
+     * A player the others already timed out comes back in sprint, where the missed questions
+     * cost only points; in elimination they would have sat out the questions that cost everyone
+     * else a life.
+     */
+    private function returnToSession(GameshowSession $session, GameshowPlayer $me): array {
+        $userId = $me->getUserId();
+        if (in_array($session->getStatus(), ['waiting', 'active'], true)) {
+            $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
+        }
+
+        if ($session->getStatus() === 'active' && $me->getIsRemoved()) {
+            if ($session->getMode() === 'elimination') {
+                throw new \RuntimeException('You have been removed from this session');
+            }
+            $me->setIsRemoved(false);
+            $me->setLastPoll(time());
+            $this->playerMapper->update($me);
+        }
+
+        return $this->getState($session->getCode(), $userId);
     }
 
     /**
@@ -308,8 +331,22 @@ class GameshowService {
         if ($session->getStatus() === 'active') {
             $this->assertMayPlayPool($session->getPoolId(), $userId, $session->getCourseId(), false);
         }
+        // Still in the game although away longer than the timeout: nobody polled in between, so
+        // everyone was away (two accounts in one browser, a lost connection). The others get a
+        // fresh timeout instead of being removed by the first one back.
+        $now = time();
+        $away = $me->getLastPoll() === null ? 0 : $now - (int)$me->getLastPoll();
+        if ($session->getStatus() === 'active' && !$me->getIsRemoved()
+            && $away > self::TIMEOUT_SECONDS && $away <= self::STALE_SESSION_TIMEOUT) {
+            foreach ($players as $p) {
+                if ($p !== $me && !$p->getIsRemoved()) {
+                    $p->setLastPoll($now);
+                    $this->playerMapper->update($p);
+                }
+            }
+        }
         // Update lastPoll for the current user (also keeps the session alive).
-        $me->setLastPoll(time());
+        $me->setLastPoll($now);
         $this->playerMapper->update($me);
 
         // Check for completely abandoned session (all players inactive for 5+ minutes)

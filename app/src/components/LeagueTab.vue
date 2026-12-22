@@ -68,6 +68,9 @@
         <NcNoteCard type="info">
           {{ t('learning', 'League duels use 10 questions. Champions League uses 15 questions. Minimum 4 participants.') }}
         </NcNoteCard>
+        <p class="league-note">
+          {{ t('learning', 'In der Liga spielen nur Lernende gegeneinander, die Kursleitung spielt nicht mit. Lernende sehen den vollen Namen anderer nur, wenn das Klassenbuch eingeschaltet und deren Profil dort sichtbar ist, sonst die Initialen. Die Kursleitung sieht alle Namen.') }}
+        </p>
         <div class="league-actions">
           <NcButton variant="primary" :disabled="saving || !selectedPoolId || !selectedClPoolId" @click="createSeason">
             {{ saving ? t('learning', 'Creating...') : t('learning', 'Create Season') }}
@@ -160,7 +163,7 @@
             <h5>{{ t('learning', 'Incoming Challenges') }}</h5>
             <div v-for="challenge in incomingChallenges" :key="'in-' + challenge.id" class="challenge-card">
               <strong>{{ challenge.title }}</strong>
-              <p>{{ challenge.challenger_uid }} {{ t('learning', 'challenged you') }}</p>
+              <p>{{ challenge.challenger_name }} {{ t('learning', 'challenged you') }}</p>
               <p>{{ t('learning', 'Deadline: {date}', { date: formatDateTime(challenge.deadline_at) }) }}</p>
               <div class="league-actions">
                 <NcButton
@@ -184,7 +187,7 @@
             <h5>{{ t('learning', 'Outgoing Challenges') }}</h5>
             <div v-for="challenge in outgoingChallenges" :key="'out-' + challenge.id" class="challenge-card">
               <strong>{{ challenge.title }}</strong>
-              <p>{{ t('learning', 'Opponent: {user}', { user: challenge.opponent_uid }) }}</p>
+              <p>{{ t('learning', 'Opponent: {user}', { user: challenge.opponent_name }, undefined, { escape: false, sanitize: false }) }}</p>
               <p>{{ t('learning', 'Deadline: {date}', { date: formatDateTime(challenge.deadline_at) }) }}</p>
               <div class="league-actions">
                 <NcButton
@@ -198,6 +201,10 @@
             </div>
           </div>
         </div>
+
+        <p class="league-note">
+          {{ t('learning', 'In der Liga spielen nur Lernende gegeneinander, die Kursleitung spielt nicht mit. Lernende sehen den vollen Namen anderer nur, wenn das Klassenbuch eingeschaltet und deren Profil dort sichtbar ist, sonst die Initialen. Die Kursleitung sieht alle Namen.') }}
+        </p>
 
         <!-- eight columns do not fit a phone: the table scrolls in its own region, the page does not -->
         <div class="league-table-wrap" :role="standings.length > 0 ? 'region' : null" :aria-label="standings.length > 0 ? t('learning', 'League') : null" :tabindex="standings.length > 0 ? 0 : null" data-scroll-x>
@@ -215,7 +222,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in standings" :key="row.user_id" :class="{ 'my-row': row.user_id === myUserId }">
+              <tr v-for="row in standings" :key="row.participant_ref" :class="{ 'my-row': row.is_me }">
                 <td>{{ row.rank }}</td>
                 <td>{{ row.display_name }}</td>
                 <td>{{ row.played }}</td>
@@ -228,7 +235,7 @@
                     v-if="row.can_challenge"
                     variant="primary"
                     :disabled="saving"
-                    @click="challengeOpponent(row.user_id)">
+                    @click="challengeOpponent(row.participant_ref)">
                     {{ t('learning', 'Challenge') }}
                   </NcButton>
                   <NcButton
@@ -269,9 +276,9 @@
             <div v-for="round in cl.rounds" :key="'round-' + round.round_number" class="cl-round">
               <h6>{{ round.title }}</h6>
               <div v-for="match in round.matches" :key="'match-' + match.id" class="challenge-card">
-                <p>{{ match.challenger_uid }} vs {{ match.opponent_uid }}</p>
+                <p>{{ match.challenger_name }} vs {{ match.opponent_name }}</p>
                 <p>{{ t('learning', 'Status: {status}', { status: match.status }) }}</p>
-                <p v-if="match.winner_uid">{{ t('learning', 'Winner: {user}', { user: match.winner_uid }) }}</p>
+                <p v-if="match.winner_name">{{ t('learning', 'Winner: {user}', { user: match.winner_name }, undefined, { escape: false, sanitize: false }) }}</p>
                 <div class="league-actions">
                   <NcButton
                     v-if="match.can_accept"
@@ -290,8 +297,8 @@
               </div>
             </div>
           </div>
-          <p v-if="cl.champion_uid" class="league-champion">
-            {{ t('learning', 'Champion: {user}', { user: cl.champion_uid }) }}
+          <p v-if="cl.champion_name" class="league-champion">
+            {{ t('learning', 'Champion: {user}', { user: cl.champion_name }, undefined, { escape: false, sanitize: false }) }}
           </p>
         </div>
       </template>
@@ -302,12 +309,12 @@
 <script>
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
-import { getCurrentUser } from '@nextcloud/auth'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import DuelMode from './DuelMode.vue'
+import { modeClosedMessage } from '../utils/modeGate.js'
 
 export default {
   name: 'LeagueTab',
@@ -345,10 +352,6 @@ export default {
     }
   },
   computed: {
-    myUserId() {
-      const user = getCurrentUser()
-      return user ? user.uid : ''
-    },
     normalizedPools() {
       return this.coursePools.map(pool => ({
         id: pool.pool_id ?? pool.id,
@@ -451,7 +454,7 @@ export default {
         const response = await axios.get(url)
         this.overview = response.data
       } catch (err) {
-        this.error = err.response?.data?.error || t('learning', 'Failed to load league data.')
+        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Failed to load league data.')
       } finally {
         this.loading = false
       }
@@ -468,7 +471,7 @@ export default {
         })
         this.overview = response.data
       } catch (err) {
-        this.error = err.response?.data?.error || t('learning', 'Failed to create league season.')
+        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Failed to create league season.')
       } finally {
         this.saving = false
       }
@@ -487,7 +490,7 @@ export default {
         const response = await axios.post(url, {})
         this.overview = response.data
       } catch (err) {
-        this.error = err.response?.data?.error || t('learning', 'Failed to start season.')
+        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Failed to start season.')
       } finally {
         this.saving = false
       }
@@ -506,12 +509,12 @@ export default {
         const response = await axios.post(url, {})
         this.overview = response.data
       } catch (err) {
-        this.error = err.response?.data?.error || t('learning', 'Failed to finish season.')
+        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Failed to finish season.')
       } finally {
         this.saving = false
       }
     },
-    async challengeOpponent(opponentUid) {
+    async challengeOpponent(participantRef) {
       if (!this.season) {
         return
       }
@@ -521,12 +524,12 @@ export default {
         const url = generateUrl('/apps/learning/api/courses/{courseId}/leagues/{id}/challenge/{opponentUid}', {
           courseId: this.courseId,
           id: this.season.id,
-          opponentUid,
+          opponentUid: participantRef,
         })
         const response = await axios.post(url, {})
         this.overview = response.data
       } catch (err) {
-        this.error = err.response?.data?.error || t('learning', 'Challenge could not be created.')
+        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Challenge could not be created.')
       } finally {
         this.saving = false
       }
@@ -547,7 +550,7 @@ export default {
         this.activeLeagueDuelCode = response.data.duel_code
         await this.fetchOverview()
       } catch (err) {
-        this.error = err.response?.data?.error || t('learning', 'Challenge could not be accepted.')
+        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Challenge could not be accepted.')
       } finally {
         this.saving = false
       }
@@ -606,6 +609,11 @@ export default {
   border: 1px solid var(--color-border);
   border-radius: 12px;
   background: color-mix(in srgb, var(--color-main-background) 90%, var(--color-background-dark));
+}
+
+.league-note {
+  font-size: 13px;
+  color: var(--color-text-maxcontrast);
 }
 
 .context-line {

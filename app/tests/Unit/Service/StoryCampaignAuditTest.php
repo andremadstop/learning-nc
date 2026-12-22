@@ -279,7 +279,7 @@ final class StoryCampaignAuditTest extends TestCase {
     public function testListUserProgressIncludesGraphStates(): void {
         $graph = $this->createMock(CampaignGraphService::class);
         $graph->method('listUserStates')->with('alice')->willReturn([
-            ['campaign_id' => 'ghostline_quest', 'status' => 'completed', 'act_number' => 3, 'updated_at' => 100],
+            ['campaign_id' => 'ghostline_quest', 'status' => 'completed', 'completed_before' => true, 'act_number' => 3, 'updated_at' => 100],
         ]);
         $progress = $this->createMock(StoryProgressMapper::class);
         $progress->method('findAllByUser')->willReturn([]);
@@ -290,6 +290,7 @@ final class StoryCampaignAuditTest extends TestCase {
         $this->assertSame('ghostline_quest', $rows[0]['campaign_id']);
         $this->assertSame('completed', $rows[0]['status']);
         $this->assertTrue($rows[0]['is_graph']);
+        $this->assertTrue($rows[0]['completed_before']);
         $this->assertSame('Ghostlines Schatten', $rows[0]['campaign_title']);
     }
 
@@ -337,8 +338,124 @@ final class StoryCampaignAuditTest extends TestCase {
         $this->assertSame(['in_progress', 'completed'], $updated);
 
         $this->assertSame(
-            [['campaign_id' => 'g', 'status' => 'completed', 'act_number' => 1, 'updated_at' => (int)$state->getUpdatedAt()]],
+            [['campaign_id' => 'g', 'status' => 'completed', 'completed_before' => true, 'act_number' => 1, 'updated_at' => (int)$state->getUpdatedAt()]],
             $service->listUserStates('alice')
         );
+    }
+
+    // ─── Tester finding 210: resuming and restarting a graph campaign ────────────
+
+    private const TIMED_GRAPH = [
+        'nodes' => [
+            ['id' => 'n1', 'type' => 'story', 'act' => 1, 'start' => true, 'timer_seconds' => 120],
+            ['id' => 'n2', 'type' => 'story', 'act' => 1],
+        ],
+        'edges' => [['id' => 'e1', 'from' => 'n1', 'to' => 'n2']],
+    ];
+
+    /** @param array<string, mixed> $bag */
+    private function graphState(string $status, array $bag = []): CampaignState {
+        $state = new CampaignState();
+        $state->setUserId('alice');
+        $state->setCampaignId('g');
+        $state->setGraphPosition('n1');
+        $state->setStateBagFromArray($bag + ['flags' => [], 'items' => [], 'reputation' => []]);
+        $state->setActNumber(1);
+        $state->setStatus($status);
+        $state->setCharacterClass('security');
+        $state->setScore(0);
+        return $state;
+    }
+
+    private function graphService(?CampaignState &$state): CampaignGraphService {
+        $mapper = $this->createMock(CampaignStateMapper::class);
+        $mapper->method('findByUserAndCampaign')->willReturnCallback(static function () use (&$state) {
+            return $state;
+        });
+        $mapper->method('findAllByUser')->willReturnCallback(static function () use (&$state) {
+            return $state === null ? [] : [$state];
+        });
+        $mapper->method('delete')->willReturnCallback(static function (CampaignState $s) use (&$state) {
+            $state = null;
+            return $s;
+        });
+        $store = static function (CampaignState $s) use (&$state) {
+            $state = $s;
+            return $s;
+        };
+        $mapper->method('insert')->willReturnCallback($store);
+        $mapper->method('update')->willReturnCallback($store);
+        return new CampaignGraphService(
+            $mapper,
+            $this->createMock(LoggerInterface::class),
+            $this->createMock(DauBotService::class)
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function timerBag(int $deadlineAt, bool $renewed = false): array {
+        $timer = ['started_at' => $deadlineAt - 120, 'duration_seconds' => 120, 'deadline_at' => $deadlineAt];
+        return ['timers' => ['n1' => $renewed ? $timer + ['renewed' => true] : $timer]];
+    }
+
+    public function testAFinishedCampaignStaysKnownAsFinishedWhilePlayedAgain(): void {
+        $state = $this->graphState('completed');
+        $service = $this->graphService($state);
+
+        $service->initGraphSession('alice', 'g', 'security', self::TIMED_GRAPH);
+        $row = $service->listUserStates('alice')[0];
+        $this->assertSame('in_progress', $row['status']);
+        $this->assertTrue($row['completed_before']);
+
+        $service->initGraphSession('alice', 'g', 'security', self::TIMED_GRAPH);
+        $this->assertTrue($service->listUserStates('alice')[0]['completed_before'], 'a second restart keeps it');
+    }
+
+    public function testACampaignNeverFinishedIsNotMarkedAsFinishedByARestart(): void {
+        $state = $this->graphState('in_progress');
+        $service = $this->graphService($state);
+        $service->initGraphSession('alice', 'g', 'security', self::TIMED_GRAPH);
+        $this->assertFalse($service->listUserStates('alice')[0]['completed_before']);
+    }
+
+    public function testAStartThatIsRefusedKeepsTheSavedState(): void {
+        $saved = $this->graphState('in_progress');
+        $state = $saved;
+        $graph = self::TIMED_GRAPH;
+        $graph['nodes'][0]['role_filter'] = ['architect'];
+        try {
+            $this->graphService($state)->initGraphSession('alice', 'g', 'security', $graph);
+            $this->fail('the start node is closed to this class');
+        } catch (\RuntimeException $e) {
+            $this->assertSame($saved, $state);
+        }
+    }
+
+    public function testResumingAfterABreakRenewsAnExpiredLimitOnce(): void {
+        $state = $this->graphState('in_progress', $this->timerBag(time() - 3600));
+        $service = $this->graphService($state);
+
+        $timer = $service->getGraphScene('alice', 'g', self::TIMED_GRAPH)['timer'];
+        $this->assertFalse($timer['expired']);
+        $this->assertGreaterThan(115, $timer['remaining_seconds']);
+
+        $state = $this->graphState('in_progress', $this->timerBag(time() - 3600, true));
+        $this->assertTrue($service->getGraphScene('alice', 'g', self::TIMED_GRAPH)['timer']['expired'], 'only once per node');
+    }
+
+    public function testAReloadGainsNoTime(): void {
+        $deadline = time() + 40;
+        $state = $this->graphState('in_progress', $this->timerBag($deadline));
+        $service = $this->graphService($state);
+        $this->assertSame($deadline, $service->getGraphScene('alice', 'g', self::TIMED_GRAPH)['timer']['deadline_at']);
+
+        $state = $this->graphState('in_progress', $this->timerBag(time() - 5));
+        $this->assertTrue($service->getGraphScene('alice', 'g', self::TIMED_GRAPH)['timer']['expired']);
+    }
+
+    public function testTheCoopPollDoesNotRenewTheLimit(): void {
+        $state = $this->graphState('in_progress', $this->timerBag(time() - 3600));
+        $service = $this->graphService($state);
+        $this->assertTrue($service->getGraphScene('coop:ABCD', 'g', self::TIMED_GRAPH, false)['timer']['expired']);
     }
 }

@@ -12,6 +12,8 @@ use OCA\Learning\Service\Llm\ConsentService;
 use OCA\Learning\Service\Llm\LlmConnection;
 use OCA\Learning\Service\TelosService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
+use OCA\Learning\Tests\Support\FakeQueryBuilder;
+use OCA\Learning\Tests\Support\FakeResult;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -223,5 +225,66 @@ class TelosServiceTest extends TestCase {
         $this->assertSame(['beginner' => 1], $aggregate['experience_levels']);
         $this->assertSame(2, $aggregate['onboarded'], 'onboarding is app state, not profile content');
         $this->assertSame(2, $aggregate['total']);
+    }
+
+    /**
+     * Tester finding 220: the course owner has no member row. They saw matching members, but no
+     * member ever saw them.
+     */
+    public function testCourseBuddiesIncludeTheOwner(): void {
+        $buddies = $this->buddiesOf('tom', ['anna'], 'karla', 'course');
+        $this->assertSame(['karla'], array_column($buddies['can_help_me'], 'user_id'));
+        $this->assertSame(['karla'], array_column($buddies['i_can_help'], 'user_id'));
+        $this->assertSame(['Handover'], $buddies['can_help_me'][0]['topics']);
+    }
+
+    public function testCourseBuddiesIncludeTheOwnerOfACourseWithoutOtherMembers(): void {
+        $this->assertCount(1, $this->buddiesOf('tom', [], 'karla', 'course')['can_help_me']);
+    }
+
+    public function testCourseBuddiesLeaveAPrivateOwnerOut(): void {
+        $this->assertSame(
+            ['can_help_me' => [], 'i_can_help' => []],
+            $this->buddiesOf('tom', ['anna'], 'karla', 'private')
+        );
+    }
+
+    public function testTheOwnerIsNoBuddyOfTheirOwn(): void {
+        $this->assertSame(['can_help_me' => [], 'i_can_help' => []], $this->buddiesOf('karla', [], 'karla', 'course'));
+    }
+
+    /**
+     * Tom looks for "Handover" and offers "Workshop", Karla the other way round.
+     *
+     * @param string[] $otherMembers
+     * @return array{can_help_me: list<array<string, mixed>>, i_can_help: list<array<string, mixed>>}
+     */
+    private function buddiesOf(string $userId, array $otherMembers, string $ownerId, string $ownerVisibility): array {
+        $profiles = [];
+        foreach (['tom' => ['Workshop', 'Handover', 'course'], 'karla' => ['Handover', 'Workshop', $ownerVisibility]] as $uid => [$offer, $wanted, $visibility]) {
+            $profile = $this->profile($uid, $visibility, '');
+            $profile->setHelpOffer(json_encode([$offer]));
+            $profile->setHelpWanted(json_encode([$wanted]));
+            $profiles[$uid] = $profile;
+        }
+        $mapper = $this->createMock(UserTelosMapper::class);
+        $mapper->method('findByUserIdOrNull')->willReturnCallback(static fn (string $uid) => $profiles[$uid] ?? null);
+        $mapper->method('findByUserIds')->willReturnCallback(
+            static fn (array $uids): array => array_values(array_intersect_key($profiles, array_flip($uids)))
+        );
+        $service = new TelosService(
+            $mapper,
+            $this->createMock(GeminiService::class),
+            $this->createMock(LoggerInterface::class),
+            new FakeDbConnection([
+                new FakeQueryBuilder(new FakeResult(array_map(static fn (string $uid): array => ['user_id' => $uid], $otherMembers))),
+                new FakeQueryBuilder(FakeResult::fromFetch(['instructor_id' => $ownerId])),
+            ]),
+            $this->createMock(\OCP\IUserManager::class),
+            $this->encryption,
+            $this->consent,
+            $this->connectionStore
+        );
+        return $service->getCourseBuddies($userId, 5);
     }
 }

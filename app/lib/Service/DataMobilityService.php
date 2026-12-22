@@ -10,6 +10,7 @@ use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CoursePoolMapper;
 use OCA\Learning\Db\PoolMapper;
 use OCA\Learning\Db\QuestionMapper;
+use OCA\Learning\Db\QuestionTrackMapper;
 use OCA\Learning\Db\QuestionTranslationMapper;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -41,6 +42,7 @@ class DataMobilityService {
         IUserManager $userManager,
         private ?QuestionTranslationMapper $questionTranslationMapper = null,
         private ?AnswerTranslationMapper $answerTranslationMapper = null,
+        private ?QuestionTrackMapper $questionTrackMapper = null,
     ) {
         $this->poolMapper = $poolMapper;
         $this->questionMapper = $questionMapper;
@@ -54,16 +56,27 @@ class DataMobilityService {
 
     /**
      * A pool as one pool JSON document, format PoolJsonFormat::EXPORT_FORMAT (learning-pool/2):
-     * {"_meta": {"format"}, "name", "description", handbook/chapter fields of the pool,
-     * "questions": exportPoolJson()}. What `occ learning:export-pool` and the export in the
+     * {"_meta": {"format", "omitted_images"?, "omitted_audio"?}, "name", "description",
+     * handbook/chapter fields of the pool, "questions": as exportPoolJson()}. What `occ learning:export-pool` and the export in the
      * interface write; both importers read it back (docs/import-pool-workflow.md, "Round trip").
-     * Empty pool fields are left out.
+     * Empty pool fields are left out. Images and audio are not part of the file; the two counters
+     * say how many the pool has (left out at 0), so the export and the import can name them.
      *
      * @return array<string, mixed>
      */
     public function exportPoolDocument(int $poolId): array {
         $pool = $this->poolMapper->findById($poolId);
-        $document = ['_meta' => ['format' => PoolJsonFormat::EXPORT_FORMAT], 'name' => (string)$pool->getName()];
+        $questions = $this->questionMapper->findByPoolId($poolId);
+        $meta = ['format' => PoolJsonFormat::EXPORT_FORMAT];
+        $images = count(array_filter($questions, static fn ($q): bool => (string)$q->getImagePath() !== ''));
+        if ($images > 0) {
+            $meta['omitted_images'] = $images;
+        }
+        $audio = $this->questionTrackMapper === null ? 0 : array_sum(array_map('count', $this->questionTrackMapper->fileNamesByPool($poolId)));
+        if ($audio > 0) {
+            $meta['omitted_audio'] = $audio;
+        }
+        $document = ['_meta' => $meta, 'name' => (string)$pool->getName()];
         $fields = [
             'description' => $pool->getDescription(),
             'handbook_key' => $pool->getHandbookKey(),
@@ -79,7 +92,7 @@ class DataMobilityService {
         if ($pool->getChapterOrder() !== null) {
             $document['chapter_order'] = (int)$pool->getChapterOrder();
         }
-        $document['questions'] = $this->exportPoolJson($poolId);
+        $document['questions'] = $this->exportQuestions($questions);
         return $document;
     }
 
@@ -89,9 +102,15 @@ class DataMobilityService {
      * @return array<int, array<string, mixed>>
      */
     public function exportPoolJson(int $poolId): array {
-        $pool = $this->poolMapper->findById($poolId);
-        $questions = $this->questionMapper->findByPoolId($poolId);
+        $this->poolMapper->findById($poolId); // throws for a pool that does not exist
+        return $this->exportQuestions($this->questionMapper->findByPoolId($poolId));
+    }
 
+    /**
+     * @param array<mixed> $questions Question entities in pool order
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportQuestions(array $questions): array {
         $questionIds = array_map(fn($q) => $q->getId(), $questions);
         $answersGrouped = $this->answerMapper->findByQuestions($questionIds);
         [$questionTranslations, $answerTranslations] = $this->translationsOf($questionIds, $answersGrouped);
@@ -111,7 +130,7 @@ class DataMobilityService {
                 $item['pbq_config'] = is_array($config) ? $config : [];
             }
             // Optional fields, left out when empty, in the field names of the import format
-            // (docs/import-pool-workflow.md), so the export comes back without losses.
+            // (docs/import-pool-workflow.md), so these fields come back unchanged.
             $optional = [
                 'scenario' => $question->getScenario(),
                 'explanation' => $question->getExplanation(),

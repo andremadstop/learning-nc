@@ -8,6 +8,15 @@ use OCA\Learning\Db\CampaignStateMapper;
 use Psr\Log\LoggerInterface;
 
 class CampaignGraphService {
+    /**
+     * A time limit that ran out longer ago than this counts as a break, not as a reload: the
+     * returning player gets the full limit again, once per node (see renewTimerAfterBreak).
+     */
+    private const TIMER_BREAK_SECONDS = 300;
+
+    /** State-bag marker: the player finished this campaign in an earlier run. */
+    private const COMPLETED_BEFORE_KEY = '_completed_before';
+
     private CampaignStateMapper $stateMapper;
     private LoggerInterface $logger;
     private DauBotService $dauBotService;
@@ -309,6 +318,35 @@ class CampaignGraphService {
         }
 
         return $bag;
+    }
+
+    /**
+     * Resuming after a break: a limit that ran out while the player was away starts again, but
+     * only once per node and only after a real break. A reload keeps the running deadline, and
+     * one shortly after the limit still finds it expired, so reloading gains no time.
+     *
+     * @param array<string, mixed> $node
+     * @param array<string, mixed> $stateBag
+     * @return array<string, mixed>
+     */
+    private function renewTimerAfterBreak(array $node, array $stateBag): array {
+        $nodeId = (string)($node['id'] ?? '');
+        $timer = $stateBag['timers'][$nodeId] ?? null;
+        $timerSeconds = max(0, (int)($node['timer_seconds'] ?? 0));
+        $now = time();
+        if ($timerSeconds === 0 || !is_array($timer) || !empty($timer['renewed'])
+            || $now < (int)($timer['deadline_at'] ?? 0) + self::TIMER_BREAK_SECONDS) {
+            return $stateBag;
+        }
+
+        $stateBag['timers'][$nodeId] = [
+            'started_at' => $now,
+            'duration_seconds' => $timerSeconds,
+            'deadline_at' => $now + $timerSeconds,
+            'renewed' => true,
+        ];
+
+        return $stateBag;
     }
 
     /**
@@ -746,12 +784,6 @@ class CampaignGraphService {
      * @return array{state: array<string, mixed>, node: array<string, mixed>, available_edges: list<array<string, mixed>>}
      */
     public function initGraphSession(string $userId, string $campaignId, string $characterClass, array $graph): array {
-        // Delete existing state if any
-        $existing = $this->stateMapper->findByUserAndCampaign($userId, $campaignId);
-        if ($existing !== null) {
-            $this->stateMapper->delete($existing);
-        }
-
         $startNodeId = $this->getStartNodeId($graph);
         $startNode = $this->findNode($graph, $startNodeId);
         $this->assertNodeAccessible($startNode, $characterClass);
@@ -769,6 +801,16 @@ class CampaignGraphService {
         }
         $bag = $this->initializeNodeRuntimeState($startNode, $bag);
         $bag['_visited_nodes'] = [$startNodeId];
+
+        // Replace an existing state only once the new one is ready. A finished campaign stays
+        // known as finished while it is played again.
+        $existing = $this->stateMapper->findByUserAndCampaign($userId, $campaignId);
+        if ($existing !== null) {
+            if ($this->wasCompleted($existing)) {
+                $bag[self::COMPLETED_BEFORE_KEY] = true;
+            }
+            $this->stateMapper->delete($existing);
+        }
 
         $now = time();
         $state = new CampaignState();
@@ -792,11 +834,14 @@ class CampaignGraphService {
     /**
      * Get the current graph scene for a user+campaign.
      *
+     * $returning: a player comes back to the scene (see renewTimerAfterBreak). False for the
+     * coop poll, which asks every few seconds and must not move the shared deadline.
+     *
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} $graph
      * @return array{state: array<string, mixed>, node: array<string, mixed>, available_edges: list<array<string, mixed>>}
      * @throws \RuntimeException if no state found
      */
-    public function getGraphScene(string $userId, string $campaignId, array $graph): array {
+    public function getGraphScene(string $userId, string $campaignId, array $graph, bool $returning = true): array {
         $state = $this->stateMapper->findByUserAndCampaign($userId, $campaignId);
         if ($state === null) {
             throw new \RuntimeException("No campaign state found for user {$userId}, campaign {$campaignId}");
@@ -806,6 +851,9 @@ class CampaignGraphService {
         $currentNode = $this->findNode($graph, $state->getGraphPosition());
         $this->assertNodeAccessible($currentNode, $state->getCharacterClass());
         $preparedBag = $this->initializeNodeRuntimeState($currentNode, $currentBag);
+        if ($returning) {
+            $preparedBag = $this->renewTimerAfterBreak($currentNode, $preparedBag);
+        }
 
         if ($preparedBag !== $currentBag) {
             $state->setStateBagFromArray($preparedBag);
@@ -833,9 +881,9 @@ class CampaignGraphService {
 
     /**
      * The user's graph campaigns: started ('in_progress') or ended on an ending node
-     * ('completed'), for the campaign list.
+     * ('completed'), for the campaign list. completed_before: finished in this or an earlier run.
      *
-     * @return list<array{campaign_id: string, status: string, act_number: int, updated_at: int}>
+     * @return list<array{campaign_id: string, status: string, completed_before: bool, act_number: int, updated_at: int}>
      */
     public function listUserStates(string $userId): array {
         $rows = [];
@@ -843,11 +891,17 @@ class CampaignGraphService {
             $rows[] = [
                 'campaign_id' => (string)$state->getCampaignId(),
                 'status' => (string)$state->getStatus(),
+                'completed_before' => $this->wasCompleted($state),
                 'act_number' => (int)$state->getActNumber(),
                 'updated_at' => (int)$state->getUpdatedAt(),
             ];
         }
         return $rows;
+    }
+
+    private function wasCompleted(CampaignState $state): bool {
+        return $state->getStatus() === 'completed'
+            || !empty($state->getStateBagDecoded()[self::COMPLETED_BEFORE_KEY]);
     }
 
     /**

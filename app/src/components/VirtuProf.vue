@@ -1736,7 +1736,6 @@ export default {
     },
     mapInviteCard(invite) {
       const isIncoming = invite.direction === 'incoming'
-      const partnerUid = isIncoming ? invite.inviter_uid : invite.invitee_uid
       const itemActions = []
 
       if (invite.can_accept) {
@@ -1763,8 +1762,8 @@ export default {
         status: invite.status,
         statusLabel: this.vt(this.inviteStatusLabel(invite)),
         title: isIncoming
-          ? this.vt('Challenge from {user}', { user: partnerUid })
-          : this.vt('Challenge to {user}', { user: partnerUid }),
+          ? this.vt('Challenge from {user}', { user: invite.partner_name })
+          : this.vt('Challenge to {user}', { user: invite.partner_name }),
         subtitle: this.vt('Pool: {pool}', { pool: invite.pool_name || ('#' + invite.pool_id) }),
         updatedAt: invite.updated_at || invite.created_at,
         message: invite.can_open_duel

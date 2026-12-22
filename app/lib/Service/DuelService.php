@@ -95,13 +95,14 @@ class DuelService {
         return $this->buildState($session, $userId);
     }
 
-    public function createInvite(?int $poolId, string $userId, string $inviteeUid, int $numQuestions, int $courseId): array {
+    /** @param string $inviteeRef the participant_ref of getInviteCandidates(); a login id is not accepted */
+    public function createInvite(?int $poolId, string $userId, string $inviteeRef, int $numQuestions, int $courseId): array {
+        $this->courseService->findById($courseId, $userId);
+        $inviteeUid = $this->resolveInvitee($courseId, $inviteeRef);
         if ($inviteeUid === $userId) {
             throw new \RuntimeException('You cannot invite yourself');
         }
 
-        $this->courseService->findById($courseId, $userId);
-        $this->assertInviteeIsEligible($courseId, $inviteeUid);
         $this->assertNoActiveInvite($courseId, $userId, $inviteeUid);
 
         // Resolve pool: if not specified, pick first available pool in course
@@ -165,11 +166,15 @@ class DuelService {
     public function joinDuel(string $code, string $userId): array {
         $session = $this->sessionMapper->findByCode($code);
 
+        if ($this->mayReturn($session, $userId)) {
+            // getState() refuses an active duel during an exam or after losing the pool
+            return $this->getState($session->getCode(), $userId);
+        }
+        if ($session->getStatus() === 'invited' && $session->getOpponentUid() === $userId) {
+            throw new \RuntimeException('Please accept the duel invitation first');
+        }
         if ($session->getStatus() !== 'waiting') {
             throw new \RuntimeException('Duel is no longer open for joining');
-        }
-        if ($session->getCreatorUid() === $userId) {
-            throw new \RuntimeException('You created this duel, you cannot join it as opponent');
         }
         if ($session->getOpponentUid() !== null) {
             throw new \RuntimeException('Duel already has an opponent');
@@ -231,7 +236,9 @@ class DuelService {
 
         // Update last poll timestamp
         $now = time();
-        if ($session->getCreatorUid() === $userId) {
+        $isCreator = $session->getCreatorUid() === $userId;
+        $myLastPoll = $isCreator ? $session->getCreatorLastPoll() : $session->getOpponentLastPoll();
+        if ($isCreator) {
             $session->setCreatorLastPoll($now);
         } else {
             $session->setOpponentLastPoll($now);
@@ -240,11 +247,20 @@ class DuelService {
         // Check for abandoned opponent
         if (in_array($session->getStatus(), ['ready', 'active'], true)) {
             $cutoff = $now - self::TIMEOUT_SECONDS;
-            $otherLastPoll = $session->getCreatorUid() === $userId
+            $otherLastPoll = $isCreator
                 ? $session->getOpponentLastPoll()
                 : $session->getCreatorLastPoll();
 
-            if ($otherLastPoll !== null && $otherLastPoll < $cutoff) {
+            if ($otherLastPoll !== null && $otherLastPoll < $cutoff
+                && $myLastPoll !== null && $myLastPoll < $cutoff) {
+                // Both were away (two accounts in one browser, a lost connection): the first one
+                // back does not win by forfeit, the other gets a fresh timeout.
+                if ($isCreator) {
+                    $session->setOpponentLastPoll($now);
+                } else {
+                    $session->setCreatorLastPoll($now);
+                }
+            } elseif ($otherLastPoll !== null && $otherLastPoll < $cutoff) {
                 // Other player timed out — current player wins by forfeit
                 $session->setStatus('expired');
                 if ($session->getCreatorUid() === $userId) {
@@ -489,7 +505,7 @@ class DuelService {
         $this->courseService->findById($courseId, $userId);
 
         $qb = $this->db->getQueryBuilder();
-        $qb->select('user_id')
+        $qb->select('id', 'user_id')
             ->from('learning_course_members')
             ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->eq('role', $qb->createNamedParameter('student')))
@@ -499,14 +515,19 @@ class DuelService {
         $result = $qb->executeQuery();
         $users = [];
         while ($row = $result->fetch()) {
-            $users[] = [
-                'user_id' => (string)$row['user_id'],
-                'display_name' => (string)$row['user_id'],
-            ];
+            $users[(int)$row['id']] = (string)$row['user_id'];
         }
         $result->closeCursor();
 
-        return $users;
+        // The membership row stands for the account, the name follows the rule of the leaderboard.
+        $names = $this->leagueService->playerNames($courseId, null, array_values($users), $userId);
+        $candidates = [];
+        foreach ($users as $memberId => $uid) {
+            $candidates[] = ['participant_ref' => (string)$memberId, 'display_name' => $names[$uid] ?? '?'];
+        }
+        usort($candidates, static fn (array $a, array $b): int => strcasecmp($a['display_name'], $b['display_name']));
+
+        return $candidates;
     }
 
     // ---------- Private helpers ----------
@@ -566,6 +587,19 @@ class DuelService {
         if ($session->getCreatorUid() !== $userId && $session->getOpponentUid() !== $userId) {
             throw new \RuntimeException('You are not a participant in this duel');
         }
+    }
+
+    /**
+     * Whether joining by code brings $userId back into a duel they already play. An invited
+     * opponent still has to accept first, and a declined or canceled duel stays closed.
+     */
+    private function mayReturn(DuelSession $session, string $userId): bool {
+        $status = $session->getStatus();
+        if ($session->getCreatorUid() === $userId) {
+            return !in_array($status, ['declined', 'canceled'], true);
+        }
+        return $session->getOpponentUid() === $userId
+            && in_array($status, ['ready', 'active', 'finished', 'expired'], true);
     }
 
     private function checkStaleSession(DuelSession $session): DuelSession {
@@ -775,18 +809,28 @@ class DuelService {
         $status = $session->getStatus();
 
         $currentQuestion = null;
+        // Lets a returning player's client show "waiting" instead of offering the question again.
+        $myAnswered = false;
         if ($status === 'active' && $currentIndex < count($questionIds)) {
             $questionId = $questionIds[$currentIndex];
             $currentQuestion = $this->questionService->loadQuestionForGame((int)$questionId, $lang);
+            foreach ($this->answerMapper->findByDuelAndQuestion((int)$session->getId(), $currentIndex) as $answer) {
+                $myAnswered = $myAnswered || $answer->getPlayerUid() === $userId;
+            }
         }
 
         $myRole = $session->getCreatorUid() === $userId ? 'creator' : 'opponent';
 
+        $creatorUid = (string)$session->getCreatorUid();
+        $opponentUid = (string)($session->getOpponentUid() ?? '');
+        $names = $this->playerNames($session, $userId);
+
         $state = [
             'code' => $session->getCode(),
             'status' => $status,
-            'creator_uid' => $session->getCreatorUid(),
-            'opponent_uid' => $session->getOpponentUid(),
+            // No login ids: they would name the person the standings only show by initials.
+            'creator_name' => $names[$creatorUid] ?? '?',
+            'opponent_name' => $opponentUid !== '' ? ($names[$opponentUid] ?? '?') : null,
             'creator_score' => $session->getCreatorScore(),
             'opponent_score' => $session->getOpponentScore(),
             'creator_ready' => (bool)$session->getCreatorReady(),
@@ -794,6 +838,7 @@ class DuelService {
             'current_question_index' => $currentIndex,
             'total_questions' => count($questionIds),
             'current_question' => $currentQuestion,
+            'my_answered' => $myAnswered,
             'my_role' => $myRole,
         ];
 
@@ -805,6 +850,18 @@ class DuelService {
         }
 
         return $state;
+    }
+
+    /** @return array<array-key, string> user id => name as $viewerUid may see it */
+    private function playerNames(DuelSession $session, string $viewerUid): array {
+        $courseId = $session->getCourseId();
+        $seasonId = $session->getLeagueSeasonId();
+        return $this->leagueService->playerNames(
+            $courseId !== null ? (int)$courseId : null,
+            $seasonId !== null ? (int)$seasonId : null,
+            array_values(array_filter([(string)$session->getCreatorUid(), (string)$session->getOpponentUid()], static fn (string $uid): bool => $uid !== '')),
+            $viewerUid
+        );
     }
 
     private function findPendingRematch(DuelSession $session): ?string {
@@ -835,6 +892,8 @@ class DuelService {
         $direction = $invite->getInviteeUid() === $viewerUid ? 'incoming' : 'outgoing';
         $sessionStatus = (string)$session->getStatus();
         $poolName = $this->loadPoolName((int)$invite->getPoolId());
+        $partnerUid = (string)($direction === 'incoming' ? $invite->getInviterUid() : $invite->getInviteeUid());
+        $names = $this->leagueService->playerNames((int)$invite->getCourseId(), null, [$partnerUid], $viewerUid);
 
         return [
             'id' => (int)$invite->getId(),
@@ -843,8 +902,7 @@ class DuelService {
             'course_id' => (int)$invite->getCourseId(),
             'pool_id' => (int)$invite->getPoolId(),
             'pool_name' => $poolName,
-            'inviter_uid' => (string)$invite->getInviterUid(),
-            'invitee_uid' => (string)$invite->getInviteeUid(),
+            'partner_name' => $names[$partnerUid] ?? '?',
             'status' => (string)$invite->getStatus(),
             'session_status' => $sessionStatus,
             'direction' => $direction,
@@ -858,12 +916,17 @@ class DuelService {
         ];
     }
 
-    private function assertInviteeIsEligible(int $courseId, string $inviteeUid): void {
+    /** The login id behind a participant_ref, only for learners of this course. */
+    private function resolveInvitee(int $courseId, string $inviteeRef): string {
+        if (!ctype_digit($inviteeRef) || strlen($inviteeRef) > 18) {
+            throw new \RuntimeException('Selected opponent is not available for course duels');
+        }
+
         $qb = $this->db->getQueryBuilder();
         $qb->select('user_id')
             ->from('learning_course_members')
             ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($inviteeUid)))
+            ->andWhere($qb->expr()->eq('id', $qb->createNamedParameter((int)$inviteeRef, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->eq('role', $qb->createNamedParameter('student')))
             ->setMaxResults(1);
 
@@ -874,6 +937,7 @@ class DuelService {
         if ($row === false) {
             throw new \RuntimeException('Selected opponent is not available for course duels');
         }
+        return (string)$row['user_id'];
     }
 
     private function assertNoActiveInvite(int $courseId, string $userId, string $inviteeUid): void {

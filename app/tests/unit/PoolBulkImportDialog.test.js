@@ -137,6 +137,17 @@ describe('PoolBulkImportDialog: dry run → preview → import (GitHub #34)', ()
 		expect(Object.keys(body).sort()).toEqual(['dry_run', 'file_name', 'jsonData'])
 	})
 
+	it('question warnings do not push the warning about a pool out of sight', async () => {
+		await mountDialog()
+		await paste(FILE)
+		axios.post.mockResolvedValueOnce({ status: 200, data: { ...DRY_RUN, pools: [
+			{ index: 1, name: 'A', questions_total: 6, importable: 6, errors: [], warnings: [1, 2, 3, 4, 5, 6].map((n) => `Q${n}: note`), pool_warnings: 0 },
+			{ index: 2, name: 'B', questions_total: 1, importable: 1, errors: [], warnings: ['same name', 'Q1: note'], pool_warnings: 1 },
+		] } })
+		await click(button('.pool-import__check'))
+		expect([...host.querySelectorAll('.pool-import__warnings li')].map((li) => li.textContent)).toEqual(['same name'])
+	})
+
 	it('the preview shows only what the dry run answered: names, importable/total, errors and warnings collapsed', async () => {
 		await mountDialog()
 		await paste(FILE)
@@ -144,7 +155,7 @@ describe('PoolBulkImportDialog: dry run → preview → import (GitHub #34)', ()
 		await click(button('.pool-import__check'))
 
 		expect(vm.step).toBe('preview')
-		expect(host.querySelector('.pool-import__summary').textContent).toContain('2 of 3 questions can be imported, in 3 pools')
+		expect(host.querySelector('.pool-import__summary').textContent).toBe('Importierbare Fragen: 2 von 3 · Pools: 3')
 		expect(document.activeElement).toBe(host.querySelector('.pool-import__summary')) // focus follows the step
 		const rows = [...host.querySelectorAll('.pool-import__row')]
 		expect(rows).toHaveLength(3)
@@ -164,6 +175,31 @@ describe('PoolBulkImportDialog: dry run → preview → import (GitHub #34)', ()
 
 		// The count on the button is the server's, not a client rule about which pools pass.
 		expect(button('.pool-import__import').textContent.trim()).toBe('Import pools (3)')
+	})
+
+	it('shows the warnings of the dry run in the open, at most five of them', async () => {
+		const withWarnings = (warnings) => ({ ...DRY_RUN, pools: [{ ...DRY_RUN.pools[0], errors: [], warnings }, { ...DRY_RUN.pools[1], warnings: ['last'] }] })
+		await mountDialog()
+		await paste(FILE)
+		axios.post.mockResolvedValueOnce({ status: 200, data: withWarnings(['Bilder: 2 · Tonspuren: 0.', 'Same name']) })
+		await click(button('.pool-import__check'))
+
+		const card = host.querySelector('.pool-import__warnings')
+		expect(card.dataset.type).toBe('warning')
+		expect([...card.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Bilder: 2 · Tonspuren: 0.', 'Same name', 'last'])
+		expect(card.querySelector('p')).toBeNull()
+		expect(button('.pool-import__import').disabled).toBe(false) // a warning, not a refusal
+
+		await click(buttonByText('Back'))
+		axios.post.mockResolvedValueOnce({ status: 200, data: withWarnings(['1', '2', '3', '4', '5', '6']) })
+		await click(button('.pool-import__check'))
+		expect(host.querySelectorAll('.pool-import__warnings li')).toHaveLength(5)
+		expect(host.querySelector('.pool-import__warnings p').textContent).toContain('Weitere Hinweise: 2.')
+
+		await click(buttonByText('Back'))
+		axios.post.mockResolvedValueOnce({ status: 200, data: { ...DRY_RUN, pools: [DRY_RUN.pools[0]] } })
+		await click(button('.pool-import__check'))
+		expect(host.querySelector('.pool-import__warnings')).toBeNull()
 	})
 
 	it('the import sends the previewed request with dry_run false, shows the result per pool and reloads the list', async () => {

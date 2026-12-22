@@ -376,6 +376,55 @@ class CoopServiceTest extends TestCase {
         $this->assertSame('aborted', $session->getStatus());
     }
 
+    /** Tester finding 211: a participant who signs in again gets back into the running story. */
+    public function testJoiningARunningSessionBringsAParticipantBack(): void {
+        [$service, $alice] = $this->runningSession();
+
+        $first = $service->joinSession('back1234', 'alice', 'helpdesk');
+        $second = $service->joinSession('BACK1234', 'alice', 'helpdesk');
+
+        foreach ([$first, $second] as $payload) {
+            $this->assertSame('playing', $payload['session']['status']);
+            $this->assertSame('scene-2', $payload['scene']['id']);
+            $this->assertCount(2, $payload['players']);
+        }
+        $this->assertSame('security', $alice->getCharacterId(), 'the character of the running story stays');
+    }
+
+    public function testJoiningARunningSessionIsRefusedForOthers(): void {
+        [$service] = $this->runningSession();
+        $this->expectExceptionMessage('Session is no longer open for joining');
+        $service->joinSession('BACK1234', 'mallory', 'helpdesk');
+    }
+
+    /** @return array{0: CoopService, 1: CoopPlayer} */
+    private function runningSession(): array {
+        $session = $this->makeSession(67, 'BACK1234', 'playing', 'scene-2', 'alice');
+        $alice = $this->makePlayer(67, 'alice', 'Alice', 'security', true, true);
+        $bob = $this->makePlayer(67, 'bob', 'Bob', 'helpdesk', false, true);
+
+        $sessionMapper = $this->createMock(CoopSessionMapper::class);
+        $sessionMapper->method('findByCode')->with('BACK1234')->willReturn($session);
+        $sessionMapper->method('findById')->willReturn($session);
+        $sessionMapper->method('update')->willReturnArgument(0);
+        $playerMapper = $this->createMock(CoopPlayerMapper::class);
+        $playerMapper->method('findBySessionAndUser')->willReturn($alice);
+        $playerMapper->method('findBySession')->willReturn([$alice, $bob]);
+        $playerMapper->expects($this->never())->method('insert');
+        $storyEngineService = $this->createMock(StoryEngineService::class);
+        // false: the shared deadline is not renewed by a poll or a return
+        $storyEngineService->method('getGraphScene')
+            ->with('coop:BACK1234', 'der_grosse_ausfall', false)
+            ->willReturn($this->makeGraphState('scene-2'));
+
+        return [$this->createService(
+            db: new FakeDbConnection(),
+            sessionMapper: $sessionMapper,
+            playerMapper: $playerMapper,
+            storyEngineService: $storyEngineService
+        ), $alice];
+    }
+
     /**
      * @return array<string, mixed>
      */

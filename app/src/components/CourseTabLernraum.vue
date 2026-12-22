@@ -1,6 +1,25 @@
 <template>
 	<div class="course-tab-lernraum">
-		<div v-if="!isNotice || visibleSubTabs.length > 1" class="lernraum-subnav" role="tablist" @keydown="moveTablistFocus" :aria-label="t('learning', 'Lernraum Bereiche')">
+		<!-- A learner whose course offers nothing here got a blank page. The required content decides
+			whether there is a materials tab, so this waits for it, and a failed load says so. -->
+		<div v-if="nothingOffered" class="lernraum-empty">
+			<NcLoadingIcon v-if="!videosLoaded" :size="32" />
+			<NcNoteCard v-else-if="videosLoadFailed" type="error" data-test="lernraum-load-failed">
+				<p>{{ t('learning', 'Der Lernraum konnte nicht vollständig geladen werden.') }}</p>
+				<NcButton variant="secondary" @click="fetchCourseVideos">
+					{{ t('learning', 'Erneut versuchen') }}
+				</NcButton>
+			</NcNoteCard>
+			<div v-else data-test="lernraum-nothing-offered">
+				<NcEmptyContent :name="t('learning', 'Noch keine Lernangebote')">
+					<template #description>
+						{{ t('learning', 'Deine Kursleitung hat in diesem Kurs noch keine Lernangebote freigegeben. Schau später noch einmal vorbei.') }}
+					</template>
+				</NcEmptyContent>
+			</div>
+		</div>
+
+		<div v-if="visibleSubTabs.length > (isNotice ? 1 : 0)" class="lernraum-subnav" role="tablist" @keydown="moveTablistFocus" :aria-label="t('learning', 'Lernraum Bereiche')">
 			<button
 				v-for="tab in visibleSubTabs"
 				:key="tab.id"
@@ -292,7 +311,7 @@
 						:class="{ 'sim-nav__item--active': activeToolId === tool.id }"
 						role="tab"
 						:aria-selected="activeToolId === tool.id ? 'true' : 'false'"
-						@click="activeToolId = tool.id">
+						@click="selectTool(tool.id)">
 						<span class="sim-nav__icon" aria-hidden="true">{{ tool.icon }}</span>
 						<span class="sim-nav__label">{{ tool.shortLabel }}</span>
 					</button>
@@ -993,6 +1012,7 @@ export default {
 			// GitHub #86: an "Open" click whose recorded open is not read back yet
 			documentOpenPending: false,
 			videosLoaded: false,
+			videosLoadFailed: false,
 			// GitHub #75: bumped when the "Required" column changed, so the settings reload
 			requiredReloadKey: 0,
 			// Course type "notice": the instructors' view of the notice (NoticeService::managerView)
@@ -1045,6 +1065,10 @@ export default {
 				hasVideos: this.courseVideos.length > 0,
 				aiEnabled: this.aiEnabled,
 			}).map((id) => ({ id, label: labels[id] }))
+		},
+		/** The learner's Lernraum has no area at all (every mode, the material and the tools are off). */
+		nothingOffered() {
+			return !this.isInstructor && this.visibleSubTabs.length === 0
 		},
 		selectedLearningPoolQuestionCount() {
 			if (!this.selectedLearningPool) {
@@ -1314,6 +1338,9 @@ export default {
 	},
 
 	watch: {
+		$route() {
+			this.syncToolWithRoute()
+		},
 		needsMyNotice: {
 			immediate: true,
 			handler(needed) {
@@ -1380,6 +1407,7 @@ export default {
 		},
 		courseToolTabs() {
 			this.ensureActiveToolVisible()
+			this.syncToolWithRoute()
 		},
 		// Entering a certified course's Exam tab (also via deep link or leaving the instructor's
 		// student view toggle) reads the certificate state once; returning from an exam is onExamBack.
@@ -1501,6 +1529,8 @@ export default {
 			// with covered_pct/completed — WITHOUT the instructor file path (video_ref), which
 			// is DSGVO/IDOR-sensitive and only ever served by content_id via the stream endpoint.
 			// Vimeo / YouTube rows carry the provider's public video id as embed_id instead.
+			this.videosLoaded = false
+			this.videosLoadFailed = false
 			try {
 				const url = generateUrl('/apps/learning/api/video-progress/course/{courseId}', { courseId: this.courseId })
 				const response = await axios.get(url)
@@ -1519,6 +1549,7 @@ export default {
 			} catch (e) {
 				// 403 (instructor-gated read) / any error → no Pflichtinhalte tab.
 				this.courseVideos = []
+				this.videosLoadFailed = e?.response?.status !== 403
 			} finally {
 				this.videosLoaded = true
 				// CourseDetail routes the Pflichtinhalte leaf only while it exists.
@@ -1729,6 +1760,7 @@ export default {
 			}
 			if (resolvedTab === 'tools') {
 				this.ensureActiveToolVisible()
+				this.syncToolWithRoute()
 			}
 			if (resolvedTab === 'curriculum' && this.isInstructor) {
 				this.fetchCurriculumScope()
@@ -1755,6 +1787,39 @@ export default {
 				this.$emit('mode-activated', tabId)
 			}
 			this.$emit('guide', tabId)
+		},
+		selectTool(toolId) {
+			this.activeToolId = toolId
+			this.writeToolToRoute()
+		},
+		/**
+		 * The chosen tool is part of the address (?tool=), so a reload or a bookmark opens it again.
+		 * Only a tool this course offers is taken from there; anything else is corrected.
+		 */
+		syncToolWithRoute() {
+			const route = this.$route
+			if (this.currentSubTab !== 'tools' || this.courseToolTabs.length === 0
+				|| Number(route?.params?.id || 0) !== Number(this.courseId)) {
+				return
+			}
+			const requested = route.query?.tool
+			if (this.courseToolTabs.some((tool) => tool.id === requested)) {
+				this.activeToolId = requested
+			} else if (route.params.tab === 'tools') {
+				this.writeToolToRoute()
+			}
+		},
+		/** replace, not push: switching tools adds no steps to the browser's back button. */
+		writeToolToRoute() {
+			if (!this.$router || !this.activeToolId || this.$route?.query?.tool === this.activeToolId) {
+				return
+			}
+			const navigation = this.$router.replace({
+				name: 'course-tab',
+				params: { id: String(this.courseId), tab: 'tools' },
+				query: { ...this.$route?.query, tool: this.activeToolId },
+			})
+			navigation?.catch?.(() => {})
 		},
 		openCourseTool(toolId) {
 			this.ensureActiveToolVisible()
@@ -2145,6 +2210,10 @@ export default {
 	display: flex;
 	flex-direction: column;
 	gap: 20px;
+}
+
+.lernraum-empty {
+	padding-block: 24px;
 }
 
 .lernraum-subnav {

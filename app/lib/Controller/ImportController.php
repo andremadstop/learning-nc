@@ -1083,6 +1083,10 @@ class ImportController extends Controller {
         $imported = 0;
         $errors = [];
         $warnings = [];
+        $omittedMedia = PoolBulkImportService::omittedMediaWarning($fileMeta, $this->l10n);
+        if ($omittedMedia !== null) {
+            $warnings[] = $omittedMedia;
+        }
         $isExport = PoolJsonFormat::isExport($fileMeta);
         $ignoredPoolFields = $isExport ? self::poolFieldsIn($poolObject) : [];
         if ($ignoredPoolFields !== []) {

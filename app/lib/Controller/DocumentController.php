@@ -190,7 +190,8 @@ class DocumentController extends Controller {
             $forInstructor = $this->courseService->canManageCourse($courseId, $this->userId);
             return new DataResponse([
                 'documents' => $this->documentService->listDocuments($courseId, $forInstructor),
-                'can_manage_files' => $course->getInstructorId() === $this->userId,
+                // The owner's files, and the actions on them also ask for the instructor role.
+                'can_manage_files' => $course->getInstructorId() === $this->userId && $this->roleService->isInstructor($this->userId),
                 'pdf_text_extraction' => $this->documentService->isPdfTextExtractionAvailable(),
             ]);
         } catch (\Exception $e) {

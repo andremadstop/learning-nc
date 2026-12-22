@@ -1,4 +1,6 @@
-/* Practicum Sessions — Guided practice UI */
+/* Practicum Sessions — Guided practice UI.
+   It sits inside the simulators, which are dark in every theme: colours come from --sim-* only,
+   never from the theme-dependent --lnc-* pairs. */
 
 /* ===== Session Selection ===== */
 .practicum-select {
@@ -12,27 +14,27 @@
   flex-direction: column;
   gap: var(--lnc-space-xs);
   padding: var(--lnc-space-lg);
-  border: 1px solid var(--lnc-border);
+  border: 1px solid var(--sim-border);
   border-radius: var(--lnc-radius-md);
-  background: var(--lnc-bg);
+  background: var(--sim-bg);
   cursor: pointer;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
 .practicum-select__card:hover {
-  border-color: var(--lnc-primary);
-  box-shadow: var(--lnc-shadow-glow);
+  border-color: var(--sim-accent);
+  box-shadow: var(--sim-glow-accent);
 }
 
 .practicum-select__title {
   font-weight: 600;
   font-size: 1rem;
-  color: var(--lnc-text);
+  color: var(--sim-text);
 }
 
 .practicum-select__desc {
   font-size: 0.875rem;
-  color: var(--lnc-text-secondary);
+  color: var(--sim-text-muted);
 }
 
 .practicum-select__meta {
@@ -40,7 +42,7 @@
   align-items: center;
   gap: var(--lnc-space-sm);
   font-size: 0.75rem;
-  color: var(--lnc-text-muted);
+  color: var(--sim-text-muted);
 }
 
 .practicum-select__badge {
@@ -49,7 +51,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(88, 166, 255, 0.12);
-  color: var(--lnc-cyan);
+  color: var(--sim-accent);
   font-size: 0.75rem;
   font-weight: 500;
 }
@@ -62,7 +64,7 @@
   padding: var(--lnc-space-sm) var(--lnc-space-md);
   border-radius: var(--lnc-radius-sm);
   background: rgba(0, 230, 118, 0.08);
-  color: var(--lnc-green);
+  color: var(--sim-success);
   font-size: 0.8125rem;
   font-weight: 500;
 }
@@ -85,25 +87,25 @@
 .practicum-topbar__title {
   font-weight: 600;
   font-size: 0.9375rem;
-  color: var(--lnc-text);
+  color: var(--sim-text);
 }
 
 .practicum-topbar__step {
   font-size: 0.8125rem;
-  color: var(--lnc-text-secondary);
+  color: var(--sim-text-muted);
   white-space: nowrap;
 }
 
 .practicum-topbar__progress {
   height: 3px;
-  background: var(--lnc-border);
+  background: var(--sim-border);
   border-radius: 2px;
   overflow: hidden;
 }
 
 .practicum-topbar__progress-fill {
   height: 100%;
-  background: var(--lnc-primary);
+  background: var(--sim-accent);
   border-radius: 2px;
   transition: width 0.3s ease;
 }
@@ -112,7 +114,7 @@
 .practicum-context {
   padding: var(--lnc-space-md) var(--lnc-space-lg);
   margin-bottom: var(--lnc-space-md);
-  border-left: 3px solid var(--lnc-cyan);
+  border-left: 3px solid var(--sim-accent);
   border-radius: var(--lnc-radius-sm);
   background: rgba(88, 166, 255, 0.06);
 }
@@ -128,14 +130,14 @@
 .practicum-context__label {
   font-weight: 600;
   font-size: 0.8125rem;
-  color: var(--lnc-cyan);
+  color: var(--sim-accent);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .practicum-context__toggle {
   font-size: 0.75rem;
-  color: var(--lnc-text-muted);
+  color: var(--sim-text-muted);
 }
 
 .practicum-context__body {
@@ -144,14 +146,14 @@
 
 .practicum-context__text {
   font-size: 0.875rem;
-  color: var(--lnc-text);
+  color: var(--sim-text);
   line-height: 1.5;
   margin: 0 0 var(--lnc-space-sm) 0;
 }
 
 .practicum-context__explanation {
   font-size: 0.8125rem;
-  color: var(--lnc-text-secondary);
+  color: var(--sim-text-muted);
   line-height: 1.5;
   margin: 0;
   padding-top: var(--lnc-space-xs);
@@ -176,20 +178,20 @@
 .practicum-transition__result {
   font-size: 1rem;
   font-weight: 600;
-  color: var(--lnc-text);
+  color: var(--sim-text);
 }
 
 .practicum-transition__result--pass {
-  color: var(--lnc-green);
+  color: var(--sim-success);
 }
 
 .practicum-transition__result--fail {
-  color: var(--lnc-danger);
+  color: var(--sim-danger);
 }
 
 .practicum-transition__next {
   font-size: 0.875rem;
-  color: var(--lnc-text-secondary);
+  color: var(--sim-text-muted);
 }
 
 /* ===== Summary Screen ===== */
@@ -205,13 +207,13 @@
 .practicum-summary__title {
   font-size: 1.125rem;
   font-weight: 600;
-  color: var(--lnc-text);
+  color: var(--sim-text);
 }
 
 .practicum-summary__score {
   font-size: 2rem;
   font-weight: 700;
-  color: var(--lnc-primary);
+  color: var(--sim-accent);
 }
 
 .practicum-summary__steps {
@@ -228,7 +230,8 @@
   gap: var(--lnc-space-sm);
   padding: var(--lnc-space-sm) var(--lnc-space-md);
   border-radius: var(--lnc-radius-sm);
-  background: var(--lnc-bg);
+  background: var(--sim-bg);
+  color: var(--sim-text);
   font-size: 0.875rem;
 }
 
@@ -239,11 +242,11 @@
 }
 
 .practicum-summary__step-icon--pass {
-  color: var(--lnc-green);
+  color: var(--sim-success);
 }
 
 .practicum-summary__step-icon--fail {
-  color: var(--lnc-danger);
+  color: var(--sim-danger);
 }
 
 .practicum-summary__actions {
@@ -252,29 +255,35 @@
   margin-top: var(--lnc-space-md);
 }
 
-.practicum-summary__btn {
+/* Doubled class: Nextcloud core styles every plain button, on hover and focus with (0,2,1). */
+.practicum-summary__btn.practicum-summary__btn {
   padding: var(--lnc-space-sm) var(--lnc-space-xl);
-  border: 1px solid var(--lnc-border);
+  border: 1px solid var(--sim-border);
   border-radius: var(--lnc-radius-sm);
   background: transparent;
-  color: var(--lnc-text);
+  color: var(--sim-text);
   font-size: 0.875rem;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
 
-.practicum-summary__btn:hover {
+.practicum-summary__btn.practicum-summary__btn:hover,
+.practicum-summary__btn.practicum-summary__btn:focus,
+.practicum-summary__btn.practicum-summary__btn:active {
   background: rgba(88, 166, 255, 0.08);
-  border-color: var(--lnc-primary);
+  border-color: var(--sim-accent);
+  color: var(--sim-text);
 }
 
-.practicum-summary__btn--primary {
-  background: var(--lnc-primary);
-  border-color: var(--lnc-primary);
-  color: #fff;
+.practicum-summary__btn.practicum-summary__btn--primary,
+.practicum-summary__btn.practicum-summary__btn--primary:hover,
+.practicum-summary__btn.practicum-summary__btn--primary:focus,
+.practicum-summary__btn.practicum-summary__btn--primary:active {
+  background: var(--sim-accent);
+  border-color: var(--sim-accent);
+  color: var(--sim-bg);
 }
 
-.practicum-summary__btn--primary:hover {
-  background: var(--lnc-primary);
-  opacity: 0.9;
+.practicum-summary__btn.practicum-summary__btn--primary:hover {
+  box-shadow: var(--sim-glow-accent);
 }

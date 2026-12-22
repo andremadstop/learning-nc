@@ -18,7 +18,8 @@
       <div class="sim-tool__grid">
         <label class="sim-tool__field">
           <span>{{ t('learning', 'IP-Adresse') }}</span>
-          <input v-model.trim="ipAddress" class="sim-tool__input" type="text">
+          <input v-model.trim="ipAddress" class="sim-tool__input" type="text" :aria-invalid="errors.ipAddress ? 'true' : null">
+          <small v-if="errors.ipAddress" class="sim-tool__field-error" role="alert">{{ errors.ipAddress }}</small>
         </label>
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Host-Profil') }}</span>
@@ -131,6 +132,7 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import PracticumRunner from './PracticumRunner.vue'
 import portscanScenarios from '../../data/portscan_scenarios.json'
+import { isIpv4 } from '../utils/subnetMath.js'
 import { moveTablistFocus } from '../utils/tablistKeydown.js'
 import {
   buildScanResults,
@@ -167,6 +169,7 @@ export default {
       profileId: profiles[0].id,
       ipAddress: '192.168.1.50',
       scanType: 'syn',
+      errors: {},
       progress: 0,
       isScanning: false,
       scanResult: null,
@@ -214,6 +217,16 @@ export default {
   methods: {
     moveTablistFocus,
     startScan() {
+      this.errors = isIpv4(this.ipAddress) ? {} : { ipAddress: t('learning', 'Bitte eine gültige IPv4-Adresse eingeben, z. B. 192.168.1.10.') }
+      if (this.errors.ipAddress) {
+        // A scan still running would finish and report a result for the old address.
+        window.clearInterval(this.intervalId)
+        this.isScanning = false
+        this.scanResult = null
+        this.progress = 0
+        this.visiblePortCount = 0
+        return
+      }
       const result = buildScanResults(this.profileId, { scanType: this.scanType })
       const timeline = buildScanTimeline(result)
       window.clearInterval(this.intervalId)
@@ -266,6 +279,14 @@ export default {
   flex-wrap: wrap;
   color: var(--sim-text-muted);
   font-size: 0.875rem;
+}
+.sim-tool__field-error {
+  display: block;
+  margin-top: 4px;
+  /* lighter than --sim-danger, which has 3.6:1 on a hovered table row */
+  color: #ff7b72;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 .sim-tool__progress-wrap {
   display: flex;

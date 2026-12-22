@@ -10,6 +10,7 @@ use OCA\Learning\Db\UserTelosMapper;
 use OCA\Learning\Service\EncryptionService;
 use OCA\Learning\Service\Llm\ConnectionStore;
 use OCA\Learning\Service\Llm\ConsentService;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
@@ -266,7 +267,8 @@ class TelosService {
      * @return array{can_help_me: list<array{user_id: string, display_name: string, topics: string[]}>, i_can_help: list<array{user_id: string, display_name: string, topics: string[]}>}
      */
     public function getCourseBuddies(string $userId, int $courseId): array {
-        // 1. Get all enrolled user IDs for this course (excluding current user)
+        // 1. Get all enrolled user IDs for this course, plus the owner, who has no member row
+        //    (excluding current user)
         $qb = $this->db->getQueryBuilder();
         $qb->select('cm.user_id')
            ->from('learning_course_members', 'cm')
@@ -278,6 +280,18 @@ class TelosService {
             $memberIds[] = $row['user_id'];
         }
         $result->closeCursor();
+
+        $ownerQb = $this->db->getQueryBuilder();
+        $ownerQb->select('instructor_id')
+           ->from('learning_courses')
+           ->where($ownerQb->expr()->eq('id', $ownerQb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)));
+        $ownerResult = $ownerQb->executeQuery();
+        $ownerRow = $ownerResult->fetch();
+        $ownerResult->closeCursor();
+        $ownerId = is_array($ownerRow) ? (string)($ownerRow['instructor_id'] ?? '') : '';
+        if ($ownerId !== '' && $ownerId !== $userId && !in_array($ownerId, $memberIds, true)) {
+            $memberIds[] = $ownerId;
+        }
 
         if (empty($memberIds)) {
             return ['can_help_me' => [], 'i_can_help' => []];

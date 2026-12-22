@@ -67,6 +67,12 @@ export const importMessages = {
 	// dialog shows this one, which names the Pools-tab import of whole pool files.
 	severalPools: (count) => t('learning', 'This file contains {count} pools, but this dialog imports into one pool. Instructors can import all of them at once in the Pools tab with "Import pools" (or with "occ learning:import-pool-json").', { count }, undefined, RAW),
 	expectedList: () => t('learning', 'Expected a list of questions'),
+	// PoolBulkImportService::omittedMediaWarning(), the same words
+	omittedMedia: (images, audio) => [
+		t('learning', 'In der Datei fehlen Medien des ursprünglichen Pools. Bilder: %1$s · Tonspuren: %2$s.').replace('%1$s', String(images)).replace('%2$s', String(audio)),
+		images > 0 ? t('learning', 'Füge die Bilder nach dem Import von Hand wieder hinzu.') : '',
+		audio > 0 ? t('learning', 'Tonspuren kann nur die Administration als Medienpaket übertragen.') : '',
+	].filter(Boolean).join(' '),
 	noQuestions: () => t('learning', 'No questions found in the JSON'),
 	tooManyItems: () => t('learning', 'Maximum 500 items per import'),
 	notAnObject: (num) => t('learning', 'Item {num}: Not a valid object', { num }, undefined, RAW),
@@ -613,6 +619,12 @@ export function analyzeJsonImport(text) {
 	const items = []
 	const errors = []
 	const warnings = []
+	const omitted = (value) => (Number.isInteger(value) && value > 0 ? value : 0)
+	const images = omitted(fileMeta.omitted_images)
+	const audio = omitted(fileMeta.omitted_audio)
+	if (images > 0 || audio > 0) {
+		warnings.push(importMessages.omittedMedia(images, audio))
+	}
 	shape.items.forEach((original, index) => {
 		const num = index + 1
 		const entry = newEntry(num)

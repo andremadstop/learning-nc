@@ -66,7 +66,7 @@ async function render(props = {}) {
 }
 
 function toolsLink() {
-	return [...host.querySelectorAll('.link-btn')].find((b) => b.textContent.trim() === 'Werkzeuge') || null
+	return host.querySelector('[data-test="tools-link"]')
 }
 
 afterEach(() => {
@@ -110,6 +110,13 @@ describe('Heute: the tools link follows the learner\'s courses', () => {
 		api.courses = { own: [], enrolled: [] }
 		await render()
 		expect(toolsLink()).not.toBeNull()
+		expect(toolsLink().textContent.trim()).toBe('Kurs für Werkzeuge wählen')
+	})
+
+	it('is not offered to a learner who only has notices', async () => {
+		api.courses = { own: [], enrolled: [{ id: 3, member_role: 'student', course_type: 'notice', mode_config: {}, enabled_tools: null }] }
+		await render()
+		expect(toolsLink()).toBeNull()
 	})
 
 	it('is not offered when the admin allows no tool', async () => {

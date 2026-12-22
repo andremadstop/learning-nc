@@ -38,9 +38,18 @@
               :key="`route-${index}`"
               :class="{ 'sim-tool__row--matched': decision && decision.bestRoute && decision.bestRoute.destination === route.destination && decision.bestRoute.mask === route.mask }"
             >
-              <td><input v-model.trim="route.destination" class="sim-tool__input" type="text" :aria-label="t('learning', 'Destination')"></td>
-              <td><input v-model.trim="route.mask" class="sim-tool__input" type="text" :aria-label="t('learning', 'Mask')"></td>
-              <td><input v-model.trim="route.gateway" class="sim-tool__input" type="text" :aria-label="t('learning', 'Gateway')"></td>
+              <td>
+                <input v-model.trim="route.destination" class="sim-tool__input" type="text" :aria-label="t('learning', 'Destination')" :aria-invalid="errors[`${index}.destination`] ? 'true' : null">
+                <small v-if="errors[`${index}.destination`]" class="sim-tool__field-error" role="alert">{{ errors[`${index}.destination`] }}</small>
+              </td>
+              <td>
+                <input v-model.trim="route.mask" class="sim-tool__input" type="text" :aria-label="t('learning', 'Mask')" :aria-invalid="errors[`${index}.mask`] ? 'true' : null">
+                <small v-if="errors[`${index}.mask`]" class="sim-tool__field-error" role="alert">{{ errors[`${index}.mask`] }}</small>
+              </td>
+              <td>
+                <input v-model.trim="route.gateway" class="sim-tool__input" type="text" :aria-label="t('learning', 'Gateway')" :aria-invalid="errors[`${index}.gateway`] ? 'true' : null">
+                <small v-if="errors[`${index}.gateway`]" class="sim-tool__field-error" role="alert">{{ errors[`${index}.gateway`] }}</small>
+              </td>
               <td><input v-model.trim="route.interface" class="sim-tool__input" type="text" :aria-label="t('learning', 'Interface')"></td>
               <td><input v-model.number="route.metric" class="sim-tool__input" type="number" min="0" :aria-label="t('learning', 'Metric')"></td>
               <td>
@@ -63,7 +72,8 @@
       <div class="sim-tool__lookup">
         <label class="sim-tool__field">
           <span>{{ t('learning', 'Ziel-IP') }}</span>
-          <input v-model.trim="destinationIp" class="sim-tool__input" type="text">
+          <input v-model.trim="destinationIp" class="sim-tool__input" type="text" :aria-invalid="errors.destinationIp ? 'true' : null">
+          <small v-if="errors.destinationIp" class="sim-tool__field-error" role="alert">{{ errors.destinationIp }}</small>
         </label>
         <button class="sim-tool__btn" type="button" @click="runLookup">{{ t('learning', 'Route suchen') }}</button>
       </div>
@@ -134,6 +144,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import PracticumRunner from './PracticumRunner.vue'
 import routingScenarios from '../../data/routing_scenarios.json'
 import { buildRoutingDecision, createDefaultRoute } from '../utils/routingEngine.js'
+import { isIpv4, parseMask } from '../utils/subnetMath.js'
 import { moveTablistFocus } from '../utils/tablistKeydown.js'
 
 export default {
@@ -172,6 +183,7 @@ export default {
         }),
       ],
       destinationIp: '192.168.10.44',
+      errors: {},
       decision: null,
       scenarios: routingScenarios,
       activeScenario: null,
@@ -215,8 +227,28 @@ export default {
     },
     removeRoute(index) {
       this.routes.splice(index, 1)
+      this.errors = {} // keyed by row number
+    },
+    /** One message per field without a usable value; keys are "<row>.<field>" and destinationIp. */
+    lookupErrors() {
+      const errors = {}
+      this.routes.forEach((route, index) => {
+        if (!isIpv4(route.destination)) errors[`${index}.destination`] = t('learning', 'Bitte eine gültige IPv4-Adresse eingeben, z. B. 192.168.1.10.')
+        if (parseMask(route.mask) === null) errors[`${index}.mask`] = t('learning', 'Bitte eine Maske ohne Lücken eingeben, z. B. 255.255.255.0 oder /24.')
+        // An empty gateway means a directly connected network, like "direct".
+        if (route.gateway && route.gateway.toLowerCase() !== 'direct' && !isIpv4(route.gateway)) {
+          errors[`${index}.gateway`] = t('learning', 'Bitte eine IPv4-Adresse oder „direct“ eingeben.')
+        }
+      })
+      if (!isIpv4(this.destinationIp)) errors.destinationIp = t('learning', 'Bitte eine gültige IPv4-Adresse eingeben, z. B. 192.168.1.10.')
+      return errors
     },
     runLookup() {
+      this.errors = this.lookupErrors()
+      if (Object.keys(this.errors).length) {
+        this.decision = null
+        return
+      }
       this.decision = buildRoutingDecision(this.routes, this.destinationIp)
       this.$emit('result', this.decision)
     },
@@ -261,6 +293,14 @@ export default {
   gap: 0.75rem;
   align-items: end;
   flex-wrap: wrap;
+}
+.sim-tool__field-error {
+  display: block;
+  margin-top: 4px;
+  /* lighter than --sim-danger, which has 3.6:1 on a hovered table row */
+  color: #ff7b72;
+  font-size: 0.75rem;
+  line-height: 1.4;
 }
 .sim-tool__matches {
   display: grid;

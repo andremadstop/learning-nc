@@ -11341,7 +11341,7 @@
                                         "nullable": true,
                                         "default": null
                                     },
-                                    "inviteeUid": {
+                                    "inviteeRef": {
                                         "type": "string",
                                         "default": ""
                                     },

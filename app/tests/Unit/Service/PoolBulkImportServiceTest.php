@@ -34,8 +34,9 @@ class PoolBulkImportServiceTest extends TestCase {
     /**
      * @param list<string> $failingPools pool names whose create() throws
      * @param list<string> $failingInserts question texts whose insert throws (a failed statement)
+     * @param list<string> $ownPools names of pools the caller already owns
      */
-    private function importer(array $failingPools = [], array $failingInserts = []): PoolBulkImportService {
+    private function importer(array $failingPools = [], array $failingInserts = [], array $ownPools = []): PoolBulkImportService {
         $this->createdPools = [];
         $this->createdQuestions = [];
         $this->db = new FakeDbConnection();
@@ -43,6 +44,11 @@ class PoolBulkImportServiceTest extends TestCase {
         // in the real create() — before the pool row is written.
         $realPools = new PoolService($this->createMock(PoolMapper::class), $this->createMock(PoolShareMapper::class), new FakeDbConnection());
         $pools = $this->createMock(PoolService::class);
+        $pools->method('findAll')->willReturn(array_map(static function (string $name): Pool {
+            $pool = new Pool();
+            $pool->setName($name);
+            return $pool;
+        }, $ownPools));
         $pools->method('validateForImport')->willReturnCallback(
             static fn (?string $hk, ?string $ht, ?string $ck, ?string $ct, ?int $co) => $realPools->validateForImport($hk, $ht, $ck, $ct, $co)
         );
@@ -108,7 +114,40 @@ class PoolBulkImportServiceTest extends TestCase {
         $this->assertSame([], $result[0]['errors']);
         $this->assertSame(['Pool #2 missing name — skipped'], $result[1]['errors']);
         $this->assertSame(["Pool 'Empty' contains no questions"], $result[2]['warnings']);
+        $this->assertSame(1, $result[2]['pool_warnings']);
         $this->assertSame(["Q2: invalid PBQ subtype 'teleport' — skipped"], $result[3]['question_errors']);
+    }
+
+    /** The preview names an own pool of the same name; the import itself still creates the second one. */
+    public function testThePreviewWarnsAboutAnOwnPoolOfTheSameName(): void {
+        $doc = ['pools' => [['name' => ' Ports ', 'questions' => []], ['name' => 'Routing', 'questions' => []]]];
+
+        $dry = $this->importer([], [], ['Ports', 'Other'])->import($doc, 'teacher', true, $this->englishL10n());
+        $this->assertSame([
+            'Du hast bereits einen Pool mit dem Namen „Ports“. Der Import legt einen weiteren Pool mit demselben Namen an.',
+            "Pool 'Ports' contains no questions",
+        ], $dry[0]['warnings']);
+        $this->assertSame(["Pool 'Routing' contains no questions"], $dry[1]['warnings']);
+
+        $real = $this->importer([], [], ['Ports', 'Other'])->import($doc, 'teacher', false, $this->englishL10n());
+        $this->assertSame([101, 102], array_column($real, 'id'));
+        $this->assertSame(["Pool 'Ports' contains no questions"], $real[0]['warnings']);
+    }
+
+    /** The counters come from a file: anything but a positive integer counts as nothing. */
+    public function testOnlyPositiveIntegersCountAsLeftOutMedia(): void {
+        $l = $this->englishL10n();
+        foreach ([[], ['omitted_images' => 0, 'omitted_audio' => -3], ['omitted_images' => '2'], ['omitted_audio' => ['x']], ['omitted_images' => null]] as $meta) {
+            $this->assertNull(PoolBulkImportService::omittedMediaWarning($meta, $l), (string)json_encode($meta));
+        }
+        $this->assertSame(
+            'In der Datei fehlen Medien des ursprünglichen Pools. Bilder: 1 · Tonspuren: 0. Füge die Bilder nach dem Import von Hand wieder hinzu.',
+            PoolBulkImportService::omittedMediaWarning(['omitted_images' => 1], $l)
+        );
+        // Reported once for the file, on its first pool.
+        $doc = ['_meta' => ['omitted_audio' => 4], 'pools' => [['name' => 'A', 'questions' => []], ['name' => 'B', 'questions' => []]]];
+        $result = $this->importer()->import($doc, 'teacher', true, $l);
+        $this->assertSame([2, 1], array_map(static fn (array $p): int => count($p['warnings']), $result));
     }
 
     public function testTheDryRunPromisesExactlyWhatTheImportStores(): void {

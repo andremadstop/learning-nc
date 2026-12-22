@@ -14,6 +14,7 @@ use OCA\Learning\Db\Pool;
 use OCA\Learning\Db\PoolMapper;
 use OCA\Learning\Db\Question;
 use OCA\Learning\Db\QuestionMapper;
+use OCA\Learning\Db\QuestionTrackMapper;
 use OCA\Learning\Db\QuestionTranslation;
 use OCA\Learning\Db\QuestionTranslationMapper;
 use OCA\Learning\Service\DataMobilityService;
@@ -33,7 +34,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 /**
- * Pool export ⇄ import without losses (5.18.0): a pool exported as a learning-pool/2 document
+ * Pool export ⇄ import of every exported field (5.18.0): a pool exported as a learning-pool/2 document
  * (occ learning:export-pool, Export JSON in the interface) and imported again through
  * PoolBulkImportService (occ learning:import-pool-json, Import pools in the Pools tab) is the
  * same pool, field for field, IDs aside.
@@ -154,8 +155,13 @@ class PoolDocumentRoundTripTest extends TestCase {
         return ['pool' => $pool, 'questions' => [$single, $multi, $open, $ranking, $dropdown], 'answers' => $answers, 'qt' => $qt, 'at' => $at];
     }
 
-    /** @return array<string, mixed> the document, decoded from JSON as an importer reads the file */
-    private function export(array $state): array {
+    /**
+     * @param array<int, list<string>> $tracks audio file names by question id
+     * @return array<string, mixed> the document, decoded from JSON as an importer reads the file
+     */
+    private function export(array $state, array $tracks = []): array {
+        $trackMapper = $this->createMock(QuestionTrackMapper::class);
+        $trackMapper->method('fileNamesByPool')->willReturn($tracks);
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('findById')->willReturn($state['pool']);
         $questionMapper = $this->createMock(QuestionMapper::class);
@@ -178,6 +184,7 @@ class PoolDocumentRoundTripTest extends TestCase {
             $this->createMock(IUserManager::class),
             $qtMapper,
             $atMapper,
+            $trackMapper,
         ))->exportPoolDocument(5);
 
         return json_decode(json_encode($document, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
@@ -307,6 +314,34 @@ class PoolDocumentRoundTripTest extends TestCase {
         $this->assertSame(['en' => '443 (en)', 'ru' => '443 (ru)'], $single['answers'][1]['translations']);
         $this->assertArrayNotHasKey('note_visible', $document['questions'][2], 'a hidden note is the default');
         $this->assertArrayNotHasKey('image_path', $single);
+    }
+
+    /**
+     * Images and audio stay behind on purpose; the export counts them and the import says so, in
+     * the preview and in the result. Without media there is no counter (test above) and no
+     * warning (test below).
+     */
+    public function testLeftOutImagesAndAudioAreCountedAndNamedByTheImport(): void {
+        $source = $this->source();
+        $source['questions'][0]->setImagePath('alice/Learning/images/q_1.jpg');
+        $source['questions'][1]->setImagePath('');
+        $source['questions'][2]->setImagePath('alice/Learning/images/q_2.png');
+
+        $document = $this->export($source, [21 => ['q21-intro-de.mp3', 'q21-intro-en.mp3'], 23 => ['q23-intro-de.mp3']]);
+
+        $this->assertSame(['format' => PoolJsonFormat::EXPORT_FORMAT, 'omitted_images' => 2, 'omitted_audio' => 3], $document['_meta']);
+        $this->assertStringNotContainsString('q_1.jpg', (string)json_encode($document), 'the path itself is not exported');
+
+        $expected = ['In der Datei fehlen Medien des ursprünglichen Pools. Bilder: 2 · Tonspuren: 3.'
+            . ' Füge die Bilder nach dem Import von Hand wieder hinzu.'
+            . ' Tonspuren kann nur die Administration als Medienpaket übertragen.'];
+        $this->assertSame($expected, $this->import($document, true)['results'][0]['warnings']);
+        $real = $this->import($document)['results'][0];
+        $this->assertSame([5, $expected], [$real['imported'], $real['warnings']]);
+
+        // Manage → Import into an open pool names them too.
+        $response = $this->importController()->importJson(9, (string)json_encode($document));
+        $this->assertContains($expected[0], $response->getData()['warnings'] ?? []);
     }
 
     public function testExportThenImportIsTheSamePoolFieldForField(): void {

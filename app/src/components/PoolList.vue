@@ -209,7 +209,7 @@
             </span>
           </div>
           <p v-if="pool.description" class="pool-description">{{ pool.description }}</p>
-          <div class="pool-meta">{{ t('learning', 'Created {date}', { date: formatDate(pool.created_at) }) }}</div>
+          <div class="pool-meta">{{ t('learning', 'Created {date}', { date: formatDateTime(pool.created_at) }) }}</div>
         </div>
       </div>
     </div>
@@ -419,8 +419,10 @@ export default {
     roleLoadFailed: { type: Boolean, default: false },
     // GitHub #36: the admin's global gamification switch (App.vue). Default on.
     gamificationEnabled: { type: Boolean, default: true },
+    // The tab shown last ('' = none yet). App.vue keeps it, the list unmounts while a pool is open.
+    initialTab: { type: String, default: '' },
   },
-  emits: ['openRemediation', 'openSmartQueue', 'selectPool'],
+  emits: ['openRemediation', 'openSmartQueue', 'selectPool', 'tabChange'],
   data() {
     return {
       RAW,
@@ -428,7 +430,7 @@ export default {
       sharedPools: [],
       // GitHub #69: GET /api/my-course-pools, the pools of the courses the viewer leads.
       coursePools: [],
-      activeTab: 'own',
+      activeTab: this.initialTab || 'own',
       loading: false,
       showDialog: false,
       editingPool: null,
@@ -528,6 +530,9 @@ export default {
     }
   },
   watch: {
+    activeTab(tab) {
+      this.$emit('tabChange', tab);
+    },
     // Entering or leaving the student view while the list is open: the course pools tab follows.
     studentViewActive() {
       this.loadCoursePools();
@@ -618,6 +623,10 @@ export default {
     async loadCoursePools() {
       if (this.studentViewActive) {
         this.coursePools = [];
+        // the student view has no such tab; a remembered one would show an empty page
+        if (this.activeTab === 'course') {
+          this.activeTab = 'own';
+        }
         return;
       }
       try {
@@ -785,7 +794,10 @@ export default {
         showError(t('learning', 'Failed to delete pool'));
       }
     },
-    formatDate(timestamp) { return new Date(timestamp * 1000).toLocaleDateString(); },
+    // With the time: pools imported twice on one day have the same name, text and date.
+    formatDateTime(timestamp) {
+      return new Date(timestamp * 1000).toLocaleString(undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    },
     toggleLanguage(lang) {
       const idx = this.activeLangs.indexOf(lang);
       if (idx >= 0) this.activeLangs.splice(idx, 1);

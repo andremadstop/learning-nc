@@ -54,15 +54,15 @@ for (const name of ['PersonalSettings', 'PoolList', 'TrainingMode', 'QuestionLis
 describe('App.openSmartQueue', { timeout: 30000 }, () => {
 	it('opens the maintenance queue when the widget asks for it', async () => {
 		const { default: App } = await import('../../src/App.vue')
-		const ctx = { smartQueueMode: 'remediation', currentView: 'dashboard' }
+		const ctx = { showSmartQueue: vi.fn() }
 		App.methods.openSmartQueue.call(ctx, { maintenance: true })
-		expect(ctx).toEqual({ smartQueueMode: 'maintenance', currentView: 'smartQueue' })
+		expect(ctx.showSmartQueue).toHaveBeenCalledWith('maintenance')
 	})
 
 	it('opens the ordinary queue without a payload', async () => {
 		const { default: App } = await import('../../src/App.vue')
-		const ctx = { smartQueueMode: 'remediation', currentView: 'dashboard' }
+		const ctx = { showSmartQueue: vi.fn() }
 		App.methods.openSmartQueue.call(ctx)
-		expect(ctx).toEqual({ smartQueueMode: 'queue', currentView: 'smartQueue' })
+		expect(ctx.showSmartQueue).toHaveBeenCalledWith('queue')
 	})
 })

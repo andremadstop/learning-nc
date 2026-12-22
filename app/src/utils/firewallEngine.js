@@ -1,3 +1,5 @@
+import { isIpv4, isIpv4OrCidr } from './subnetMath.js'
+
 const ANY = 'any'
 
 function ipToInt(ip) {
@@ -6,14 +8,6 @@ function ipToInt(ip) {
 		.split('.')
 		.map((part) => Number(part))
 		.reduce((total, part) => ((total << 8) >>> 0) + part, 0) >>> 0
-}
-
-function isValidIpv4(ip) {
-	return String(ip || '')
-		.trim()
-		.split('.')
-		.every((part) => part !== '' && Number(part) >= 0 && Number(part) <= 255)
-		&& String(ip || '').trim().split('.').length === 4
 }
 
 function normalizePortExpression(value) {
@@ -63,21 +57,22 @@ export function isIpInCidr(ip, cidr) {
 	const normalizedIp = String(ip || '').trim()
 	const normalizedCidr = String(cidr || '').trim().toLowerCase()
 
+	// Before the "any" shortcut: no rule matches a packet that cannot exist.
+	if (!isIpv4(normalizedIp)) {
+		return false
+	}
 	if (normalizedCidr === ANY) {
 		return true
+	}
+	if (!isIpv4OrCidr(normalizedCidr)) {
+		return false
 	}
 	if (!normalizedCidr.includes('/')) {
 		return normalizedIp === normalizedCidr
 	}
-	if (!isValidIpv4(normalizedIp)) {
-		return false
-	}
 
 	const [networkIp, prefixValue] = normalizedCidr.split('/')
 	const prefix = Number(prefixValue)
-	if (!isValidIpv4(networkIp) || Number.isNaN(prefix) || prefix < 0 || prefix > 32) {
-		return false
-	}
 
 	const mask = prefix === 0 ? 0 : ((0xffffffff << (32 - prefix)) >>> 0)
 	return (ipToInt(normalizedIp) & mask) === (ipToInt(networkIp) & mask)

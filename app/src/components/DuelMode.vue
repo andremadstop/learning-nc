@@ -30,10 +30,10 @@
            below still works. -->
       <div v-if="courseId && directChallengeAvailable" class="pool-picker">
         <label for="duel-opponent" class="pool-picker-label">{{ t('learning', 'Directly challenge an opponent') }}</label>
-        <select id="duel-opponent" v-model="selectedOpponentUid" class="pool-select">
+        <select id="duel-opponent" v-model="selectedOpponentRef" class="pool-select">
           <option value="">{{ t('learning', 'Create duel code only') }}</option>
-          <option v-for="opponent in opponents" :key="opponent.user_id" :value="opponent.user_id">
-            {{ opponent.display_name || opponent.user_id }}
+          <option v-for="opponent in opponents" :key="opponent.participant_ref" :value="opponent.participant_ref">
+            {{ opponent.display_name }}
           </option>
         </select>
         <p v-if="courseId && opponents.length === 0" class="invite-help">
@@ -89,7 +89,7 @@
 
       <div class="lobby-players">
         <div class="lobby-player">
-          <span class="player-name">{{ duelState && duelState.creator_uid }}</span>
+          <span class="player-name">{{ duelState && duelState.creator_name }}</span>
           <span class="player-ready" :class="{ ready: duelState && duelState.creator_ready }">
             {{ duelState && duelState.creator_ready ? '✓' : '...' }}
           </span>
@@ -97,10 +97,10 @@
         <span class="lobby-vs">{{ t('learning', 'vs') }}</span>
         <div class="lobby-player">
           <span class="player-name">
-            {{ opponentUid ? opponentUid : t('learning', 'Warte auf Gegner...') }}
+            {{ opponentName ? opponentName : t('learning', 'Warte auf Gegner...') }}
           </span>
           <span class="player-ready" :class="{ ready: duelState && duelState.opponent_ready }">
-            {{ duelState && duelState.opponent_ready ? '✓' : (opponentUid ? '...' : '') }}
+            {{ duelState && duelState.opponent_ready ? '✓' : (opponentName ? '...' : '') }}
           </span>
         </div>
       </div>
@@ -152,9 +152,7 @@
         />
         <QuestionText tag="p" class="question-text" :text="currentQuestion && currentQuestion.text" />
 
-        <div v-if="hasAnswered" class="waiting-overlay">
-          <span>{{ t('learning', 'Warte auf Gegner...') }}</span>
-        </div>
+        <p class="waiting-note" role="status">{{ hasAnswered ? t('learning', 'Warte auf Gegner...') : '' }}</p>
       </div>
 
       <div class="answer-grid">
@@ -255,12 +253,12 @@
       <template v-else>
         <div class="final-scores">
           <div class="final-player">
-            <span class="player-name">{{ duelState && duelState.creator_uid }}</span>
+            <span class="player-name">{{ duelState && duelState.creator_name }}</span>
             <span class="final-score">{{ duelState && duelState.creator_score }}</span>
           </div>
           <span class="score-divider">:</span>
           <div class="final-player">
-            <span class="player-name">{{ duelState && duelState.opponent_uid }}</span>
+            <span class="player-name">{{ duelState && duelState.opponent_name }}</span>
             <span class="final-score">{{ duelState && duelState.opponent_score }}</span>
           </div>
         </div>
@@ -298,6 +296,7 @@ import QuestionText from './QuestionText.vue';
 import QuestionScenario from './QuestionScenario.vue';
 import { botAnswersCorrectly, botResponseDelay, botPhrase as getBotPhrase } from '../utils/botPlayer.js';
 import { gradeBotAnswer } from '../utils/botGrading.js';
+import { gameErrorText } from '../utils/gameErrorText.js';
 import { createSseClient } from '../utils/sse-client.js';
 import { useOptionalVirtuProfStore } from '../stores/virtuProfStore.js';
 
@@ -345,10 +344,12 @@ export default {
       loading: false,
       error: null,
       opponents: [],
-      selectedOpponentUid: '',
+      selectedOpponentRef: '',
       sseClient: null,
       pollingInterval: null,
       hasAnswered: false,
+      // Answered before a reload or new login: the verdict is only known from the points.
+      answerRestored: false,
       lastPoints: 0,
       answeredCorrect: false,
       scoreBeforeAnswer: 0,
@@ -403,8 +404,8 @@ export default {
         ? this.duelState.opponent_score
         : this.duelState.creator_score;
     },
-    opponentUid() {
-      return this.duelState ? this.duelState.opponent_uid : null;
+    opponentName() {
+      return this.duelState ? this.duelState.opponent_name : null;
     },
     currentQuestion() {
       if (this.botMode) {
@@ -446,11 +447,11 @@ export default {
     },
     createButtonLabel() {
       if (this.loading) {
-        return this.selectedOpponentUid
+        return this.selectedOpponentRef
           ? t('learning', 'Challenging...')
           : t('learning', 'Erstelle...');
       }
-      return this.selectedOpponentUid
+      return this.selectedOpponentRef
         ? t('learning', 'Challenge opponent')
         : t('learning', 'Neues Duell erstellen');
     },
@@ -588,6 +589,7 @@ export default {
     },
     resetRoundState() {
       this.hasAnswered = false;
+      this.answerRestored = false;
       this.lastPoints = 0;
       this.answeredCorrect = false;
       this.scoreBeforeAnswer = 0;
@@ -596,6 +598,14 @@ export default {
       this.lastQuestion = null;
       this.consecutivePollErrors = 0;
       this.disconnectDetected = false;
+    },
+    // Back in a running duel: a question this player already answered shows the waiting state.
+    restoreAnsweredQuestion(state) {
+      if (state.status !== 'active' || !state.my_answered) return;
+      this.hasAnswered = true;
+      this.answerRestored = true;
+      this.lastQuestion = this.currentQuestion;
+      this.scoreBeforeAnswer = this.myScore;
     },
     restartRealtimeStream() {
       if (!this.duelCode || this.botMode || !this.sseClient) {
@@ -636,6 +646,7 @@ export default {
       try {
         const r = await axios.get(generateUrl('/apps/learning/api/duels/' + code + '/state'), { params: this.buildStateParams() });
         this.duelState = r.data;
+        this.restoreAnsweredQuestion(r.data);
         this.readyClicked = false;
         this.lastQuestionIndex = (r.data.current_question_index || 0) - 1;
         if (r.data.status === 'active') {
@@ -659,7 +670,7 @@ export default {
         this.startPolling();
       } catch (e) {
         this.restoringFromStorage = false;
-        this.error = e.response?.data?.error || t('learning', 'Duell konnte nicht geladen werden');
+        this.error = gameErrorText(e, t('learning', 'Duell konnte nicht geladen werden'));
         if (!this.hideJoinScreen) {
           this.phase = 'join';
         }
@@ -706,7 +717,7 @@ export default {
       this.loading = true;
       this.error = null;
       try {
-        const isInvite = !!this.selectedOpponentUid && !!this.courseId;
+        const isInvite = !!this.selectedOpponentRef && !!this.courseId;
         const endpoint = isInvite
           ? generateUrl('/apps/learning/api/duel-invites')
           : generateUrl('/apps/learning/api/duels');
@@ -714,7 +725,7 @@ export default {
           poolId: this.selectedPoolId,
           numQuestions: this.numQuestions,
           ...(this.courseId ? { courseId: this.courseId } : {}),
-          ...(isInvite ? { inviteeUid: this.selectedOpponentUid } : {}),
+          ...(isInvite ? { inviteeRef: this.selectedOpponentRef } : {}),
         };
         const r = await axios.post(endpoint, payload);
         this.duelCode = r.data.code || r.data.state?.code || '';
@@ -728,7 +739,7 @@ export default {
         localStorage.setItem('learning_duel_session', JSON.stringify({ code: this.duelCode }));
         this.startPolling();
       } catch (e) {
-        this.error = e.response?.data?.error || t('learning', 'Duell konnte nicht erstellt werden');
+        this.error = gameErrorText(e, t('learning', 'Duell konnte nicht erstellt werden'));
       } finally {
         this.loading = false;
       }
@@ -745,11 +756,16 @@ export default {
         this.duelState = r.data;
         this.joinCode = '';
         this.resetRoundState();
+        this.restoreAnsweredQuestion(r.data);
         this.readyClicked = false;
         this.emitVirtuProf('duel-first-start');
         if (r.data.status === 'active') {
           this.lastQuestionIndex = (r.data.current_question_index || 0) - 1;
           this.phase = 'question';
+        } else if (r.data.status === 'finished' || r.data.status === 'expired') {
+          // A participant came back after the end: show how it ended
+          this.phase = r.data.status;
+          return;
         } else {
           this.lastQuestionIndex = -1;
           this.phase = 'lobby';
@@ -757,7 +773,7 @@ export default {
         localStorage.setItem('learning_duel_session', JSON.stringify({ code: this.duelCode }));
         this.startPolling();
       } catch (e) {
-        this.error = e.response?.data?.error || t('learning', 'Beitreten fehlgeschlagen');
+        this.error = gameErrorText(e, t('learning', 'Beitreten fehlgeschlagen'));
       } finally {
         this.loading = false;
       }
@@ -786,7 +802,7 @@ export default {
         this.applyStateTransitions(r.data);
       } catch (e) {
         this.readyClicked = false;
-        this.error = e.response?.data?.error || t('learning', 'Bereit-Status konnte nicht gesetzt werden');
+        this.error = gameErrorText(e, t('learning', 'Bereit-Status konnte nicht gesetzt werden'));
       }
     },
 
@@ -824,7 +840,7 @@ export default {
       this.duelState = null;
       this.error = null;
       this.readyClicked = false;
-      this.selectedOpponentUid = '';
+      this.selectedOpponentRef = '';
       this.resetRoundState();
       this.$emit('back');
     },
@@ -849,7 +865,7 @@ export default {
           if (this.botMode && this.currentQuestion === question) {
             this.hasAnswered = false;
             this.selectedAnswerId = null;
-            this.error = e.response?.data?.error || t('learning', 'Antwort konnte nicht gesendet werden');
+            this.error = gameErrorText(e, t('learning', 'Antwort konnte nicht gesendet werden'));
           }
           return;
         } finally {
@@ -908,7 +924,7 @@ export default {
             this.phase = 'question';
           }, 1500);
         } else {
-          // We answered but opponent hasn't yet → stay in question phase with hasAnswered=true (waiting overlay)
+          // We answered but opponent hasn't yet → stay in question phase with hasAnswered=true (waiting note)
           this.phase = 'question';
         }
       } catch (e) {
@@ -916,7 +932,7 @@ export default {
         this.selectedAnswerId = null;
         this.correctAnswerId = null;
         this.lastQuestion = null;
-        this.error = e.response?.data?.error || t('learning', 'Antwort konnte nicht gesendet werden');
+        this.error = gameErrorText(e, t('learning', 'Antwort konnte nicht gesendet werden'));
       } finally {
         this.loading = false;
       }
@@ -943,7 +959,7 @@ export default {
         this.stopPolling();
         this.startPolling();
       } catch (e) {
-        this.error = e.response?.data?.error || t('learning', 'Rematch fehlgeschlagen');
+        this.error = gameErrorText(e, t('learning', 'Rematch fehlgeschlagen'));
       } finally {
         this.loading = false;
       }
@@ -1191,6 +1207,9 @@ export default {
         if (this.phase === 'question' && this.hasAnswered && indexAdvanced) {
           // Opponent answered too — question advanced → show feedback
           this.lastPoints = this.myScore - this.scoreBeforeAnswer;
+          if (this.answerRestored) {
+            this.answeredCorrect = this.lastPoints > 0;
+          }
           this.phase = 'feedback';
           const nextIndex = state.current_question_index;
           this.later(() => {
@@ -1502,17 +1521,13 @@ export default {
   margin: 0;
 }
 
-.waiting-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(15, 23, 42, 0.18);
-  backdrop-filter: blur(1px);
-  border-radius: 14px;
+.waiting-note {
+  /* a line of its own below the question, reserved so the answers do not jump */
+  min-height: 24px;
+  margin: 16px 0 0;
   font-size: 16px;
   font-weight: 600;
+  line-height: 24px;
   color: var(--color-text-maxcontrast);
 }
 

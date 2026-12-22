@@ -8,7 +8,7 @@
  *   how a course is previewed) but without create, edit, archive or delete.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createApp, h, nextTick } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 
 vi.hoisted(() => {
 	globalThis.t = (_app, text, vars = {}) => Object.entries(vars).reduce((acc, [k, v]) => acc.split(`{${k}}`).join(String(v)), String(text))
@@ -90,11 +90,12 @@ describe('lernraumTabIds (GitHub #35)', () => {
 
 describe('CourseList in the student view (GitHub #35)', () => {
 	let host, app
+	const listRef = ref(null)
 
 	async function mountList(props) {
 		host = document.createElement('div')
 		document.body.appendChild(host)
-		app = createApp({ render: () => h(CourseList, props) })
+		app = createApp({ render: () => h(CourseList, { ref: listRef, ...props }) })
 		app.config.globalProperties.t = globalThis.t
 		app.config.globalProperties.n = (_a, s, p, c) => (c === 1 ? s : p)
 		app.config.warnHandler = () => {}
@@ -137,9 +138,26 @@ describe('CourseList in the student view (GitHub #35)', () => {
 		expect(host.textContent).toContain('+ Create Course')
 	})
 
+	// Outside test finding 208: taken out of the instructor group, the owner saw an empty list,
+	// while the server still let her manage her courses.
+	it('an owner without the instructor role keeps the own courses and their actions, but not "create"', async () => {
+		await mountList({ userRole: 'student', studentViewActive: false })
+
+		expect(host.querySelector('.own-courses').textContent).toContain('Arbeitsschutz 2026')
+		expect(host.querySelectorAll('.own-courses .nc-actions')).toHaveLength(1)
+		expect(host.textContent).not.toContain('+ Create Course')
+
+		// the edit form is complete for the owner, the course group included
+		listRef.value.editCourse(api.courses.own[0])
+		await nextTick()
+		expect(host.textContent).toContain('Nextcloud-Gruppe')
+	})
+
 	it('a real student sees no own-course section', async () => {
+		api.courses.own = []
 		await mountList({ userRole: 'student', studentViewActive: false })
 
 		expect(host.querySelector('.own-courses')).toBeNull()
+		expect(host.querySelectorAll('.nc-actions')).toHaveLength(0)
 	})
 })

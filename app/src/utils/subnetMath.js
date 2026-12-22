@@ -167,6 +167,60 @@ function maskToPrefix(mask) {
 	return prefix
 }
 
+// ---------- Strict checks for typed addresses, shared by the network simulators ----------
+
+/** Dotted IPv4 address: four plain decimal numbers 0-255, no leading zeros (some systems read those as octal). */
+export function isIpv4(value) {
+	const parts = String(value ?? '').trim().split('.')
+	return parts.length === OCTET_COUNT && parts.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255)
+}
+
+function parsePrefix(value) {
+	return /^\d{1,2}$/.test(value) && Number(value) <= TOTAL_BITS ? Number(value) : null
+}
+
+/** Prefix length of a mask typed as 255.255.255.0 or /24; null when it is invalid or has gaps. */
+export function parseMask(value) {
+	const text = String(value ?? '').trim()
+	if (text.startsWith('/')) return parsePrefix(text.slice(1))
+	return isIpv4(text) ? maskToPrefix(text) : null
+}
+
+/** An IPv4 address or a network in CIDR notation (10.0.0.0/24). */
+export function isIpv4OrCidr(value) {
+	const [ip, ...rest] = String(value ?? '').trim().split('/')
+	return isIpv4(ip) && (rest.length === 0 || (rest.length === 1 && parsePrefix(rest[0]) !== null))
+}
+
+/**
+ * Can this address belong to a host of the network? Network and broadcast address cannot,
+ * except in a /31 (point-to-point, RFC 3021) and a /32, which have neither.
+ */
+export function isHostInNetwork(ip, network, prefix) {
+	const subnet = calculateSubnet(network, prefix)
+	if (!subnet || !isIpv4(ip)) return false
+	const value = octetsToInt(parseOctets(String(ip)))
+	const first = octetsToInt(subnet.network)
+	const last = octetsToInt(subnet.broadcast)
+	return prefix >= 31 ? value >= first && value <= last : value > first && value < last
+}
+
+export function isPort(value) {
+	const text = String(value ?? '').trim()
+	return /^\d{1,5}$/.test(text) && Number(text) >= 1 && Number(text) <= 65535
+}
+
+/** Port field of a rule: empty or any, one port, a list (80,443) or a range (1000-2000). */
+export function isPortExpression(value) {
+	const text = String(value ?? '').trim().toLowerCase()
+	if (text === '' || text === 'any') return true
+	if (text.includes('-')) {
+		const ends = text.split('-').map((part) => part.trim())
+		return ends.length === 2 && ends.every(isPort) && Number(ends[0]) <= Number(ends[1])
+	}
+	return text.split(',').every(isPort)
+}
+
 export function parseInput(input) {
 	if (typeof input !== 'string') return null
 
@@ -182,9 +236,9 @@ export function parseInput(input) {
 		if (parts.length !== 2) return null
 
 		const ip = parseOctets(parts[0])
-		const prefix = Number(parts[1])
+		const prefix = parsePrefix(parts[1])
 
-		if (!ip || !isValidPrefix(prefix)) return null
+		if (!ip || prefix === null) return null
 
 		return {
 			ip,

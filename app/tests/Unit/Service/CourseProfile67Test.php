@@ -87,6 +87,17 @@ class CourseProfile67Test extends TestCase {
 
     // ── Creating a course ────────────────────────────────────────────────────
 
+    public function testANewCoursePreselectsOnlyPlayableCampaigns(): void {
+        $course = $this->service($this->inserting())->create('Netzwerk', null, null, 'teacher');
+        $ids = json_decode((string)$course->getAllowedCampaigns(), true);
+        $this->assertSame(CourseService::DEFAULT_CAMPAIGNS, $ids);
+        foreach ($ids as $id) {
+            $file = __DIR__ . '/../../../data/campaigns/' . $id . '.json';
+            $this->assertFileExists($file);
+            $this->assertArrayHasKey('graph', json_decode((string)file_get_contents($file), true), $id . ' has no graph, so learners never see it');
+        }
+    }
+
     public function testMandatoryProfileSwitchesTheExtrasOffAndPreparesTheCertification(): void {
         foreach ([true, false] as $gamification) {
             $course = $this->service($this->inserting(), $gamification)->create('Brandschutz', null, null, 'teacher', 'mandatory');

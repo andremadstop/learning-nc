@@ -195,6 +195,11 @@ The change takes effect on the teacher's next page load. They will then see
 **+ Create Course** in the **Courses** tab, **+ Create pool** in the **Pools** tab, and a
 **Manage** tab inside every pool they may edit.
 
+Removing someone from the list takes away the right to create new courses and pools, not
+the courses they already have: the person who created a course still finds it under
+**Courses** and can manage it, except for its material folder: linking and scanning a
+folder needs the instructor right.
+
 > Up to 5.11 this setting was a single typed group name (**Instructor group**). That group
 > stays in force after the update and appears in the new list; nothing changes until you
 > save a different selection.
@@ -545,11 +550,19 @@ scenario, explanation, difficulty, chapter (`chapter_key`, `chapter_title`,
 feedback fields and the answers with `is_correct`; an interactive question carries its
 `subtype` and `pbq_config` instead of answers. Translations of questions and answers come
 along. Empty fields are left out. As a new pool (**Import pools** in the **Pools** tab, or the
-occ command below) the file comes back without losses. Through **Manage → Import** into a pool
-you can edit, the questions are added without their translations and instructor notes, and the
-pool keeps its own name and description.
-Not exported: attached images and audio (the audio has its own bundle,
-[`docs/import-pool-workflow.md`](import-pool-workflow.md#audio-and-cues-per-question-media-bundle)).
+occ command below) all of these fields come back unchanged. Through **Manage → Import** into a
+pool you can edit, the questions are added with their translations and instructor notes, and
+the pool keeps its own name and description.
+
+**Not exported: attached images and audio.** A JSON export is therefore not a complete copy of
+a pool that has them. After the export the page says how many images and audio tracks the file
+leaves out, and the import names them again. Images are kept in the Nextcloud files of the
+person who uploaded them, in the folder `Learning/images`; save them separately and attach them
+again by hand after an import. Audio has its own bundle, which an administrator exports and
+imports with occ
+([`docs/import-pool-workflow.md`](import-pool-workflow.md#audio-and-cues-per-question-media-bundle)).
+The snapshot of an archived course and `occ learning:export-course` contain no images or audio
+either.
 
 #### Importing whole pools in the Pools tab
 
@@ -581,7 +594,9 @@ Before anything is saved, a preview lists every pool in the file with its name, 
 its questions can be imported out of how many it holds, and the reasons for each pool or
 question that cannot. The preview is not a guess made in the browser: the server runs the
 whole import with every check and writes nothing. The real import then gives the same
-result, unless the database itself fails.
+result, unless the database itself fails. The preview also warns when the file comes from a
+pool with images or audio, which are not in the file, and when you already own a pool of the
+same name.
 
 After the import, the result lists every pool: created or not, how many questions were
 imported, and what was skipped and why. Each new pool is owned by you, can be edited in its
@@ -609,8 +624,9 @@ What happens on errors:
   5,000 questions in total, or is larger than **Max import file size (MB)**
   ([2.2](#22-global-settings)). Split a larger catalogue into several files.
 
-Importing the same file twice creates its pools twice; nothing is matched against pools that
-already exist. The dialog cannot be closed while the import runs. If the import gets no
+Importing the same file twice creates its pools twice, with the same names; nothing is matched
+against pools that already exist. The preview warns about an own pool of the same name, but you
+can import all the same — rename one of the two afterwards. The dialog cannot be closed while the import runs. If the import gets no
 answer — the connection drops, or a proxy gives up on a large file — its result is unknown:
 the dialog says so, reloads the pool list and does not offer the same import again. Check the
 list before you import the file once more.
@@ -769,7 +785,14 @@ off, Exam on.
 
 **Course rules — tools** restricts the simulators per course. Unticking **Show simulator
 tools in this course** hides the whole Tools area from learners (your selection stays stored).
-Globally disabled tools stay locked.
+Globally disabled tools stay locked. The chosen tool is part of the address, so a
+reload or a bookmark opens it again.
+
+**Adventure campaigns** (shown while the **Adventure** mode is on) picks the story campaigns
+learners see. Only playable campaigns are listed; without a selection learners see all of them.
+
+Changes you have not saved stay in place when you save another section or use one of the
+switches that save at once.
 
 **Exam date** sets the date and time used for the countdown on the
 student dashboard and for the exam reminders. It does not open or close any exam.
@@ -783,7 +806,8 @@ only guide; they lock or open nothing.
 from the Talk URL.
 
 **Maintenance mode** shows every member a "Maintenance mode" card on their learning
-dashboard as soon as Leitner cards are due; its button opens the normal review queue. No
+dashboard as soon as Leitner cards are due; its button starts a short review of at most 10 due
+cards from all courses in maintenance mode, those most at risk of being forgotten first. No
 course end is checked: switch it on when the course is over. For compliance training this
 is how knowledge survives past the test date.
 
@@ -856,7 +880,10 @@ The instructor dashboard aggregates this across your courses.
 Course → **Administration** tab → **Certification**.
 
 - **Enable certification**
-- **Minimum score (%)** — the passing threshold
+- **Minimum score (%)** — the passing threshold. Changing it later leaves issued certificates
+  valid. Exams already taken are judged by the new value, so lowering it can give learners a
+  certificate from an earlier exam. The coverage list counts **Required pools passed by the
+  current rule** the same way, so that number can drop while the certificate stays valid
 - **Required pools** — the pools in which a passed exam is needed
 - **Validity duration (days, 0 = no expiry)** — for recurring training
 
@@ -976,6 +1003,8 @@ certificate and no game modes, and it cannot be turned into a normal course late
 7. **Reminders:** automatically 3 days before and on the due day at 09:00 (per notice, or
    for all notices in the admin settings, **Notices: reminders**), and by hand with **Remind**
    (once an hour per notice by default, app setting `notice_manual_remind_minutes`). Reminders are no proof of receipt; only the confirmation is.
+8. **Close:** in the course list, **Actions → Close (archive)**. It deletes nothing; syncing and
+   reminders stop. **Activate** in the same menu opens the notice again.
 
 #### For the learner
 

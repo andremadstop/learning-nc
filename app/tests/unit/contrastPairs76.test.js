@@ -48,6 +48,7 @@ const VUE = files(SRC, '.vue').map((path) => {
 const SHEETS = [
 	...VUE.flatMap((f) => f.descriptor.styles.map((s) => ({ rel: f.rel, scoped: !!s.scoped, content: s.content }))),
 	...files(join(SRC, 'styles'), '.css').map((path) => ({ rel: relative(SRC, path), scoped: false, content: readFileSync(path, 'utf8') })),
+	{ rel: 'css/practicum.css', scoped: false, content: readFileSync(join(SRC, 'css/practicum.css'), 'utf8') },
 	{ rel: '../css/style.css', scoped: false, content: readFileSync(join(SRC, '../css/style.css'), 'utf8') },
 ].map((s) => ({ ...s, root: postcss.parse(s.content) }))
 
@@ -283,5 +284,79 @@ describe('#76 the primary pair survives :hover, :focus and :active', () => {
 			}
 		}
 		expect([...offenders]).toEqual([])
+	})
+})
+
+/* ------------------------------------------------------------- practicum.css: computed contrast */
+
+/**
+ * Tester finding 221: the practicum screens sit inside the simulators, which are dark in every
+ * theme, but took their colours from the theme-dependent --lnc-* pairs: light grey text on an almost white
+ * card (1.44:1) and a near-black heading on the dark panel. Here every text colour is computed
+ * against the background of its own rule, or against both simulator panels when it has none.
+ */
+describe('221 practicum.css is readable on the dark simulator panels', () => {
+	const vars = {}
+	SHEETS.find((s) => s.rel === '../css/style.css').root.walkRules(':root', (rule) => Object.assign(vars, declsOf(rule)))
+	const rules = RULES.filter((r) => r.sheet.rel === 'css/practicum.css')
+
+	function rgba(value) {
+		const ref = value.match(/^var\((--[\w-]+)\)$/)
+		if (ref) return rgba(vars[ref[1]])
+		if (value === 'transparent') return [0, 0, 0, 0]
+		const hex = value.match(/^#([0-9a-f]{6}|[0-9a-f]{3})$/i)
+		if (hex) return [...(hex[1].length === 3 ? [...hex[1]].map((c) => c + c) : hex[1].match(/../g)).map((c) => parseInt(c, 16)), 1]
+		const fn = value.match(/^rgba\(([^)]+)\)$/)
+		if (!fn) throw new Error('cannot compute the colour ' + value)
+		return fn[1].split(',').map(Number)
+	}
+	const over = ([r, g, b, a], base) => [r, g, b].map((c, i) => c * a + base[i] * (1 - a))
+	const luminance = (c) => c.slice(0, 3).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+		.reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
+	const contrast = (a, b) => {
+		const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+		return (hi + 0.05) / (lo + 0.05)
+	}
+	/** Rules without a background whose element sits on the tint of a parent. */
+	const PARENT_TINT = { 'practicum-context__': '.practicum-context', 'practicum-summary__step-': '.practicum-summary__step', 'practicum-select__': '.practicum-select__card' }
+
+	it('uses no colour that follows the page theme', () => {
+		const offenders = rules.flatMap((r) => Object.entries(r.decls)
+			.filter(([, value]) => /var\(--(?:color-|lnc-(?!space-|radius-))/.test(value)).map(([prop, value]) => `${where(r)} ${prop}: ${value}`))
+		expect(offenders).toEqual([])
+	})
+
+	it('every text has at least 4.5:1', () => {
+		const measured = rules.filter((r) => r.decls.color).flatMap((r) => ['--sim-panel', '--sim-panel-elevated'].map((panel) => {
+			let base = rgba(`var(${panel})`)
+			const parent = Object.entries(PARENT_TINT).find(([prefix]) => r.selectors[0].startsWith('.' + prefix))
+			if (parent) base = over(rgba(background(rules.find((p) => p.selectors.includes(parent[1])).decls)), base)
+			const bg = background(r.decls)
+			if (bg) base = over(rgba(bg), base)
+			return { at: `${where(r)} on ${panel}`, ratio: contrast(rgba(r.decls.color), base) }
+		}))
+		expect(measured.length).toBeGreaterThan(30)
+		expect(measured.filter((m) => m.ratio < 4.5).map((m) => `${m.at}: ${m.ratio.toFixed(2)}`)).toEqual([])
+	})
+
+	it('the buttons outrank the Nextcloud core button styles in every state', () => {
+		const buttons = rules.flatMap((r) => r.selectors).filter((s) => s.includes('practicum-summary__btn'))
+		expect(buttons.some((s) => s.includes(':focus'))).toBe(true)
+		expect(buttons.filter((s) => specificity(s, false) <= (STATE.test(s) ? CORE_HOVER_FOCUS : 101))).toEqual([])
+	})
+
+	it('the field errors of the simulators are readable, on a hovered table row too', () => {
+		const errors = RULES.filter((r) => r.selectors.some((sel) => sel === '.sim-tool__field-error'))
+		expect(errors.map((r) => r.sheet.rel).sort()).toEqual(['FirewallBuilder', 'NatTable', 'PortScanner', 'RoutingTable'].map((n) => `components/${n}.vue`))
+		const panel = rgba('var(--sim-panel-elevated)')
+		for (const r of errors) {
+			for (const base of [panel, over(rgba('var(--sim-accent-dim)'), panel)]) expect(contrast(rgba(r.decls.color), base)).toBeGreaterThanOrEqual(4.5)
+		}
+	})
+
+	it('the errors in a VLAN card carry no red tint, which left the red text at 4.1:1', () => {
+		const rule = RULES.find((r) => r.sheet.rel === 'components/SubnetCalculator.vue' && r.selectors.includes('.vlan-card .subnet-state--error'))
+		expect(background(rule?.decls ?? {})).toBe('transparent')
+		expect(contrast(rgba('var(--sim-danger)'), rgba('var(--sim-panel-elevated)'))).toBeGreaterThanOrEqual(4.5)
 	})
 })

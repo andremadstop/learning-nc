@@ -13,6 +13,10 @@
       </div>
     </div>
 
+    <NcNoteCard v-if="exportNotice" type="warning" role="status" class="question-list__export-notice">
+      {{ exportNotice }}
+    </NcNoteCard>
+
     <div class="question-search-bar">
       <div class="question-search-wrapper">
         <input
@@ -152,14 +156,14 @@ export default {
   },
   emits: ['back', 'focus-done'],
   data() {
-    return { questions: [], loading: false, loadError: null, showDialog: false, showTranslationDialog: false, translationQuestion: null, showImportDialog: false, showAIGenerator: false, aiAvailable: false, editingQuestion: null, currentPage: 0, pageSize: 50, totalQuestions: 0, showDeleteConfirm: false, questionToDelete: null, searchTerm: '', searchResults: [], searchLoading: false, searchDone: false, searchTimer: null, savingQuestion: false, focusedId: null, focusTimer: null, a11y: useOptionalA11yStore() };
+    return { questions: [], loading: false, loadError: null, showDialog: false, showTranslationDialog: false, translationQuestion: null, showImportDialog: false, showAIGenerator: false, aiAvailable: false, editingQuestion: null, currentPage: 0, pageSize: 50, totalQuestions: 0, showDeleteConfirm: false, questionToDelete: null, searchTerm: '', searchResults: [], searchLoading: false, searchDone: false, searchTimer: null, savingQuestion: false, focusedId: null, focusTimer: null, exporting: false, exportNotice: '', a11y: useOptionalA11yStore() };
   },
   computed: {
     // the app's own "Ruhige Darstellung" (personal settings), beside the system's reduced motion
     calm() { return this.a11y?.animationsEnabled === false; },
   },
   watch: {
-    async poolId() { this.currentPage = 0; await this.loadQuestions(); this.applyFocus(); },
+    async poolId() { this.currentPage = 0; this.exportNotice = ''; await this.loadQuestions(); this.applyFocus(); },
     focusQuestionId(id) { if (id && !this.loading) this.applyFocus(); },
   },
   async mounted() { this.checkAIAvailable(); await this.loadQuestions(); this.applyFocus(); },
@@ -320,8 +324,45 @@ export default {
     exportCsv() {
       window.location.href = generateUrl('/apps/learning/api/pools/' + this.poolId + '/export/csv');
     },
-    exportJson() {
-      window.location.href = generateUrl('/apps/learning/api/pools/' + this.poolId + '/export/json');
+    /**
+     * Fetched, not opened: the file's _meta says how many images and audio tracks it leaves out
+     * (DataMobilityService::exportPoolDocument), and the page has to say so.
+     */
+    async exportJson() {
+      if (this.exporting) return;
+      const { poolId, poolName } = this;
+      this.exporting = true;
+      this.exportNotice = '';
+      try {
+        // 'text': the file is saved exactly as the server wrote it
+        const { data } = await axios.get(generateUrl('/apps/learning/api/pools/' + poolId + '/export/json'), { responseType: 'text' });
+        const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'pool-' + poolId + '.json';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+        if (poolId === this.poolId) this.exportNotice = this.omittedMediaNotice(data);
+      } catch (error) {
+        showError(error.response?.status === 429
+          ? t('learning', 'Gerade wurde zu oft exportiert. Bitte versuche es in einer Minute noch einmal.')
+          : t('learning', 'Export fehlgeschlagen für {title}', { title: poolName }, undefined, { escape: false, sanitize: false }));
+      } finally {
+        this.exporting = false;
+      }
+    },
+    omittedMediaNotice(json) {
+      let meta;
+      try { meta = JSON.parse(json)._meta; } catch { return ''; }
+      const images = Number(meta?.omitted_images) || 0;
+      const audio = Number(meta?.omitted_audio) || 0;
+      if (images === 0 && audio === 0) return '';
+      const parts = [t('learning', 'Die exportierte Datei enthält keine Bilder und Tonspuren. Es fehlen: Bilder: {images} · Tonspuren: {audio}.', { images, audio })];
+      if (images > 0) parts.push(t('learning', 'Sichere die Bilder getrennt und füge sie nach einem Import von Hand wieder hinzu.'));
+      if (audio > 0) parts.push(t('learning', 'Tonspuren kann nur die Administration als Medienpaket übertragen.'));
+      return parts.join(' ');
     },
     deleteQuestion(question) {
       this.questionToDelete = question;

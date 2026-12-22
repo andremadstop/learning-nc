@@ -790,17 +790,18 @@ class StoryEngineService {
     }
 
     /**
-     * Resume a graph campaign via the dedicated graph API.
+     * Resume a graph campaign via the dedicated graph API. $returning is false for the coop poll,
+     * see CampaignGraphService::getGraphScene().
      *
      * @return array{progress: array<string, mixed>, scene: array<string, mixed>, state: array<string, mixed>, available_edges: list<array<string, mixed>>}
      */
-    public function getGraphScene(string $userId, string $campaignId): array {
+    public function getGraphScene(string $userId, string $campaignId, bool $returning = true): array {
         $campaign = $this->loadCampaign($campaignId);
         if (!$this->graphService->isGraphCampaign($campaign)) {
             throw new \InvalidArgumentException("Campaign '{$campaignId}' is not a graph campaign");
         }
 
-        $result = $this->graphService->getGraphScene($userId, $campaignId, $campaign['graph']);
+        $result = $this->graphService->getGraphScene($userId, $campaignId, $campaign['graph'], $returning);
 
         return $this->transformGraphResponse($result, $campaign);
     }

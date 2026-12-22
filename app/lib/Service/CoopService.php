@@ -110,6 +110,13 @@ class CoopService {
         $session = $this->maybeExpireAbandonedSession($session, $players);
 
         if ($session->getStatus() !== 'lobby') {
+            // A participant who comes back (reload, new login) gets the current state; the
+            // character stays the one the session started with. Everyone else is too late.
+            foreach ($players as $player) {
+                if ($player->getUserId() === $userId) {
+                    return $this->getState($session->getId(), $userId);
+                }
+            }
             throw new \RuntimeException('Session is no longer open for joining');
         }
 
@@ -529,7 +536,8 @@ class CoopService {
     private function fetchGraphState(CoopSession $session): array {
         return $this->storyEngineService->getGraphScene(
             $this->buildGraphUserId($session->getSessionCode()),
-            $session->getCampaignId()
+            $session->getCampaignId(),
+            false
         );
     }
 

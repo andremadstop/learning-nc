@@ -49,9 +49,17 @@
     <!-- Step 2: the preview. Only what the server's dry run answered; the client checks nothing. -->
     <div v-if="step === 'preview' && preview" class="pool-import__preview">
       <p ref="previewHeading" class="pool-import__summary" tabindex="-1">
-        <strong>{{ t('learning', '{importable} of {total} questions can be imported, in {pools} pools', { importable: preview.total_importable, total: preview.total_questions, pools: preview.total_pools }) }}</strong>
+        <strong>{{ t('learning', 'Importierbare Fragen: {importable} von {total} · Pools: {pools}', { importable: preview.total_importable, total: preview.total_questions, pools: preview.total_pools }) }}</strong>
       </p>
       <p class="pool-import__note">{{ t('learning', 'Nothing has been saved yet. The preview shows what the server would import.') }}</p>
+      <!-- In the open, not only collapsed in the table: missing images or a second pool of the
+           same name are reasons to stop here. -->
+      <NcNoteCard v-if="previewWarnings.length > 0" type="warning" class="pool-import__warnings">
+        <ul>
+          <li v-for="(message, i) in previewWarnings.slice(0, 5)" :key="'n' + i">{{ message }}</li>
+        </ul>
+        <p v-if="previewWarnings.length > 5">{{ t('learning', 'Weitere Hinweise: {n}. Du findest sie in der Tabelle beim jeweiligen Pool.', { n: previewWarnings.length - 5 }) }}</p>
+      </NcNoteCard>
       <table class="pool-import__table">
         <thead>
           <tr>
@@ -140,6 +148,8 @@ function normalizePool(pool) {
     name: typeof p.name === 'string' ? p.name : '',
     errors: Array.isArray(p.errors) ? p.errors.map(String) : [],
     warnings: Array.isArray(p.warnings) ? p.warnings.map(String) : [],
+    // How many of them are about the pool itself; they come first, those of single questions follow.
+    poolWarnings: Number.isInteger(p.pool_warnings) ? p.pool_warnings : undefined,
   };
 }
 
@@ -168,6 +178,11 @@ export default {
       // pools may exist already. The same input is not offered for import again until "Back".
       outcomeUnknown: false,
     };
+  },
+  computed: {
+    previewWarnings() {
+      return this.preview ? this.preview.pools.flatMap((pool) => pool.warnings.slice(0, pool.poolWarnings)) : [];
+    },
   },
   watch: {
     // The buttons of the previous step are gone: put the focus on what the new step says, so
@@ -347,6 +362,8 @@ export default {
 .pool-import__summary { margin: 0 0 4px; }
 .pool-import__summary:focus, .pool-import__result-heading:focus { outline: none; }
 .pool-import__note { margin: 0 0 12px; font-size: 13px; color: var(--color-text-maxcontrast); }
+.pool-import__warnings ul { margin: 0; padding-inline-start: 18px; }
+.pool-import__warnings { word-break: break-word; }
 .pool-import__table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
 .pool-import__table th, .pool-import__table td { text-align: start; padding: 6px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
 .pool-import__table th { font-weight: 600; }

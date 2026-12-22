@@ -4,6 +4,8 @@
  * CourseTabVerwaltung.test.js calls methods on a plain object and cannot see a v-if. These tests
  * mount the component, so a dropped gate, description or request key turns them red.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 
@@ -17,7 +19,11 @@ vi.mock('@nextcloud/axios', () => ({
 		get: vi.fn((url) => {
 			if (url === '/apps/learning/api/settings/tools') return Promise.resolve({ data: { enabled_tools: null } })
 			if (url === '/apps/learning/api/courses/5/tools') return Promise.resolve({ data: { enabled_tools: null } })
-			if (url === '/apps/learning/api/story/campaigns') return Promise.resolve({ data: { campaigns: [{ campaign_id: 'wannacry', title: 'WannaCry', difficulty: 'easy' }] } })
+			if (url === '/apps/learning/api/story/campaigns') return Promise.resolve({ data: { campaigns: [
+				{ campaign_id: 'wannacry', title: 'WannaCry', difficulty: 'easy', graph_mode: false },
+				{ campaign_id: 'phishing_friday', title: 'Phishing Friday', difficulty: 'easy', graph_mode: true },
+				{ campaign_id: 'der_grosse_ausfall', title: 'Der große Ausfall', difficulty: 'easy', graph_mode: true },
+			] } })
 			if (url === '/apps/learning/api/courses/5/schedule') return api.schedule instanceof Error ? Promise.reject(api.schedule) : Promise.resolve({ data: api.schedule })
 			return Promise.resolve({ data: {} })
 		}),
@@ -341,18 +347,94 @@ describe('CourseTabVerwaltung rendered (GitHub #35)', () => {
 		expect(modeCalls[0][1].modeConfig).toEqual({ ...SAVED_MODE_CONFIG, training: false })
 	})
 
-	// MaintenanceService only feeds a counter card (StudentDashboard); its button opens the normal
-	// Leitner queue. The previous hint promised a course-specific portion, most forgotten first.
-	it('the maintenance hint describes the counter card and the normal queue, without a course-end promise', async () => {
+	// The card's button opens SmartQueue in maintenance mode: /api/maintenance/queue, limit 10
+	// (smartQueueModesAndPbq.test.js), due cards of the courses in maintenance mode, lowest
+	// retrievability first. The previous hint said it opened the normal queue with all due cards.
+	it('the maintenance hint describes the counter card and its short review, without a course-end promise', async () => {
 		await mountTab()
 
 		const hint = host.querySelector('[data-test="maintenance-hint"]').textContent
 		expect(hint).toContain('Karte „Wartungsmodus“')
-		expect(hint).toContain('normale Wiederholungs-Warteschlange')
+		expect(hint).toContain('höchstens 10 dieser Karten')
+		expect(hint).not.toContain('öffnet die normale')
 		expect(hint).toContain('auch ohne den Modus')
 		expect(hint).not.toContain('am meisten vergessenen')
 		expect(hint).toContain('Ein Kursende wird nicht geprüft')
 		expect(host.textContent).not.toContain('Maintenance Mode nach Kursende')
+	})
+
+	it('says at the pass mark what a change does to certificates and earlier exams', async () => {
+		await mountTab({ courseExtra: { cert_enabled: true, cert_pass_percent: 80 } })
+
+		const input = host.querySelector('#cert-pass-percent')
+		const hint = host.querySelector('#' + input.getAttribute('aria-describedby'))
+		expect(hint.textContent).toContain('Ausgestellte Zertifikate bleiben gültig')
+		expect(hint.textContent).toContain('an der neuen Grenze gemessen')
+		expect(hint.textContent).toContain('Zertifikat aus einer früheren Prüfung')
+	})
+
+	describe('adventure campaigns', () => {
+		const URL_SELECTION = '/apps/learning/api/courses/5/campaign-selection'
+		const section = () => host.querySelector('[data-test="adventure-campaigns"]')
+		const titles = () => Array.from(section().querySelectorAll('.mode-toggle-label')).map((l) => l.textContent.trim())
+		const ticked = () => Array.from(section().querySelectorAll('input')).filter((i) => i.checked).map((i) => i.closest('label').textContent.trim())
+		const clickIn = async (text) => {
+			Array.from(section().querySelectorAll('button')).find((b) => b.textContent.trim() === text).click()
+			await flush()
+		}
+		const mountWith = (allowed) => mountTab({ modeConfig: { abenteuer: true }, courseExtra: { allowed_campaigns: allowed } })
+
+		it('offers only campaigns learners can play', async () => {
+			await mountWith(null)
+			expect(titles()).toEqual(['Phishing Friday', 'Der große Ausfall'])
+		})
+
+		it('a stored list keeps its playable part, and the next save drops the rest', async () => {
+			await mountWith(['solarwinds', 'wannacry', 'log4shell', 'phishing_friday', 'ransomware'])
+			expect(ticked()).toEqual(['Phishing Friday'])
+			expect(section().querySelector('[data-test="campaigns-none-playable"]')).toBeNull()
+
+			await clickIn('Save')
+			expect(axios.patch).toHaveBeenCalledWith(URL_SELECTION, { campaignIds: ['phishing_friday'] })
+		})
+
+		it('says so when no stored campaign is playable: learners see none, not all', async () => {
+			await mountWith(['wannacry'])
+			expect(ticked()).toEqual([])
+			expect(section().querySelector('[data-test="campaigns-none-playable"]').textContent).toContain('keine spielbar')
+			app.unmount()
+			host.remove()
+
+			await mountWith(null)
+			expect(section().querySelector('[data-test="campaigns-none-playable"]')).toBeNull()
+		})
+
+		it('"recommended" and "all" select playable campaigns only', async () => {
+			await mountWith(null)
+			await clickIn('Empfohlene auswählen')
+			expect(ticked()).toEqual(['Phishing Friday', 'Der große Ausfall'])
+			await clickIn('Keine (alle verfügbar)')
+			await clickIn('Alle auswählen')
+			await clickIn('Save')
+			expect(axios.patch).toHaveBeenCalledWith(URL_SELECTION, { campaignIds: ['phishing_friday', 'der_grosse_ausfall'] })
+		})
+
+		// The recommended ids here and in CourseService::DEFAULT_CAMPAIGNS are lists by hand.
+		it('every recommended and preselected campaign has a graph file', () => {
+			const read = (file) => readFileSync(resolve(__dirname, '../..', file), 'utf8')
+			const idsIn = (source, name) => source.match(new RegExp(`${name} = \\[([^\\]]*)\\]`))[1].match(/\w+/g)
+			const lists = [
+				idsIn(read('src/components/CourseTabVerwaltung.vue'), 'RECOMMENDED_CAMPAIGN_IDS'),
+				idsIn(read('src/components/AbenteuerMode.vue'), 'FEATURED_CAMPAIGN_IDS'),
+				idsIn(read('lib/Service/CourseService.php'), 'DEFAULT_CAMPAIGNS'),
+			]
+			for (const ids of lists) {
+				expect([...ids].sort()).toEqual([...lists[0]].sort())
+				for (const id of ids) {
+					expect(JSON.parse(read(`data/campaigns/${id}.json`)).graph, id).toBeTruthy()
+				}
+			}
+		})
 	})
 
 	describe('schedule editor', () => {

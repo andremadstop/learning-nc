@@ -114,10 +114,12 @@ class PoolBulkImportService {
      *  - imported: questions stored (always 0 in a dry run)
      *  - errors: why the pool itself was not imported (or rolled back)
      *  - question_errors: questions that were not imported, and why ("Q<n>: …")
-     *  - warnings: what was imported but deserves a look
+     *  - warnings: what was imported but deserves a look; first the images and audio an export
+     *    left out (on the file's first pool) and, in a dry run, an own pool of the same name
+     *  - pool_warnings: how many of the warnings, from the first on, concern the pool itself
      *
      * @param array<mixed> $document from asPoolsDocument()
-     * @return list<array{index: int, name: string, id: int|null, chapter_key: string|null, questions_total: int, importable: int, imported: int, errors: list<string>, question_errors: list<string>, warnings: list<string>}>
+     * @return list<array{index: int, name: string, id: int|null, chapter_key: string|null, questions_total: int, importable: int, imported: int, errors: list<string>, question_errors: list<string>, warnings: list<string>, pool_warnings: int}>
      */
     public function import(array $document, string $userId, bool $dryRun, IL10N $l): array {
         $meta = isset($document['_meta']) && is_array($document['_meta']) ? $document['_meta'] : [];
@@ -126,6 +128,15 @@ class PoolBulkImportService {
         $isExport = PoolJsonFormat::isExport($meta);
         $defaultHandbookKey = PoolJsonFormat::fieldText($meta, 'handbook_key');
         $defaultHandbookTitle = PoolJsonFormat::fieldText($meta, 'handbook_title');
+
+        $omittedMedia = self::omittedMediaWarning($meta, $l);
+        // Only the preview compares names: after the import the namesake is no longer a choice.
+        $ownNames = [];
+        if ($dryRun) {
+            foreach ($this->poolService->findAll($userId) as $own) {
+                $ownNames[trim((string)$own->getName())] = true;
+            }
+        }
 
         $results = [];
         foreach (self::poolsOf($document) as $i => $poolData) {
@@ -143,7 +154,8 @@ class PoolBulkImportService {
                 'imported' => 0,
                 'errors' => [],
                 'question_errors' => [],
-                'warnings' => [],
+                'warnings' => $i === 0 && $omittedMedia !== null ? [$omittedMedia] : [],
+                'pool_warnings' => $i === 0 && $omittedMedia !== null ? 1 : 0,
             ];
 
             if ($name === '') {
@@ -176,9 +188,13 @@ class PoolBulkImportService {
                 $results[] = $result;
                 continue;
             }
+            if (isset($ownNames[$name])) {
+                $result['warnings'][] = $l->t('Du hast bereits einen Pool mit dem Namen „%s“. Der Import legt einen weiteren Pool mit demselben Namen an.', [$name]);
+            }
             if ($questions === []) {
                 $result['warnings'][] = $l->t('Pool \'%s\' contains no questions', [$name]);
             }
+            $result['pool_warnings'] = count($result['warnings']);
 
             // Each question once through every check; the real import stores what passes.
             $prepared = [];
@@ -264,6 +280,30 @@ class PoolBulkImportService {
         }
 
         return $results;
+    }
+
+    /**
+     * What a pool export left out, from the counters in its `_meta`
+     * (DataMobilityService::exportPoolDocument()), or null for a file without them: an export
+     * without media, an older export, a file from elsewhere. Also used by ImportController.
+     *
+     * @param array<mixed> $meta
+     */
+    public static function omittedMediaWarning(array $meta, IL10N $l): ?string {
+        $count = static fn (mixed $value): int => is_int($value) && $value > 0 ? $value : 0;
+        $images = $count($meta['omitted_images'] ?? null);
+        $audio = $count($meta['omitted_audio'] ?? null);
+        if ($images === 0 && $audio === 0) {
+            return null;
+        }
+        $parts = [$l->t('In der Datei fehlen Medien des ursprünglichen Pools. Bilder: %1$s · Tonspuren: %2$s.', [$images, $audio])];
+        if ($images > 0) {
+            $parts[] = $l->t('Füge die Bilder nach dem Import von Hand wieder hinzu.');
+        }
+        if ($audio > 0) {
+            $parts[] = $l->t('Tonspuren kann nur die Administration als Medienpaket übertragen.');
+        }
+        return implode(' ', $parts);
     }
 
     /**

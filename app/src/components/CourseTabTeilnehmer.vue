@@ -632,7 +632,8 @@
 									<th scope="col">{{ t('learning', 'Status') }}</th>
 									<th scope="col">{{ t('learning', 'Letztes Zertifikat') }}</th>
 									<th scope="col">{{ t('learning', 'Gültig bis') }}</th>
-									<th scope="col">{{ t('learning', 'Pflicht-Pools bestanden') }}</th>
+									<!-- Counted by today's pass mark; the certificate beside it keeps the rule of its issue. -->
+									<th scope="col">{{ t('learning', 'Pflicht-Pools nach heutiger Regel bestanden') }}</th>
 									<!-- GitHub #35 (B4): only for a course with required content -->
 									<th v-if="coverageHasRequiredContent" scope="col" data-test="coverage-content-col">
 										{{ t('learning', 'Pflichtinhalte bestätigt') }}

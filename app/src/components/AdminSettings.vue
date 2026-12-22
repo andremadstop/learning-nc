@@ -265,6 +265,7 @@
         </p>
         <small class="field-help">
           {{ t('learning', 'Mitglieder dieser Gruppen und diese Personen dürfen Kurse und Fragenpools anlegen. Sie brauchen dafür keine Administratorrechte in Nextcloud. Nextcloud-Administratoren zählen immer als Kursleitende. Ist nichts ausgewählt, gilt die Gruppe „learning-instructors“.') }}
+          {{ t('learning', 'Bestehende Kurse bleiben für ihre Kursleitung zugänglich, auch wenn du hier eine Gruppe oder Person entfernst.') }}
         </small>
       </div>
 

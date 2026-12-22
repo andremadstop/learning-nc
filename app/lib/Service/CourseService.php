@@ -57,6 +57,12 @@ class CourseService {
         'credential_download' => true,
     ];
 
+    /**
+     * The adventure campaigns preselected in a new course. Only campaigns with a "graph" can be
+     * played; a listed one without it would never reach the learners.
+     */
+    public const DEFAULT_CAMPAIGNS = ['der_grosse_ausfall', 'phishing_friday', 'zero_day_rechenzentrum', 'ghostline_quest'];
+
     /** GitHub #67: the course profiles offered when a course is created. */
     public const PROFILE_IT = 'it';
     public const PROFILE_MANDATORY = 'mandatory';
@@ -1253,7 +1259,7 @@ class CourseService {
         $course->setStatus('active');
         $course->setCreatedAt($now);
         $course->setUpdatedAt($now);
-        $course->setAllowedCampaigns(json_encode(['solarwinds', 'wannacry', 'log4shell', 'phishing_friday', 'ransomware']));
+        $course->setAllowedCampaigns(json_encode(self::DEFAULT_CAMPAIGNS));
         $course->setCourseType($profile === self::PROFILE_NOTICE ? self::COURSE_TYPE_NOTICE : self::COURSE_TYPE_COURSE);
         if ($profile === self::PROFILE_NOTICE) {
             return $this->createNotice($course, $ncGroupId, $deadlineDays);
@@ -1699,10 +1705,23 @@ class CourseService {
      * see it, otherwise the initials of its words ("Doe Jane" -> "D. J."). The leaderboard used
      * to show the first word as the first name, which read "Doe" for "Doe Jane"; initials need
      * no guess about the word order and show less than that first word did.
+     *
+     * The one name rule for competitions, shared with LeagueService: the whole name for
+     * instructors, for the learner themselves and for peers with a visible class register profile
+     * in a course with the class register on.
+     *
+     * @param ?string $visibility the class register visibility of $userId (null: no profile, private)
      */
-    private function leaderboardName(string $userId, bool $wholeName): string {
-        $full = trim($this->getDisplayName($userId));
-        if ($wholeName) {
+    public static function competitionName(
+        string $userId,
+        string $displayName,
+        string $viewerId,
+        bool $viewerIsInstructor,
+        bool $classbookOn,
+        ?string $visibility
+    ): string {
+        $full = trim($displayName);
+        if ($viewerIsInstructor || $userId === $viewerId || ($classbookOn && ($visibility ?: 'private') !== 'private')) {
             return $full !== '' ? $full : $userId;
         }
         // Without a display name the initial of the uid, never the uid itself (it often is the name).
@@ -2471,11 +2490,14 @@ class CourseService {
                 'user_id' => $row['user_id'],
                 // GitHub #49: the whole display name. Learners only get it for themselves and for
                 // fellow learners who made their class register profile visible in a course with
-                // the class register on; for everyone else they get initials (leaderboardName()).
-                'display_name' => $this->leaderboardName(
+                // the class register on; for everyone else they get initials (competitionName()).
+                'display_name' => self::competitionName(
                     $row['user_id'],
-                    $isInstructor || $row['user_id'] === $userId
-                        || ($classbookOn && (($row['visibility'] ?? null) ?: 'private') !== 'private')
+                    $this->getDisplayName($row['user_id']),
+                    $userId,
+                    $isInstructor,
+                    $classbookOn,
+                    $row['visibility'] ?? null
                 ),
                 'total_xp' => (int)$row['total_xp'],
                 'current_level' => (int)$row['current_level'],

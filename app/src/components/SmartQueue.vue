@@ -7,7 +7,7 @@
     <div v-else-if="!started && items.length === 0" class="sq-empty">
       <h3>{{ mode === 'remediation' ? t('learning', 'No trouble spots!') : t('learning', 'All caught up!') }}</h3>
       <p>{{ mode === 'remediation' ? t('learning', 'You have no problem questions right now.') : t('learning', 'No questions due. Open a pool and start the Leitner system to begin spaced repetition.') }}</p>
-      <NcButton variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back to Pools') }}</NcButton>
+      <NcButton variant="tertiary" @click="$emit('back')">{{ fromToday ? t('learning', 'Back') : t('learning', 'Back to Pools') }}</NcButton>
     </div>
 
     <div v-else-if="!showResults" class="sq-review">
@@ -188,6 +188,8 @@ export default {
   props: {
     mode: { type: String, default: 'queue', validator: v => ['queue', 'remediation', 'maintenance'].includes(v) },
     contentLanguage: { type: String, default: '' },
+    // Started on "Today": back leads there, not to the pools.
+    fromToday: { type: Boolean, default: false },
   },
   emits: ['back'],
   data() {

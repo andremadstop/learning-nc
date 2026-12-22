@@ -290,7 +290,7 @@ one pool as a **pool document in format `learning-pool/2`** (since 5.18):
 
 ```json
 {
-  "_meta": {"format": "learning-pool/2"},
+  "_meta": {"format": "learning-pool/2", "omitted_images": 2, "omitted_audio": 6},
   "name": "Network basics",
   "description": "…",
   "handbook_key": "ccna", "handbook_title": "…",
@@ -307,12 +307,13 @@ the answer key), `translations` and the `answers` with `is_correct` and their ow
 `translations`; an interactive question carries `subtype` and `pbq_config` instead of
 answers. Empty fields are left out.
 
-**Without losses** — through occ or **Import pools**, the export comes back as the same pool:
-the pool's name, description and chapter fields, and every question field listed above.
-What a pool export does not carry, on purpose:
+**What comes back** — through occ or **Import pools**: the pool's name, description and
+chapter fields, and every question field listed above, unchanged. It is not a complete copy of
+the pool. What a pool export does not carry, on purpose:
 
-- **Attached images** (`image_path`): the path points into the app data of the instance that
-  exported it; an import never takes a path from a file. Attach images again by hand.
+- **Attached images** (`image_path`): the image is a file in the Nextcloud files of the person
+  who uploaded it (folder `Learning/images`), and the path is only valid there; an import never
+  takes a path from a file. Keep the images separately and attach them again by hand.
 - **Audio, subtitles and cues** (GitHub #66): they travel in their own media bundle, see
   below (`--media-dir`).
 - **Review state** (published or draft, reviewer): an imported question is published.
@@ -320,6 +321,12 @@ What a pool export does not carry, on purpose:
   scope (number of exam questions, exam time, required pool) — those belong to the course
   (**Courses** → the course → pools), not to the pool.
 - **Learner data**: progress, answers, Leitner boxes.
+
+The export counts the images and audio tracks it leaves out in `_meta.omitted_images` and
+`_meta.omitted_audio`; a counter is missing when there are none, and in files written before the
+counters existed. **Export JSON** shows the numbers after the download, and all three import
+routes name them in a warning — **Import pools** and `--dry-run` before anything is saved. The
+counters are information only; a file without them imports as before.
 
 The answers keep their order; their internal positions are renumbered from 0, and
 `option_index` follows them.

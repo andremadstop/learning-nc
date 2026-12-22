@@ -1,3 +1,5 @@
+import { isIpv4, parseMask } from './subnetMath.js'
+
 function ipToInt(ip) {
 	return String(ip || '')
 		.trim()
@@ -6,13 +8,9 @@ function ipToInt(ip) {
 		.reduce((total, part) => ((total << 8) >>> 0) + part, 0) >>> 0
 }
 
+/** Prefix length of 255.255.255.0 or /24; null for anything else, gaps included. */
 export function maskToPrefix(mask) {
-	const bits = String(mask || '')
-		.trim()
-		.split('.')
-		.map((part) => Number(part).toString(2).padStart(8, '0'))
-		.join('')
-	return bits.split('').filter((bit) => bit === '1').length
+	return parseMask(mask)
 }
 
 export function normalizeRoute(route) {
@@ -44,6 +42,9 @@ export function createDefaultRoute(overrides = {}) {
 export function routeMatches(route, destinationIp) {
 	const normalizedRoute = normalizeRoute(route)
 	const prefix = normalizedRoute.prefix
+	if (prefix === null || !isIpv4(normalizedRoute.destination) || !isIpv4(destinationIp)) {
+		return false
+	}
 	if (prefix === 0) {
 		return true
 	}

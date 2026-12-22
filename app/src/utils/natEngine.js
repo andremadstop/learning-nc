@@ -1,3 +1,5 @@
+import { isIpv4 } from './subnetMath.js'
+
 const PAT_PORT_START = 40000
 
 function cloneTable(table) {
@@ -143,6 +145,9 @@ export function findHairpinTranslation(packet, mappings) {
 }
 
 export function simulateNat(packet, config) {
+	if (!isIpv4(packet.sourceIp) || !isIpv4(packet.destinationIp)) {
+		return { status: 'invalid-packet', table: [], packet }
+	}
 	const normalizedConfig = createNatConfig(config.type, config)
 	if (normalizedConfig.type === 'static') {
 		return translateStaticNat(packet, normalizedConfig.mappings)

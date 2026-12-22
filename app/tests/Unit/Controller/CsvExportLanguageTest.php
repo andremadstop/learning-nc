@@ -61,7 +61,7 @@ class CsvExportLanguageTest extends TestCase {
         'Abzeichen' => 'Badges',
         'Schwarm-Beiträge' => 'Swarm Contributions',
         'Letztes Zertifikat' => 'Last certificate',
-        'Pflicht-Pools bestanden' => 'Required pools passed',
+        'Pflicht-Pools nach heutiger Regel bestanden' => 'Required pools passed by the current rule',
         'Pflicht-Pools gesamt' => 'Required pools total',
         'Pflichtinhalte bestätigt' => 'Required content confirmed',
         'Pflichtinhalte gesamt' => 'Required content total',
@@ -124,7 +124,7 @@ class CsvExportLanguageTest extends TestCase {
         $response = $controller->exportCoverageCsv(7);
         $rows = $this->rows($response->render());
 
-        $this->assertSame(['Name', 'Status', 'Last certificate', 'Valid until', 'Required pools passed', 'Required pools total', 'Required content confirmed', 'Required content total'], $rows[0]);
+        $this->assertSame(['Name', 'Status', 'Last certificate', 'Valid until', 'Required pools passed by the current rule', 'Required pools total', 'Required content confirmed', 'Required content total'], $rows[0]);
         $this->assertSame(['Anna', 'Current', '2023-11-14', '', '2', '2', '3', '3'], $rows[1]);
         $this->assertSame(['Ben', 'Never passed', '', '', '1', '2', '1', '3'], $rows[2]);
         $this->assertSame(['Cleo', 'Expired, in grace period', '2020-09-13', '2022-04-15', '', '', '', ''], $rows[3]);

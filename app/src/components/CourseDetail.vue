@@ -128,6 +128,7 @@
 				</div>
 				<ExamReadiness
 					v-if="course.exam_date && !isNotice"
+					:key="course.exam_date"
 					:course-id="courseId"
 					class="mega-tab-countdown" />
 			</div>
@@ -239,7 +240,7 @@
 				:gamification-enabled="gamificationEnabled"
 				@tab-change="onLeafTabChange"
 				@error="actionError = $event"
-				@refresh-course-detail="fetchCourseDetail" />
+				@refresh-course-detail="refreshCourseDetail" />
 
 		</template>
 	</div>
@@ -1101,32 +1102,59 @@ export default {
 			}
 		},
 
-		async fetchCourseDetail() {
+		/**
+		 * The course again after a save in the course administration: the page stays as it is, so
+		 * the open tab keeps its unsaved input. The other tabs get the new course the same way.
+		 */
+		refreshCourseDetail() {
+			return this.fetchCourseDetail({ background: true })
+		},
+
+		/**
+		 * @param {{background?: boolean}} [options] background: no loading state, the open tab stays
+		 *   mounted and selected; a failure is reported and the shown course stays
+		 */
+		async fetchCourseDetail(options) {
+			const background = options?.background === true
 			// GitHub #82: the course this load is for. The component stays mounted while the
 			// address moves to another course (or to /courses/abc); a late answer for the course
 			// before must not fill the page under the new address.
 			const requestedId = this.courseId
+			// Two saves in a row load twice; only the newest answer counts, an older one can
+			// still carry the state from before the second save.
+			const seq = (this._courseLoadSeq || 0) + 1
+			this._courseLoadSeq = seq
+			const isStale = () => requestedId !== this.courseId || seq !== this._courseLoadSeq
 			const announceHiddenTab = this._announceHiddenTab === true
 			this._announceHiddenTab = false
-			this.loading = true
-			this.loadState = ''
-			this.actionError = ''
-			// The Lernraum unmounts while loading and reports its required content again after the
-			// remount; a stale flag would route learners to a videos leaf it does not show yet.
-			this.hasCourseVideos = false
-			this.openQuestionsCount = 0
+			if (!background) {
+				this.loading = true
+				this.loadState = ''
+				this.actionError = ''
+				// The Lernraum unmounts while loading and reports its required content again after the
+				// remount; a stale flag would route learners to a videos leaf it does not show yet.
+				this.hasCourseVideos = false
+				this.openQuestionsCount = 0
+			}
 			try {
 				const url = generateUrl('/apps/learning/api/courses/{courseId}', { courseId: this.courseId })
 				const [response] = await Promise.all([axios.get(url), this.fetchAdminEnabledTools()])
-				if (requestedId !== this.courseId) {
+				if (isStale()) {
 					return
 				}
+				const wasInstructor = this.isInstructor
 				this.course = {
 					...response.data,
 					mode_config: this.normalizeModeConfig(response.data?.mode_config || {}),
 				}
 				this.coursePools = response.data.pools || []
 				this.courseMembers = response.data.members || []
+
+				// In the background the open tab stays, unless the instructor role is gone with it.
+				if (background && this.isInstructor === wasInstructor) {
+					this.fetchOpenQuestionsCount()
+					return
+				}
 
 				// Default tab for students (and for an instructor in the student view)
 				if (!this.isInstructor) {
@@ -1146,7 +1174,7 @@ export default {
 					this.emitVirtuProfContext()
 				})
 			} catch (err) {
-				if (requestedId !== this.courseId) {
+				if (isStale()) {
 					return
 				}
 				// GitHub #82: 404 is every "not yours to see" (the server never says which); 403 is
@@ -1156,12 +1184,15 @@ export default {
 				if (status === 404 || status === 403) {
 					this.course = null
 					this.loadState = 'unavailable'
+				} else if (background) {
+					console.error('Failed to refresh course detail:', err)
+					this.actionError = t('learning', 'Gespeichert, aber die Kursansicht konnte nicht aktualisiert werden. Speichere offene Eingaben und lade dann die Seite neu.')
 				} else {
 					console.error('Failed to fetch course detail:', err)
 					this.loadState = 'failed'
 				}
 			} finally {
-				if (requestedId === this.courseId) {
+				if (!isStale()) {
 					this.loading = false
 				}
 			}

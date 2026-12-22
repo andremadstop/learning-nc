@@ -1136,6 +1136,47 @@ class TrainingServiceTest extends TestCase {
         $this->assertSame(['user_state_alice'], $cacheFactory->cache->removedKeys);
     }
 
+    /**
+     * Tester finding 216: a skipped question leaves no answer row. The completion counts the rows
+     * when nothing was right, so XpService can tell "all skipped" from "all wrong"; an exam is
+     * not looked at.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('noCorrectAnswerProvider')]
+    public function testCompleteSessionPassesTheNumberOfAnswersWhenNothingWasRight(string $mode, int $answers, ?int $expected): void {
+        $session = ['id' => 9, 'pool_id' => 42, 'course_id' => null, 'user_id' => 'alice', 'started_at' => 100,
+            'total_questions' => 4, 'correct_answers' => 0, 'mode' => $mode, 'exam_kind' => null, 'completed_at' => null];
+        $builders = [
+            new FakeQueryBuilder(FakeResult::fromFetch($session)),
+            new FakeQueryBuilder(new FakeResult(), 1),
+            new FakeQueryBuilder(FakeResult::fromFetch(['completed_at' => 200] + $session)),
+        ];
+        if ($expected !== null) {
+            $builders[] = new FakeQueryBuilder(FakeResult::fromFetch(['cnt' => $answers]));
+        }
+        $streakService = $this->createMock(StreakService::class);
+        $streakService->method('getStreak')->willReturn(['current_streak' => 0]);
+        $xpService = $this->createMock(XpService::class);
+        $xpService->method('calculateXp')->willReturn(['level' => 1]);
+        $xpService->expects($this->once())
+            ->method('calculateSessionXp')
+            ->with($this->callback(static fn (array $data): bool => ($data['answered_questions'] ?? null) === $expected))
+            ->willReturn(0);
+
+        $notes = $this->createMock(NoteGeneratorService::class);
+        $notes->method('generateSummary')->willReturn(['path' => '/note.md']);
+        $this->createService(db: new FakeDbConnection($builders), streakService: $streakService, xpService: $xpService, noteGeneratorService: $notes)
+            ->completeSession(9, 'alice');
+    }
+
+    /** @return array<string, array{string, int, ?int}> */
+    public static function noCorrectAnswerProvider(): array {
+        return [
+            'training, all skipped' => ['training', 0, 0],
+            'training, all wrong' => ['training', 4, 4],
+            'exam' => ['exam', 0, null],
+        ];
+    }
+
     // ── Codeberg #9: per-course practice exams ────────────────────────────────────────────────
 
     private function practiceCourse(bool $enabled = true, int $questions = 3, int $minutes = 0, int $pass = 75): \OCA\Learning\Db\Course {

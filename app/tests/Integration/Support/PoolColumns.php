@@ -33,7 +33,7 @@ final class PoolColumns {
             'createdAt' => 'set on import', 'updatedAt' => 'set on import',
             'reviewStatus' => 'review state of this instance, an import is published',
             'reviewerId' => 'review state', 'reviewedAt' => 'review state',
-            'imagePath' => 'a path into this instance\'s app data; never taken from a file (docs: Round trip)',
+            'imagePath' => 'a file in the uploader\'s Nextcloud files; only counted in _meta.omitted_images, never taken from a file (docs: Round trip)',
             'lang' => 'no code path writes it (QuestionService::create() has no parameter); always null for app-created questions',
         ],
         Answer::class => [

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Learning\Service;
 
 use OCA\Learning\Db\CourseMapper;
+use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\DuelSession;
 use OCA\Learning\Db\DuelSessionMapper;
@@ -13,6 +14,7 @@ use OCA\Learning\Db\LeagueResult;
 use OCA\Learning\Db\LeagueResultMapper;
 use OCA\Learning\Db\LeagueSeason;
 use OCA\Learning\Db\LeagueSeasonMapper;
+use OCA\Learning\Db\UserTelosMapper;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
@@ -37,7 +39,9 @@ class LeagueService {
         private IUserManager $userManager,
         // GitHub #70: the admin's gamification switch. Optional so older callers keep working;
         // without it the league counts as on, as before.
-        private ?XpService $xpService = null
+        private ?XpService $xpService = null,
+        // The class register visibility behind the name rule. Without it every profile counts as private.
+        private ?UserTelosMapper $userTelosMapper = null
     ) {
     }
 
@@ -61,8 +65,24 @@ class LeagueService {
         }
     }
 
+    /**
+     * The course switch mode_config.league, closed for every role like the tab (utils/courseView.js).
+     * findById() returns the config decoded; a missing key counts as on.
+     */
+    private function assertLeagueOn(array $courseContext): void {
+        if (!self::modeOn($courseContext, 'league')) {
+            throw new CourseModeClosedException('league');
+        }
+    }
+
+    private static function modeOn(array $courseContext, string $modeKey): bool {
+        $modeConfig = is_array($courseContext['mode_config'] ?? null) ? $courseContext['mode_config'] : [];
+        return ($modeConfig[$modeKey] ?? true) !== false;
+    }
+
     public function getOverview(int $courseId, string $userId): array {
         $courseContext = $this->courseService->findById($courseId, $userId);
+        $this->assertLeagueOn($courseContext);
         $gamificationOff = $this->gamificationOff();
         $season = $gamificationOff ? null : $this->getLatestSeason($courseId);
 
@@ -91,10 +111,11 @@ class LeagueService {
         $season = $this->seasonMapper->findById($season->getId());
 
         $overview['season'] = $this->buildSeasonData($season);
-        $overview['standings'] = $this->buildStandings($season, $userId);
-        $overview['incoming_challenges'] = $this->buildChallengeCards($season, $userId, true);
-        $overview['outgoing_challenges'] = $this->buildChallengeCards($season, $userId, false);
-        $overview['cl'] = $this->buildChampionsLeague($season, $userId);
+        $names = $this->namesForViewer($season, $courseContext, $userId);
+        $overview['standings'] = $this->presentRows($this->buildStandings($season, $userId), $names, $userId);
+        $overview['incoming_challenges'] = $this->buildChallengeCards($season, $userId, true, $names);
+        $overview['outgoing_challenges'] = $this->buildChallengeCards($season, $userId, false, $names);
+        $overview['cl'] = $this->buildChampionsLeague($season, $userId, $names);
         $overview['can_create_season'] = $overview['can_manage'] && !$this->hasOpenSeasonWork($courseId);
 
         return $overview;
@@ -103,6 +124,7 @@ class LeagueService {
     public function createSeason(int $courseId, string $userId, int $poolId, int $clPoolId, ?string $name = null): array {
         $courseContext = $this->courseService->findById($courseId, $userId);
         $this->assertGamificationOn();
+        $this->assertLeagueOn($courseContext);
         $this->assertInstructor($courseContext);
 
         if ($this->hasOpenSeasonWork($courseId)) {
@@ -151,6 +173,7 @@ class LeagueService {
     public function startSeason(int $courseId, int $seasonId, string $userId): array {
         $courseContext = $this->courseService->findById($courseId, $userId);
         $this->assertGamificationOn();
+        $this->assertLeagueOn($courseContext);
         $this->assertInstructor($courseContext);
 
         $season = $this->getSeasonForCourse($courseId, $seasonId);
@@ -175,6 +198,7 @@ class LeagueService {
     public function finishSeason(int $courseId, int $seasonId, string $userId): array {
         $courseContext = $this->courseService->findById($courseId, $userId);
         $this->assertGamificationOn();
+        $this->assertLeagueOn($courseContext);
         $this->assertInstructor($courseContext);
 
         $season = $this->getSeasonForCourse($courseId, $seasonId);
@@ -208,9 +232,14 @@ class LeagueService {
         return $this->getOverview($courseId, $userId);
     }
 
-    public function challengeOpponent(int $courseId, int $seasonId, string $opponentUid, string $userId): array {
-        $this->courseService->findById($courseId, $userId);
+    /**
+     * @param string $opponentRef the participant_ref of a standings row. A login id is not accepted:
+     *                            it would tell a learner who is behind the initials.
+     */
+    public function challengeOpponent(int $courseId, int $seasonId, string $opponentRef, string $userId): array {
+        $courseContext = $this->courseService->findById($courseId, $userId);
         $this->assertGamificationOn();
+        $this->assertLeagueOn($courseContext);
         $season = $this->getSeasonForCourse($courseId, $seasonId);
         $this->applyForfeits($season);
 
@@ -220,13 +249,20 @@ class LeagueService {
         if ($season->getEndsAt() !== null && time() > $season->getEndsAt()) {
             throw new \RuntimeException('Season has reached its end date');
         }
-        if ($opponentUid === $userId) {
-            throw new \RuntimeException('You cannot challenge yourself');
-        }
 
         $participants = $this->getCourseParticipants($courseId);
-        if (!isset($participants[$userId]) || !isset($participants[$opponentUid])) {
+        $opponentUid = null;
+        foreach ($participants as $participant) {
+            if ($participant['participant_ref'] === $opponentRef) {
+                $opponentUid = $participant['user_id'];
+                break;
+            }
+        }
+        if (!isset($participants[$userId]) || $opponentUid === null) {
             throw new \RuntimeException('Challenge must stay within the course');
+        }
+        if ($opponentUid === $userId) {
+            throw new \RuntimeException('You cannot challenge yourself');
         }
 
         $this->assertPairingAvailable($season, $userId, $opponentUid, 'league');
@@ -250,8 +286,9 @@ class LeagueService {
     }
 
     public function acceptChallenge(int $courseId, int $seasonId, int $challengeId, string $userId): array {
-        $this->courseService->findById($courseId, $userId);
+        $courseContext = $this->courseService->findById($courseId, $userId);
         $this->assertGamificationOn();
+        $this->assertLeagueOn($courseContext);
         $season = $this->getSeasonForCourse($courseId, $seasonId);
         $this->applyForfeits($season);
 
@@ -279,23 +316,29 @@ class LeagueService {
     }
 
     public function getTable(int $courseId, int $seasonId, string $userId): array {
-        $this->courseService->findById($courseId, $userId);
+        $courseContext = $this->courseService->findById($courseId, $userId);
+        $this->assertLeagueOn($courseContext);
         if ($this->gamificationOff()) {
             return [];
         }
         $season = $this->getSeasonForCourse($courseId, $seasonId);
         $this->applyForfeits($season);
-        return $this->buildStandings($season, $userId);
+        return $this->presentRows(
+            $this->buildStandings($season, $userId),
+            $this->namesForViewer($season, $courseContext, $userId),
+            $userId
+        );
     }
 
     public function getChampionsLeague(int $courseId, int $seasonId, string $userId): array {
-        $this->courseService->findById($courseId, $userId);
+        $courseContext = $this->courseService->findById($courseId, $userId);
+        $this->assertLeagueOn($courseContext);
         if ($this->gamificationOff()) {
             return ['status' => 'not_available'];
         }
         $season = $this->getSeasonForCourse($courseId, $seasonId);
         $this->applyForfeits($season);
-        return $this->buildChampionsLeague($season, $userId);
+        return $this->buildChampionsLeague($season, $userId, $this->namesForViewer($season, $courseContext, $userId));
     }
 
     public function recordFinishedDuel(DuelSession $session): void {
@@ -388,6 +431,8 @@ class LeagueService {
 
     private function buildSeasonData(LeagueSeason $season): array {
         $data = $season->jsonSerialize();
+        // The login id of the instructor who created the season.
+        unset($data['created_by']);
         $poolContext = $this->getPoolContext((int)$season->getPoolId());
         $clPoolContext = $this->getPoolContext((int)$season->getClPoolId());
         $data['pool_name'] = $poolContext['name'];
@@ -464,33 +509,159 @@ class LeagueService {
         ];
     }
 
+    /**
+     * The learners of the course, the same circle as the leaderboard (CourseService::getLeaderboard):
+     * members with the role student, without the demo accounts. Whoever teaches the course does not play.
+     *
+     * @return array<array-key, array{user_id: string, participant_ref: string, display_name: string}>
+     */
     private function getCourseParticipants(int $courseId): array {
-        $course = $this->courseMapper->findById($courseId);
-        $participants = [
-            $course->getInstructorId() => $this->buildParticipantRow($course->getInstructorId()),
-        ];
-
+        $ownerId = $this->courseMapper->findById($courseId)->getInstructorId();
+        $participants = [];
         foreach ($this->courseMemberMapper->findByCourse($courseId) as $member) {
-            $participants[$member->getUserId()] = $this->buildParticipantRow($member->getUserId());
+            $userId = (string)$member->getUserId();
+            if ($member->getRole() !== 'student' || $userId === $ownerId || str_starts_with($userId, 'demo-')) {
+                continue;
+            }
+            $participants[$userId] = [
+                'user_id' => $userId,
+                // The membership row: resolvable here, says nothing about the account.
+                'participant_ref' => (string)$member->getId(),
+                'display_name' => $this->displayName($userId),
+            ];
         }
 
         return $participants;
     }
 
-    private function buildParticipantRow(string $userId): array {
+    private function displayName(string $userId): string {
         $user = $this->userManager->get($userId);
-        return [
-            'user_id' => $userId,
-            'display_name' => $user ? $user->getDisplayName() : $userId,
-        ];
+        return $user ? $user->getDisplayName() : $userId;
     }
 
+    /**
+     * The name of every player of the season as the viewer may see it, by the rule of the
+     * leaderboard. Old matches can name people who teach the course or have left it: they are
+     * covered too, and without a membership nobody's class register profile counts as visible.
+     *
+     * @return array<array-key, string> user id => name
+     */
+    private function namesForViewer(LeagueSeason $season, array $courseContext, string $viewerUid): array {
+        $courseId = (int)$season->getCourseId();
+        $userIds = [];
+        foreach ($this->getCourseParticipants($courseId) as $participant) {
+            $userIds[] = $participant['user_id'];
+        }
+        foreach ($this->challengeMapper->findBySeason($season->getId()) as $challenge) {
+            array_push($userIds, (string)$challenge->getChallengerUid(), (string)$challenge->getOpponentUid());
+        }
+        $userIds = array_values(array_unique($userIds));
+
+        $memberIds = array_map(
+            static fn (CourseMember $member): string => (string)$member->getUserId(),
+            $this->courseMemberMapper->findByCourse($courseId)
+        );
+        return $this->resolveNames(
+            $userIds,
+            array_values(array_intersect($userIds, $memberIds)),
+            $viewerUid,
+            (bool)($courseContext['is_instructor'] ?? false),
+            self::modeOn($courseContext, 'classbook')
+        );
+    }
+
+    /**
+     * The names of the players of a duel as the viewer may see them, by the same rule: a duel of
+     * the league or of a course must not undo what the standings mask. A league duel names its
+     * season, not its course. Without a course (a duel by code alone) others are initials.
+     *
+     * @param string[] $userIds
+     * @return array<array-key, string> user id => name
+     */
+    public function playerNames(?int $courseId, ?int $seasonId, array $userIds, string $viewerUid): array {
+        $isInstructor = false;
+        $classbookOn = false;
+        $enrolled = [];
+        try {
+            if ($courseId === null && $seasonId !== null) {
+                $courseId = (int)$this->seasonMapper->findById($seasonId)->getCourseId();
+            }
+            if ($courseId !== null) {
+                $course = $this->courseMapper->findById($courseId);
+                $isInstructor = $course->getInstructorId() === $viewerUid
+                    || $this->memberRole($courseId, $viewerUid) === 'instructor';
+                $classbookOn = CourseService::isModeEnabledInConfig($course->getModeConfig(), 'classbook');
+                foreach ($isInstructor || !$classbookOn ? [] : $userIds as $userId) {
+                    if ($this->memberRole($courseId, $userId) !== null) {
+                        $enrolled[] = $userId;
+                    }
+                }
+            }
+        } catch (DoesNotExistException $e) {
+            // The course or season is gone: initials.
+        }
+        return $this->resolveNames($userIds, $enrolled, $viewerUid, $isInstructor, $classbookOn);
+    }
+
+    private function memberRole(int $courseId, string $userId): ?string {
+        try {
+            return (string)$this->courseMemberMapper->findByCourseAndUser($courseId, $userId)->getRole();
+        } catch (DoesNotExistException $e) {
+            return null;
+        }
+    }
+
+    /**
+     * @param string[] $userIds
+     * @param string[] $enrolled those of them whose class register profile may count
+     * @return array<array-key, string> user id => name
+     */
+    private function resolveNames(array $userIds, array $enrolled, string $viewerUid, bool $isInstructor, bool $classbookOn): array {
+        $visibility = [];
+        if (!$isInstructor && $classbookOn && $enrolled !== [] && $this->userTelosMapper !== null) {
+            foreach ($this->userTelosMapper->findByUserIds($enrolled) as $telos) {
+                $visibility[$telos->getUserId()] = $telos->getVisibility();
+            }
+        }
+
+        $names = [];
+        foreach ($userIds as $userId) {
+            $names[$userId] = CourseService::competitionName(
+                $userId,
+                $this->displayName($userId),
+                $viewerUid,
+                $isInstructor,
+                $classbookOn,
+                $visibility[$userId] ?? null
+            );
+        }
+        return $names;
+    }
+
+    /**
+     * Standings rows as they leave the server: the name the viewer may see, no login id.
+     *
+     * @param array<array-key, string> $names from namesForViewer()
+     */
+    private function presentRows(array $rows, array $names, string $viewerUid): array {
+        return array_map(static function (array $row) use ($names, $viewerUid): array {
+            $row['is_me'] = $row['user_id'] === $viewerUid;
+            $row['display_name'] = $names[$row['user_id']] ?? '?';
+            unset($row['user_id']);
+            return $row;
+        }, $rows);
+    }
+
+    /** Internal rows with user_id and the full name; presentRows() makes them fit to hand out. */
     private function buildStandings(LeagueSeason $season, string $viewerUid): array {
         $participants = $this->getCourseParticipants((int)$season->getCourseId());
         $rows = [];
-        foreach ($participants as $userId => $participant) {
+        foreach ($participants as $participant) {
+            // Not the array key: PHP turns a numeric login id into an int there.
+            $userId = $participant['user_id'];
             $rows[$userId] = [
                 'user_id' => $userId,
+                'participant_ref' => $participant['participant_ref'],
                 'display_name' => $participant['display_name'],
                 'played' => 0,
                 'wins' => 0,
@@ -538,7 +709,9 @@ class LeagueService {
         }
 
         $pairings = $this->buildViewerPairings($season, $viewerUid);
-        foreach ($rows as $userId => &$row) {
+        $viewerPlays = isset($rows[$viewerUid]);
+        foreach ($rows as &$row) {
+            $userId = $row['user_id'];
             if ($userId === $viewerUid) {
                 $row['pairing_state'] = 'self';
                 continue;
@@ -549,7 +722,7 @@ class LeagueService {
                 $row['pairing_state'] = $pairing['state'];
                 $row['pairing_challenge_id'] = $pairing['challenge_id'];
                 $row['duel_code'] = $pairing['duel_code'];
-            } elseif ($season->getStatus() !== 'active') {
+            } elseif (!$viewerPlays || $season->getStatus() !== 'active') {
                 $row['pairing_state'] = 'locked';
             }
 
@@ -629,7 +802,7 @@ class LeagueService {
         return $pairings;
     }
 
-    private function buildChallengeCards(LeagueSeason $season, string $viewerUid, bool $incoming): array {
+    private function buildChallengeCards(LeagueSeason $season, string $viewerUid, bool $incoming, array $names): array {
         $cards = [];
         foreach ($this->challengeMapper->findBySeason($season->getId()) as $challenge) {
             if (!in_array($challenge->getStatus(), ['open', 'accepted'], true)) {
@@ -647,8 +820,8 @@ class LeagueService {
                 'stage' => $challenge->getStage(),
                 'round_number' => $challenge->getRoundNumber(),
                 'status' => $challenge->getStatus(),
-                'challenger_uid' => $challenge->getChallengerUid(),
-                'opponent_uid' => $challenge->getOpponentUid(),
+                'challenger_name' => $names[$challenge->getChallengerUid()] ?? '?',
+                'opponent_name' => $names[$challenge->getOpponentUid()] ?? '?',
                 'deadline_at' => $challenge->getDeadlineAt(),
                 'duel_code' => $this->getDuelCode($challenge->getDuelSessionId()),
                 'can_accept' => $isIncoming && $challenge->getStatus() === 'open',
@@ -666,14 +839,14 @@ class LeagueService {
         return $cards;
     }
 
-    private function buildChampionsLeague(LeagueSeason $season, string $viewerUid): array {
+    private function buildChampionsLeague(LeagueSeason $season, string $viewerUid, array $names): array {
         $clChallenges = array_values(array_filter(
             $this->challengeMapper->findBySeason($season->getId()),
             static fn (LeagueChallenge $challenge): bool => $challenge->getStage() === 'cl'
         ));
 
         if (count($clChallenges) === 0) {
-            $qualifiedPlayers = $this->getQualifiedPlayers($season);
+            $qualifiedPlayers = $this->presentRows($this->getQualifiedPlayers($season), $names, $viewerUid);
             if (count($qualifiedPlayers) < 4) {
                 return [
                     'status' => 'unavailable',
@@ -697,13 +870,14 @@ class LeagueService {
                 if ((int)$challenge->getRoundNumber() !== $roundNumber) {
                     continue;
                 }
+                $winnerUid = $challenge->getWinnerUid();
                 $roundMatches[] = [
                     'id' => $challenge->getId(),
                     'title' => $title,
                     'status' => $challenge->getStatus(),
-                    'challenger_uid' => $challenge->getChallengerUid(),
-                    'opponent_uid' => $challenge->getOpponentUid(),
-                    'winner_uid' => $challenge->getWinnerUid(),
+                    'challenger_name' => $names[$challenge->getChallengerUid()] ?? '?',
+                    'opponent_name' => $names[$challenge->getOpponentUid()] ?? '?',
+                    'winner_name' => $winnerUid !== null ? ($names[$winnerUid] ?? '?') : null,
                     'duel_code' => $this->getDuelCode($challenge->getDuelSessionId()),
                     'can_accept' => $challenge->getOpponentUid() === $viewerUid && $challenge->getStatus() === 'open',
                     'can_open_duel' => $challenge->getStatus() === 'accepted' && $challenge->getDuelSessionId() !== null,
@@ -725,13 +899,15 @@ class LeagueService {
             }
         }
 
+        $championUid = $finalChallenge ? $finalChallenge->getWinnerUid() : null;
+
         return [
             'status' => $finalChallenge && in_array($finalChallenge->getStatus(), ['finished', 'forfeit'], true)
                 ? 'finished'
                 : 'active',
-            'champion_uid' => $finalChallenge ? $finalChallenge->getWinnerUid() : null,
+            'champion_name' => $championUid !== null ? ($names[$championUid] ?? '?') : null,
             'rounds' => $rounds,
-            'qualified_players' => $this->getQualifiedPlayers($season),
+            'qualified_players' => $this->presentRows($this->getQualifiedPlayers($season), $names, $viewerUid),
         ];
     }
 

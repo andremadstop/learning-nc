@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Controller;
 
+use OCA\Learning\Service\CourseModeClosedException;
 use OCA\Learning\Service\LeagueService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -34,7 +35,7 @@ class LeagueController extends Controller {
                 Http::STATUS_CREATED
             );
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'create');
+            return $this->errorResponse($e, 'create');
         }
     }
 
@@ -44,7 +45,7 @@ class LeagueController extends Controller {
         try {
             return new DataResponse($this->service->getOverview($courseId, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'active');
+            return $this->errorResponse($e, 'active');
         }
     }
 
@@ -54,7 +55,7 @@ class LeagueController extends Controller {
         try {
             return new DataResponse($this->service->startSeason($courseId, $id, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'start');
+            return $this->errorResponse($e, 'start');
         }
     }
 
@@ -64,17 +65,19 @@ class LeagueController extends Controller {
         try {
             return new DataResponse($this->service->finishSeason($courseId, $id, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'finish');
+            return $this->errorResponse($e, 'finish');
         }
     }
 
     #[NoAdminRequired]
     #[UserRateLimit(limit: 20, period: 60)]
     public function challenge(int $courseId, int $id, string $opponentUid): DataResponse {
+        // $opponentUid is only the name of the route placeholder: it carries the participant_ref
+        // of a standings row, a login id is refused.
         try {
             return new DataResponse($this->service->challengeOpponent($courseId, $id, $opponentUid, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'challenge');
+            return $this->errorResponse($e, 'challenge');
         }
     }
 
@@ -84,7 +87,7 @@ class LeagueController extends Controller {
         try {
             return new DataResponse($this->service->acceptChallenge($courseId, $id, $challengeId, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'accept');
+            return $this->errorResponse($e, 'accept');
         }
     }
 
@@ -94,7 +97,7 @@ class LeagueController extends Controller {
         try {
             return new DataResponse($this->service->getTable($courseId, $id, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'table');
+            return $this->errorResponse($e, 'table');
         }
     }
 
@@ -104,7 +107,15 @@ class LeagueController extends Controller {
         try {
             return new DataResponse($this->service->getChampionsLeague($courseId, $id, (string)$this->userId));
         } catch (\Throwable $e) {
-            return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', 'cl');
+            return $this->errorResponse($e, 'cl');
         }
+    }
+
+    /** A league switched off in the course answers like the other switched-off modes (403, gate "mode"). */
+    private function errorResponse(\Throwable $e, string $action): DataResponse {
+        if ($e instanceof CourseModeClosedException) {
+            return new DataResponse(['error' => 'This learning mode is switched off for your course', 'gate' => 'mode'], Http::STATUS_FORBIDDEN);
+        }
+        return GameErrorResponse::fromThrowable($e, $this->logger, 'Request failed', $action);
     }
 }

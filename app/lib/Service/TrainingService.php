@@ -2095,7 +2095,7 @@ class TrainingService {
         }
 
         if ($batchXpEarned > 0) {
-            $this->xpService->incrementLeitnerXp($userId, $batchXpEarned);
+            $this->xpService->incrementLeitnerXp($userId, $batchXpEarned, false, false);
             $this->cacheFactory->createDistributed('learning')->remove('user_state_' . $userId);
         }
 
@@ -2295,10 +2295,21 @@ class TrainingService {
         $baseXp = $mode === 'exam' ? 10 : 5;
         $xpEarned = $this->xpService->applyMultiplier($baseXp, (int)$streak['current_streak']);
         if ($xpEarned > 0) {
-            $this->xpService->incrementLeitnerXp($userId, $xpEarned);
+            $this->xpService->incrementLeitnerXp($userId, $xpEarned, false, false);
             $this->cacheFactory->createDistributed('learning')->remove('user_state_' . $userId);
         }
         return $xpEarned;
+    }
+
+    private function countAnsweredQuestions(int $sessionId): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->createFunction('COUNT(*) as cnt'))
+           ->from('learning_user_answers')
+           ->where($qb->expr()->eq('session_id', $qb->createNamedParameter($sessionId, IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        $row = $result->fetch();
+        $result->closeCursor();
+        return (int)($row['cnt'] ?? 0);
     }
 
     public function completeSession(int $sessionId, string $userId, ?string $lang = null): array {
@@ -2390,7 +2401,12 @@ class TrainingService {
 
         // XP for this session
         $streak = $this->streakService->getStreak($userId, true);
-        $sessionXp = $this->xpService->calculateSessionXp($sessionData, $streak['current_streak']);
+        $xpData = $sessionData;
+        if ($sessionData['mode'] !== 'exam' && $sessionData['correct_answers'] === 0) {
+            // All wrong or all skipped: only the answer rows tell the two apart.
+            $xpData['answered_questions'] = $this->countAnsweredQuestions($sessionId);
+        }
+        $sessionXp = $this->xpService->calculateSessionXp($xpData, $streak['current_streak']);
         $response['xp_earned'] = $sessionXp;
 
         // Update denormalized stats

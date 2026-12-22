@@ -27,9 +27,10 @@
 		</NcNoteCard>
 
 		<template v-if="!loading">
-			<!-- Instructor: own courses. GitHub #35: the student view keeps them listed (opening one
-				is how an instructor previews it as a learner) but without the management actions. -->
-			<div v-if="(userRole === 'instructor' || studentViewActive) && ownCourses.length > 0" class="course-section own-courses">
+			<!-- Own courses, whatever the global role: the server lets the owner manage them also after
+				they left the instructor group. GitHub #35: the student view keeps them listed (opening
+				one is how an instructor previews it as a learner) but without the management actions. -->
+			<div v-if="ownCourses.length > 0" class="course-section own-courses">
 				<h4>{{ t('learning', 'My Courses ({n})', { n: ownCourses.length }) }}</h4>
 				<div class="course-grid">
 					<div v-for="course in ownCourses"
@@ -45,12 +46,12 @@
 								<span class="status-badge" :class="course.status">
 									{{ course.status === 'active' ? t('learning', 'Active') : t('learning', 'Archived') }}
 								</span>
-								<NcActions v-if="userRole === 'instructor'">
+								<NcActions v-if="!studentViewActive">
 									<NcActionButton close-after-click @click.stop="editCourse(course)">
 										{{ t('learning', 'Edit') }}
 									</NcActionButton>
 									<NcActionButton close-after-click @click.stop="toggleStatus(course)">
-										{{ course.status === 'active' ? t('learning', 'Archive') : t('learning', 'Activate') }}
+										{{ statusActionLabel(course) }}
 									</NcActionButton>
 									<NcActionButton close-after-click @click.stop="confirmDeleteCourse(course)">
 										{{ t('learning', 'Delete') }}
@@ -217,7 +218,7 @@
 					</div>
 				</fieldset>
 
-				<div v-if="userRole === 'instructor' && !groupFieldHidden" class="form-group">
+				<div v-if="(userRole === 'instructor' || editingCourse) && !groupFieldHidden" class="form-group">
 					<label for="course-group">{{ t('learning', 'Nextcloud-Gruppe') }}</label>
 					<NcTextField id="course-group"
 						v-model="formData.ncGroupId"
@@ -464,6 +465,14 @@ export default {
 		isNoticeCourse,
 		noticeStatusLabel,
 		formatNoticeDate,
+
+		/** A notice is closed by archiving it; its menu says so, "Archive" alone was not found. */
+		statusActionLabel(course) {
+			if (course.status !== 'active') {
+				return t('learning', 'Activate')
+			}
+			return isNoticeCourse(course) ? t('learning', 'Abschließen (archivieren)') : t('learning', 'Archive')
+		},
 
 		async fetchCourses() {
 			this.loading = true
@@ -804,9 +813,12 @@ export default {
 	border-color: var(--color-primary-element);
 }
 
+/* The badges wrap below the title when they do not fit next to it. The title keeps the width of its
+   longest word (min-width: auto; no word-break, it would allow a break after any letter); only a
+   word longer than the whole card is broken. */
 .course-card-header {
 	display: flex;
-	justify-content: space-between;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 8px;
 }
@@ -815,8 +827,9 @@ export default {
 	font-size: 1.1em;
 	font-weight: 600;
 	color: var(--color-main-text);
-	word-break: break-word;
-	flex: 1;
+	overflow-wrap: break-word;
+	flex: 1 1 8em;
+	max-width: 100%;
 }
 
 /* GitHub #64: the title button looks like the title it replaced; while it has the focus the whole card is outlined too. */
@@ -850,9 +863,10 @@ export default {
 
 .course-card-actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
-	flex-shrink: 0;
+	max-width: 100%;
 }
 
 .status-badge {

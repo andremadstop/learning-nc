@@ -241,9 +241,20 @@ class DocumentMaterialAccessTest extends TestCase {
         $this->assertStringNotContainsString('SECRET', json_encode($data));
     }
 
+    /** Without the global instructor right the folder actions answer 403, so none are offered. */
+    public function testOwnerWithoutTheInstructorRightIsOfferedNoFolderActions(): void {
+        $this->enrolled(self::OWNER);
+        $this->courseService->method('canManageCourse')->willReturn(true);
+        $this->roleService->method('isInstructor')->willReturn(false);
+        $this->documentMapper->method('findByCourseId')->willReturn([]);
+
+        $this->assertFalse($this->controller(self::OWNER)->index(self::COURSE)->getData()['can_manage_files']);
+    }
+
     public function testCourseInstructorSeesStatusButNeverTheExtractedText(): void {
         $this->enrolled(self::OWNER);
         $this->courseService->method('canManageCourse')->willReturn(true);
+        $this->roleService->method('isInstructor')->willReturn(true);
         $this->documentMapper->method('findByCourseId')->willReturn([self::doc(1, 'skript.pdf')]);
         $this->pdfAvailable = false;
 

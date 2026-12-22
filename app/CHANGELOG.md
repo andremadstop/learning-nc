@@ -5,6 +5,60 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The league and duels show names by the same rule as the leaderboard.** Learners saw the full
+  name of everyone in the league, and login names in challenges, in the Champions League, in
+  duels and in the list of opponents. They now see the full name of others only if the class
+  register is switched on and that person's profile is visible there, otherwise the initials.
+  Login names are no longer handed out there at all; instructors still see full names. API
+  clients: challenges and duel invitations take the new `participant_ref`, not a login name
+  (`inviteeRef` instead of `inviteeUid`).
+- **"Learn now" on Today starts the review.** This button, "10 min maintenance" and the trouble
+  spots did nothing when clicked on Today. They now open the due cards, and going back leads to
+  Today again.
+- **Course rules keep what you have not saved.** Saving one section, or using a switch that saves
+  at once (LinkedIn, digital credential, Leitner sprint, maintenance card), no longer resets the
+  certification, practice exam and other entries still open on the page.
+- Adventure: a campaign in progress can be continued where you left it, with your character,
+  score, items and reputation. Starting over is a separate choice that says the saved progress is
+  lost.
+- The league can no longer be reached through the API when it is switched off in the course.
+- **Your own courses stay in the course list.** Someone who was taken out of the instructor
+  groups no longer saw the courses they had created, although they could still manage them. The
+  courses and their action menu are now always listed, and the admin settings say that existing
+  courses stay with their instructors.
+- An empty learning space says that the instructor has not released anything yet, instead of
+  showing a blank page. A failed load is reported as such, with a button to try again.
+- Going back from a pool returns to the tab it was opened from, for example "Shared with me".
+- The chosen simulator is part of the address, so reloading the page or opening a bookmark shows
+  the same tool again.
+- "Tools" on Today opens the tools directly when exactly one course offers them. Otherwise the
+  button says that you choose a course first.
+- The title on a course card is no longer broken into fragments; the badges move below it when
+  there is no room.
+- **Maintenance card described correctly.** The hint now says that its button starts a short
+  review of at most 10 due cards, not the normal review queue.
+- Adventure: a campaign you have finished stays marked as finished while you play it again.
+- Adventure: a time limit that ran out during a longer break starts again once when you continue.
+  Reloading the page does not give you more time.
+- Duel, gameshow and co-op: if you reload or sign in again, you can return to the running game
+  with its code. The first player back no longer wins just because everyone was away.
+- Co-op: reloading the page leads back into the running session.
+- Duel, gameshow and co-op: refusals such as a full or already running game are now shown in your
+  language.
+- Duel and gameshow: the waiting note is a line below the question and no longer covers it.
+- Learning buddies: the course owner is now suggested too when their topics match and their
+  profile is not private.
+- Network simulators (NAT, firewall, routing, port scanner) check addresses, masks and ports
+  before calculating: a message at the field instead of a result for a packet that cannot exist.
+  The routing table also accepts masks written as /24.
+- VLAN simulator: an invalid subnet, an invalid or duplicate gateway and a gateway outside the
+  VLAN's own subnet are reported, and routing is no longer shown as possible for that VLAN.
+- Guided practice in the simulators is readable in light and dark mode.
+- The first correct training answer of a new learner is now credited to the account.
+- **Import preview wording.** The summary no longer reads "in 1 pools".
+- **Manual corrected.** A pool export was described as coming back "without losses"; it does not
+  carry images or audio, and neither does the snapshot of an archived course. Question images are
+  kept in the Nextcloud files of the person who uploaded them (`Learning/images`).
 - **Reloading the page during an exam no longer loses the answers.** They were held only in the
   open tab until the exam was handed in. They are now also kept in this browser after every
   change and come back when the exam is resumed there; they are removed once the exam is handed
@@ -18,6 +72,32 @@ All notable changes to this project will be documented in this file.
 - "&" in a course title showed as "&amp;" in the pool list.
 
 ### Changed
+- **Instructors no longer take part in the league** and do not count towards the minimum of four
+  participants. Earlier matches against them stay readable but no longer count in the table.
+- The league tab explains who plays and who sees which names.
+- **Pass mark: what a change means.** A note at the minimum score says that issued certificates
+  stay valid, that earlier exams are judged by the new value, and that lowering it can give
+  learners a certificate from an earlier exam. The coverage list and its CSV now call the column
+  "Required pools passed by the current rule".
+- **Adventure campaigns: only playable ones to choose.** The course settings listed 24 campaigns,
+  but learners could only play four. The list, the recommendation and the preselection of new
+  courses now contain playable campaigns only, and a warning appears when none of the saved
+  campaigns can be played.
+- The training result shows how the XP add up: for correct answers, for finishing, and the sum.
+- A training round in which every question was skipped no longer brings XP. XP already earned
+  stay.
+- The "Practitioner" badge says what counts: three co-op adventures played together to the end.
+- **The JSON export says what it leaves out.** Images and audio are not part of a pool's JSON
+  export. After **Export JSON** the page now says how many images and audio tracks are missing,
+  the file carries the numbers (`_meta.omitted_images`, `_meta.omitted_audio`), and every import
+  names them in a warning; **Import pools** does so before anything is saved. Older files import
+  as before.
+- **Import pools warns about a second pool of the same name.** The preview says when you already
+  own a pool with that name; you can still import. Warnings are now shown above the table instead
+  of only collapsed inside it.
+- The menu of a notice names the action "Close (archive)".
+- Pool cards show the time of creation as well as the date, so pools imported on the same day can
+  be told apart.
 - **Coverage report: "No certificate" instead of "Never passed".** The status says whether there
   is a valid certificate, also for someone who passed before certificates were switched on.
 - The hint for the reminder days of a notice names the default from the admin settings instead

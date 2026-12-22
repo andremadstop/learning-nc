@@ -134,7 +134,7 @@
 
 			<div class="maintenance-config tool-config-section">
 				<h3>{{ t('learning', 'Maintenance Mode') }}</h3>
-				<p class="mode-config-hint" data-test="maintenance-hint">{{ t('learning', 'Eingeschaltet zeigt das Lern-Dashboard jedes Mitglieds eine Karte „Wartungsmodus“, sobald Leitner-Karten fällig sind. Die Zahl darauf zählt die fälligen Karten aus allen Kursen im Wartungsmodus zusammen. Ihr Knopf öffnet die normale Wiederholungs-Warteschlange mit allen fälligen Karten; dort stehen die Karten dieses Kurses auch ohne den Modus. Ein Kursende wird nicht geprüft: Schalte den Modus ein, wenn der Kurs vorbei ist.') }}</p>
+				<p class="mode-config-hint" data-test="maintenance-hint">{{ t('learning', 'Eingeschaltet zeigt das Lern-Dashboard jedes Mitglieds eine Karte „Wartungsmodus“, sobald Leitner-Karten fällig sind. Die Zahl darauf zählt die fälligen Karten aus allen Kursen im Wartungsmodus zusammen. Ihr Knopf startet eine kurze Wiederholung mit höchstens 10 dieser Karten, die mit dem höchsten Vergessensrisiko zuerst. In der normalen Wiederholungs-Warteschlange stehen die Karten dieses Kurses auch ohne den Modus. Ein Kursende wird nicht geprüft: Schalte den Modus ein, wenn der Kurs vorbei ist.') }}</p>
 				<label class="mode-toggle-label">
 					<input type="checkbox" v-model="maintenanceMode" @change="saveMaintenanceMode" />
 					{{ t('learning', 'Wartungskarte im Lern-Dashboard anzeigen') }}
@@ -144,12 +144,15 @@
 
 			<div v-if="abenteuerModeOn" class="campaign-config tool-config-section" data-test="adventure-campaigns">
 				<h3>{{ t('learning', 'Abenteuer-Kampagnen') }}</h3>
-				<p class="mode-config-hint">{{ t('learning', 'Wähle welche Kampagnen für Studierende sichtbar sind. Keine Auswahl = alle verfügbar.') }}</p>
+				<p class="mode-config-hint">{{ t('learning', 'Wähle, welche Kampagnen Lernende im Abenteuer sehen. Zur Auswahl stehen nur spielbare Kampagnen. Keine Auswahl = alle spielbaren.') }}</p>
+				<NcNoteCard v-if="noStoredCampaignPlayable" type="warning" data-test="campaigns-none-playable">
+					{{ t('learning', 'Von den gespeicherten Kampagnen ist keine spielbar. Lernende sehen im Abenteuer deshalb gerade keine Kampagne. Wähle neu aus und speichere; ohne Auswahl werden alle spielbaren angezeigt.') }}
+				</NcNoteCard>
 				<div v-if="loadingCampaignList" class="loading-hint">{{ t('learning', 'Loading...') }}</div>
 				<template v-else>
 					<div class="campaign-quick-actions">
 						<NcButton variant="tertiary" @click="selectAllCampaigns">{{ t('learning', 'Alle auswählen') }}</NcButton>
-						<NcButton variant="tertiary" @click="selectTop5Campaigns">{{ t('learning', 'Top 5 empfohlen') }}</NcButton>
+						<NcButton variant="tertiary" @click="selectRecommendedCampaigns">{{ t('learning', 'Empfohlene auswählen') }}</NcButton>
 						<NcButton variant="tertiary" @click="clearCampaignSelection">{{ t('learning', 'Keine (alle verfügbar)') }}</NcButton>
 					</div>
 					<div class="mode-toggles">
@@ -161,7 +164,7 @@
 							<small class="mode-config-note">{{ c.difficulty }}</small>
 						</div>
 					</div>
-					<NcButton variant="primary" :disabled="savingCampaigns" @click="saveCampaignSelection">
+					<NcButton variant="primary" :disabled="savingCampaigns || availableCampaigns.length === 0" @click="saveCampaignSelection">
 						{{ savingCampaigns ? t('learning', 'Saving...') : t('learning', 'Save') }}
 					</NcButton>
 					<NcNoteCard v-if="campaignsSaved" type="success" class="mode-config-saved">{{ t('learning', 'Saved.') }}</NcNoteCard>
@@ -189,7 +192,10 @@
 							min="1"
 							max="100"
 							class="cert-config-input"
+							aria-describedby="cert-pass-percent-desc"
+							@input="certPassPercent = $event.target.value"
 							@change="certPassPercent = Math.max(1, Math.min(100, parseInt($event.target.value) || 80))" />
+						<small id="cert-pass-percent-desc" class="mode-config-note mode-description" data-test="cert-pass-percent-desc">{{ t('learning', 'Ausgestellte Zertifikate bleiben gültig, wenn du den Wert änderst. Bereits abgelegte Prüfungen werden an der neuen Grenze gemessen: Wenn du sie senkst, können Lernende dadurch ein Zertifikat aus einer früheren Prüfung erhalten.') }}</small>
 					</div>
 
 					<div v-if="coursePools.length" class="cert-config-field">
@@ -217,6 +223,7 @@
 								min="0"
 								class="cert-config-input cert-validity-amount"
 								aria-describedby="cert-validity-desc"
+								@input="certValidity = { ...certValidity, amount: $event.target.value }"
 								@change="certValidity = { ...certValidity, amount: Math.max(0, parseInt($event.target.value) || 0) }" />
 							<select
 								v-model="certValidity.unit"
@@ -273,7 +280,7 @@
 						:course-id="courseId"
 						:course-title="course?.title || ''"
 						:required-pool-names="certRequiredPoolNames"
-						:pass-percent="certPassPercent"
+						:pass-percent="Number(certPassPercent)"
 						:validity="certValidity" />
 				</template>
 
@@ -366,6 +373,7 @@
 							min="1"
 							max="500"
 							class="cert-config-input"
+							@input="practiceQuestions = $event.target.value"
 							@change="practiceQuestions = Math.max(1, Math.min(500, parseInt($event.target.value) || 20))" />
 					</div>
 					<div class="cert-config-field">
@@ -377,6 +385,7 @@
 							min="0"
 							max="600"
 							class="cert-config-input"
+							@input="practiceMinutes = $event.target.value"
 							@change="practiceMinutes = Math.max(0, Math.min(600, parseInt($event.target.value) || 0))" />
 					</div>
 					<div class="cert-config-field">
@@ -388,6 +397,7 @@
 							min="1"
 							max="100"
 							class="cert-config-input"
+							@input="practicePassPercent = $event.target.value"
 							@change="practicePassPercent = Math.max(1, Math.min(100, parseInt($event.target.value) || 75))" />
 					</div>
 					<!-- Codeberg #9 follow-up: keep supplementary pools out of the exam simulation -->
@@ -588,6 +598,83 @@ export function certLayoutPayload(layout) {
 	}
 }
 
+/**
+ * What the save buttons of the course rules store, per section, as form values from a course
+ * (Course::jsonSerialize, snake_case). One section = one save button or one immediate switch.
+ * The mode switches, the tools and the campaigns are not here: they need more than the course.
+ */
+const COURSE_SECTIONS = {
+	sprint: (c) => ({ leitnerSprint: !!c.leitner_sprint }),
+	talk: (c) => ({ talkRoomToken: c.talk_room_token || '' }),
+	examDate: (c) => ({ examDateLocal: normalizeExamDate(c.exam_date) }),
+	maintenance: (c) => ({ maintenanceMode: !!c.maintenance_mode }),
+	cert: (c) => ({
+		certEnabled: !!c.cert_enabled,
+		certPassPercent: c.cert_pass_percent ?? 80,
+		certRequiredPoolIds: Array.isArray(c.cert_required_pool_ids)
+			? c.cert_required_pool_ids.map((id) => Number(id))
+			: [],
+		certValidity: validityFromCourse(c.cert_validity_days, c.cert_validity_months),
+		certLayout: certLayoutFromServer(c.cert_layout),
+		examScopeQuestions: c.exam_questions ? String(c.exam_questions) : '',
+		examScopeMinutes: c.exam_minutes ? String(c.exam_minutes) : '',
+		examAttemptLimit: c.exam_attempt_limit ? String(c.exam_attempt_limit) : '',
+		examReview: c.exam_review || 'full',
+	}),
+	practice: (c) => ({
+		practiceEnabled: !!c.practice_enabled,
+		practiceQuestions: c.practice_questions ?? 20,
+		practiceMinutes: c.practice_minutes ?? 0,
+		practicePassPercent: c.practice_pass_percent ?? 75,
+		practiceRequiredOnly: !!c.practice_required_only,
+	}),
+}
+
+const CERT_FIELDS = Object.keys(COURSE_SECTIONS.cert({}))
+const PRACTICE_FIELDS = Object.keys(COURSE_SECTIONS.practice({}))
+
+function normalizeExamDate(examDate) {
+	if (typeof examDate !== 'string') return ''
+	// "YYYY-MM-DDTHH:MM" (datetime-local) or legacy "YYYY-MM-DD"
+	if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(examDate)) return examDate
+	if (/^\d{4}-\d{2}-\d{2}$/.test(examDate)) return examDate + 'T09:00'
+	return ''
+}
+
+/**
+ * The given form fields as one comparable string. Selections compare without their order. Of the
+ * certificate layout only the part its Save sends counts; images and background store themselves.
+ */
+function fieldState(source, fields) {
+	return JSON.stringify(fields.map((field) => {
+		const value = source[field]
+		if (field === 'certLayout') return certLayoutPayload(value)
+		return Array.isArray(value) ? value.map(String).sort() : value
+	}))
+}
+
+/**
+ * Take over the server's values of one section, unless the form holds something else than
+ * `expected` by now: then the person changed it and has not saved it yet, and it stays.
+ *
+ * @param {object} vm - the component
+ * @param {string} section - section name
+ * @param {object} fresh - form values from the server
+ * @param {string} [expected] - fieldState() the form may be overwritten in; default: as last
+ *   taken over from the server. A save passes the state it sent.
+ */
+function adoptServerValues(vm, section, fresh, expected = vm._serverState?.[section]) {
+	const fields = Object.keys(fresh)
+	if (expected === undefined || fieldState(vm, fields) === expected) {
+		Object.assign(vm, fresh)
+	}
+	vm._serverState = { ...vm._serverState, [section]: fieldState(fresh, fields) }
+}
+
+// The campaigns recommended to learners (FEATURED_CAMPAIGN_IDS in AbenteuerMode). All of them have
+// a playable graph; campaign files without one are never offered to learners.
+const RECOMMENDED_CAMPAIGN_IDS = ['der_grosse_ausfall', 'phishing_friday', 'zero_day_rechenzentrum', 'ghostline_quest']
+
 // GitHub #36: the competition modes, grouped as "Spielmodi" when gamification is off.
 const GAME_MODE_KEYS = ['duel', 'gameshow', 'league', 'abenteuer']
 
@@ -747,6 +834,14 @@ export default {
 		abenteuerModeOn() {
 			return this.modeConfigLocal.abenteuer === true
 		},
+		// A stored list without any playable campaign (also an empty one) shows learners nothing,
+		// while no tick in the list below would mean "all".
+		noStoredCampaignPlayable() {
+			const allowed = this.course?.allowed_campaigns
+			return this.availableCampaigns.length > 0
+				&& Array.isArray(allowed)
+				&& this.playableCampaignIds(allowed).length === 0
+		},
 		toolsSwitchedOn() {
 			return this.modeConfigLocal.tools !== false
 		},
@@ -789,28 +884,23 @@ export default {
 		course: {
 			immediate: true,
 			handler(c) {
-				if (c) {
-					this.leitnerSprint = !!c.leitner_sprint
-					this.talkRoomToken = c.talk_room_token || ''
-					this.examDateLocal = this.normalizeExamDate(c.exam_date)
-					this.maintenanceMode = !!c.maintenance_mode
-					// Cert config — course prop fields are snake_case (Course::jsonSerialize)
-					this.certEnabled = !!c.cert_enabled
-					this.certPassPercent = c.cert_pass_percent ?? 80
-					this.certRequiredPoolIds = Array.isArray(c.cert_required_pool_ids)
-						? c.cert_required_pool_ids.map((id) => Number(id))
-						: []
-					this.certValidity = validityFromCourse(c.cert_validity_days, c.cert_validity_months)
-					this.certLayout = certLayoutFromServer(c.cert_layout)
-					this.examScopeQuestions = c.exam_questions ? String(c.exam_questions) : ''
-					this.examScopeMinutes = c.exam_minutes ? String(c.exam_minutes) : ''
-					this.examAttemptLimit = c.exam_attempt_limit ? String(c.exam_attempt_limit) : ''
-					this.examReview = c.exam_review || 'full'
-					this.practiceEnabled = !!c.practice_enabled
-					this.practiceQuestions = c.practice_questions ?? 20
-					this.practiceMinutes = c.practice_minutes ?? 0
-					this.practicePassPercent = c.practice_pass_percent ?? 75
-					this.practiceRequiredOnly = !!c.practice_required_only
+				if (!c) {
+					return
+				}
+				// Another course starts from scratch. The same course again (reloaded after a save)
+				// only replaces what has no unsaved change.
+				if (c.id !== this._formCourseId) {
+					this._formCourseId = c.id
+					this._serverState = {}
+					this.savedModeConfig = {}
+					this.modeConfigLocal = {}
+				}
+				for (const [section, valuesOf] of Object.entries(COURSE_SECTIONS)) {
+					adoptServerValues(this, section, valuesOf(c))
+				}
+				this.adoptModeConfig(c.mode_config)
+				if (this.availableCampaigns.length > 0) {
+					adoptServerValues(this, 'campaigns', { selectedCampaignIds: this.playableCampaignIds(c.allowed_campaigns) })
 				}
 			},
 		},
@@ -842,8 +932,6 @@ export default {
 
 		lazyLoad(tab) {
 			if (tab === 'mode-config') {
-				this.modeConfigLocal = this.normalizeModeConfig(this.course?.mode_config || {})
-				this.savedModeConfig = this.normalizeModeConfig(this.course?.mode_config || {})
 				this.modeConfigSaved = false
 				this.loadToolSettings()
 				this.loadCampaignList()
@@ -871,12 +959,22 @@ export default {
 			}, modeConfig || {})
 		},
 
-		normalizeExamDate(examDate) {
-			if (typeof examDate !== 'string') return ''
-			// "YYYY-MM-DDTHH:MM" (datetime-local) or legacy "YYYY-MM-DD"
-			if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(examDate)) return examDate
-			if (/^\d{4}-\d{2}-\d{2}$/.test(examDate)) return examDate + 'T09:00'
-			return ''
+		/**
+		 * The stored mode switches as the new base; a switch changed here without saving stays.
+		 *
+		 * @param {object} modeConfig - mode_config from the server
+		 * @param {object} [expected] - switches as last stored; a save passes what it sent
+		 */
+		adoptModeConfig(modeConfig, expected = this.savedModeConfig) {
+			const stored = this.normalizeModeConfig(modeConfig)
+			const local = { ...this.modeConfigLocal }
+			for (const key of Object.keys(stored)) {
+				if (local[key] === expected[key]) {
+					local[key] = stored[key]
+				}
+			}
+			this.modeConfigLocal = local
+			this.savedModeConfig = stored
 		},
 
 		toggleMode(key, value) {
@@ -891,7 +989,7 @@ export default {
 				const res = await axios.put(generateUrl(`/apps/learning/api/courses/${this.courseId}/mode-config`), {
 					modeConfig: sent,
 				})
-				this.savedModeConfig = this.normalizeModeConfig(res.data?.mode_config || sent)
+				this.adoptModeConfig(res.data?.mode_config || sent, sent)
 				this.modeConfigSaved = true
 				setTimeout(() => { this.modeConfigSaved = false }, 3000)
 				this.$emit('refresh-course-detail')
@@ -932,7 +1030,7 @@ export default {
 					(adminResponse.data?.enabled_tools || ALL_TOOL_IDS).includes(toolId),
 				)
 				const enabledTools = courseResponse.data?.enabled_tools ?? null
-				this.toolConfigLocal = this.normalizeToolSelection(enabledTools, this.adminEnabledTools)
+				adoptServerValues(this, 'tools', { toolConfigLocal: this.normalizeToolSelection(enabledTools, this.adminEnabledTools) })
 				this.toolConfigSaved = false
 			} catch (e) {
 				this.adminEnabledTools = [...ALL_TOOL_IDS]
@@ -963,6 +1061,7 @@ export default {
 					setTimeout(() => { this.toolConfigSaved = false }, 3000)
 					return
 				}
+				const sentTools = fieldState(this, ['toolConfigLocal'])
 				const selectedTools = this.toolConfigKeys
 					.map((tool) => tool.key)
 					.filter((toolId) => this.isAdminToolEnabled(toolId) && this.toolConfigLocal[toolId] !== false)
@@ -974,7 +1073,7 @@ export default {
 					enabledTools: payloadEnabledTools,
 				})
 				const savedTools = res.data?.enabled_tools ?? payloadEnabledTools
-				this.toolConfigLocal = this.normalizeToolSelection(savedTools, this.adminEnabledTools)
+				adoptServerValues(this, 'tools', { toolConfigLocal: this.normalizeToolSelection(savedTools, this.adminEnabledTools) }, sentTools)
 				this.toolConfigSaved = true
 				// The learning space renders from the course detail; without a refresh it kept
 				// showing the previous selection until the page was reloaded.
@@ -990,16 +1089,20 @@ export default {
 
 		async saveMaintenanceMode() {
 			this.$emit('error', '') // GitHub #72: a new attempt voids the last message
+			const enabled = this.maintenanceMode
 			try {
 				await axios.patch(
 					generateUrl(`/apps/learning/api/courses/${this.courseId}/maintenance`),
-					{ enabled: this.maintenanceMode },
+					{ enabled },
 				)
+				adoptServerValues(this, 'maintenance', { maintenanceMode: enabled })
 				this.maintenanceModeSaved = true
 				setTimeout(() => { this.maintenanceModeSaved = false }, 3000)
 				this.$emit('refresh-course-detail')
 			} catch (e) {
 				console.error('Failed to save maintenance mode', e)
+				// The checkbox flipped before the request; put it back to the stored state.
+				this.maintenanceMode = !enabled
 				this.$emit('error', t('learning', 'Failed to save maintenance mode'))
 			}
 		},
@@ -1051,18 +1154,20 @@ export default {
 
 		async saveLeitnerSprint() {
 			this.$emit('error', '') // GitHub #72: a new attempt voids the last message
+			const leitnerSprint = this.leitnerSprint
 			try {
 				// Only the sprint flag is saved here; the mode switches go as last stored.
 				const sent = this.normalizeModeConfig(this.savedModeConfig)
 				const res = await axios.put(generateUrl(`/apps/learning/api/courses/${this.courseId}/mode-config`), {
 					modeConfig: sent,
-					leitnerSprint: this.leitnerSprint,
+					leitnerSprint,
 				})
+				adoptServerValues(this, 'sprint', { leitnerSprint })
 				this.savedModeConfig = this.normalizeModeConfig(res.data?.mode_config || sent)
 				this.$emit('refresh-course-detail')
 			} catch (e) {
 				// The checkbox flipped before the request; put it back and say so (audit #180).
-				this.leitnerSprint = !this.leitnerSprint
+				this.leitnerSprint = !leitnerSprint
 				this.$emit('error', t('learning', 'Failed to save mode config'))
 			}
 		},
@@ -1070,13 +1175,16 @@ export default {
 		async saveTalkRoomToken() {
 			this.$emit('error', '') // GitHub #72: a new attempt voids the last message
 			this.savingTalkToken = true
+			const talkRoomToken = this.talkRoomToken
+			const typed = fieldState(this, ['talkRoomToken'])
 			try {
 				// Only the Talk token is saved here; the mode switches go as last stored.
 				const sent = this.normalizeModeConfig(this.savedModeConfig)
 				const res = await axios.put(generateUrl(`/apps/learning/api/courses/${this.courseId}/mode-config`), {
 					modeConfig: sent,
-					talkRoomToken: this.talkRoomToken,
+					talkRoomToken,
 				})
+				adoptServerValues(this, 'talk', { talkRoomToken }, typed)
 				this.savedModeConfig = this.normalizeModeConfig(res.data?.mode_config || sent)
 				this.$emit('refresh-course-detail')
 				this.talkTokenSaved = true
@@ -1095,11 +1203,12 @@ export default {
 			this.$emit('error', '') // GitHub #72: a new attempt voids the last message
 			this.savingExamDate = true
 			try {
+				const sent = fieldState(this, ['examDateLocal'])
 				const payloadExamDate = this.examDateLocal || null
 				const res = await axios.patch(generateUrl(`/apps/learning/api/courses/${this.courseId}/exam-date`), {
 					examDate: payloadExamDate,
 				})
-				this.examDateLocal = this.normalizeExamDate(res.data?.exam_date)
+				adoptServerValues(this, 'examDate', { examDateLocal: normalizeExamDate(res.data?.exam_date) }, sent)
 				this.examDateSaved = true
 				setTimeout(() => { this.examDateSaved = false }, 3000)
 				this.$emit('refresh-course-detail')
@@ -1121,19 +1230,22 @@ export default {
 			try {
 				const res = await axios.get(generateUrl('/apps/learning/api/story/campaigns'))
 				const raw = res.data.campaigns || res.data || []
-				this.availableCampaigns = Array.isArray(raw) ? raw : []
-				// Init selection from course data
-				const allowed = this.course?.allowed_campaigns
-				if (Array.isArray(allowed) && allowed.length > 0) {
-					this.selectedCampaignIds = [...allowed]
-				} else {
-					this.selectedCampaignIds = []
-				}
+				// Learners can only start graph campaigns (AbenteuerMode leaves the others out).
+				this.availableCampaigns = (Array.isArray(raw) ? raw : []).filter((c) => c.graph_mode)
+				// Init selection from course data; a stored campaign that is not playable is left
+				// out, so the next save drops it.
+				adoptServerValues(this, 'campaigns', { selectedCampaignIds: this.playableCampaignIds(this.course?.allowed_campaigns) })
 			} catch (e) {
 				this.availableCampaigns = []
 			} finally {
 				this.loadingCampaignList = false
 			}
+		},
+
+		/** The ids of a stored campaign list that are playable; none for "no list" (= all). */
+		playableCampaignIds(ids) {
+			const stored = Array.isArray(ids) ? ids : []
+			return this.availableCampaigns.map((c) => c.campaign_id).filter((id) => stored.includes(id))
 		},
 
 		toggleCampaign(campaignId, checked) {
@@ -1150,9 +1262,8 @@ export default {
 			this.selectedCampaignIds = this.availableCampaigns.map((c) => c.campaign_id)
 		},
 
-		selectTop5Campaigns() {
-			const top5 = ['solarwinds', 'wannacry', 'log4shell', 'phishing_friday', 'ransomware']
-			this.selectedCampaignIds = top5.filter((id) => this.availableCampaigns.some((c) => c.campaign_id === id))
+		selectRecommendedCampaigns() {
+			this.selectedCampaignIds = this.playableCampaignIds(RECOMMENDED_CAMPAIGN_IDS)
 		},
 
 		clearCampaignSelection() {
@@ -1162,14 +1273,17 @@ export default {
 		async saveCampaignSelection() {
 			this.$emit('error', '') // GitHub #72: a new attempt voids the last message
 			this.savingCampaigns = true
+			const selectedCampaignIds = [...this.selectedCampaignIds]
+			const sent = fieldState(this, ['selectedCampaignIds'])
 			try {
-				const payload = this.selectedCampaignIds.length > 0
-					? { campaignIds: this.selectedCampaignIds }
+				const payload = selectedCampaignIds.length > 0
+					? { campaignIds: selectedCampaignIds }
 					: { campaignIds: null }
 				await axios.patch(
 					generateUrl(`/apps/learning/api/courses/${this.courseId}/campaign-selection`),
 					payload,
 				)
+				adoptServerValues(this, 'campaigns', { selectedCampaignIds }, sent)
 				this.campaignsSaved = true
 				setTimeout(() => { this.campaignsSaved = false }, 3000)
 				this.$emit('refresh-course-detail')
@@ -1314,6 +1428,7 @@ export default {
 			}
 			this.certSaving = true
 			this.certSaved = false
+			const sent = fieldState(this, CERT_FIELDS)
 			try {
 				const result = await updateCertConfig(this.courseId, {
 					certEnabled: this.certEnabled,
@@ -1328,19 +1443,19 @@ export default {
 					certLayout: certLayoutPayload(this.certLayout),
 				})
 				// Server response is camelCase (CourseController::updateCertConfig)
-				this.certEnabled = result.certEnabled ?? false
-				this.certPassPercent = result.certPassPercent ?? 80
-				this.certRequiredPoolIds = Array.isArray(result.certRequiredPoolIds)
-					? result.certRequiredPoolIds.map((id) => Number(id))
-					: []
-				this.certValidity = validityFromCourse(result.certValidityDays, result.certValidityMonths)
-				if (result.certLayout) {
-					this.certLayout = certLayoutFromServer(result.certLayout)
-				}
-				this.examScopeQuestions = result.examQuestions ? String(result.examQuestions) : ''
-				this.examScopeMinutes = result.examMinutes ? String(result.examMinutes) : ''
-				this.examAttemptLimit = result.examAttemptLimit ? String(result.examAttemptLimit) : ''
-				this.examReview = result.examReview || 'full'
+				adoptServerValues(this, 'cert', {
+					certEnabled: result.certEnabled ?? false,
+					certPassPercent: result.certPassPercent ?? 80,
+					certRequiredPoolIds: Array.isArray(result.certRequiredPoolIds)
+						? result.certRequiredPoolIds.map((id) => Number(id))
+						: [],
+					certValidity: validityFromCourse(result.certValidityDays, result.certValidityMonths),
+					certLayout: result.certLayout ? certLayoutFromServer(result.certLayout) : this.certLayout,
+					examScopeQuestions: result.examQuestions ? String(result.examQuestions) : '',
+					examScopeMinutes: result.examMinutes ? String(result.examMinutes) : '',
+					examAttemptLimit: result.examAttemptLimit ? String(result.examAttemptLimit) : '',
+					examReview: result.examReview || 'full',
+				}, sent)
 				this.certSaved = true
 				setTimeout(() => { this.certSaved = false }, 3000)
 				this.$emit('refresh-course-detail')
@@ -1355,6 +1470,7 @@ export default {
 			this.$emit('error', '') // GitHub #72: a new attempt voids the last message
 			this.practiceSaving = true
 			this.practiceSaved = false
+			const sent = fieldState(this, PRACTICE_FIELDS)
 			try {
 				const result = await updatePracticeConfig(this.courseId, {
 					practiceEnabled: this.practiceEnabled,
@@ -1363,11 +1479,7 @@ export default {
 					practicePassPercent: this.practicePassPercent,
 					practiceRequiredOnly: this.practiceRequiredOnly,
 				})
-				this.practiceEnabled = !!result.practice_enabled
-				this.practiceQuestions = result.practice_questions ?? 20
-				this.practiceMinutes = result.practice_minutes ?? 0
-				this.practicePassPercent = result.practice_pass_percent ?? 75
-				this.practiceRequiredOnly = !!result.practice_required_only
+				adoptServerValues(this, 'practice', COURSE_SECTIONS.practice(result), sent)
 				this.practiceSaved = true
 				setTimeout(() => { this.practiceSaved = false }, 3000)
 				this.$emit('refresh-course-detail')

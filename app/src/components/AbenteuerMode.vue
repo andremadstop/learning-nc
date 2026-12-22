@@ -52,9 +52,14 @@
                 <div v-else-if="campaign.progress === 'completed'" class="ab-prog-badge ab-prog-done">
                   ✓ {{ t('learning', 'Abgeschlossen') }}
                 </div>
-                <div v-else class="ab-prog-badge ab-prog-active">
-                  {{ t('learning', 'In Arbeit') }}
-                </div>
+                <template v-else>
+                  <div v-if="campaign.completed_before" class="ab-prog-badge ab-prog-done">
+                    ✓ {{ t('learning', 'Abgeschlossen') }}
+                  </div>
+                  <div class="ab-prog-badge ab-prog-active">
+                    {{ t('learning', 'In Arbeit') }}
+                  </div>
+                </template>
               </div>
             </div>
           </div>
@@ -96,14 +101,42 @@
                 <div v-else-if="campaign.progress === 'completed'" class="ab-prog-badge ab-prog-done">
                   ✓ {{ t('learning', 'Abgeschlossen') }}
                 </div>
-                <div v-else class="ab-prog-badge ab-prog-active">
-                  {{ t('learning', 'In Arbeit') }}
-                </div>
+                <template v-else>
+                  <div v-if="campaign.completed_before" class="ab-prog-badge ab-prog-done">
+                    ✓ {{ t('learning', 'Abgeschlossen') }}
+                  </div>
+                  <div class="ab-prog-badge ab-prog-active">
+                    {{ t('learning', 'In Arbeit') }}
+                  </div>
+                </template>
               </div>
             </div>
           </div>
         </section>
       </div>
+    </div>
+
+    <!-- ===== RESUME PHASE: a saved state exists ===== -->
+    <div v-else-if="phase === 'resume'" class="ab-resume">
+      <div class="ab-header">
+        <button class="ab-back-btn" @click="phase = 'campaign-select'">← {{ t('learning', 'Kampagnen') }}</button>
+        <h2 class="ab-title" :lang="campaignTextLang(selectedCampaign)">{{ selectedCampaign ? selectedCampaign.title : '' }}</h2>
+        <p class="ab-subtitle">{{ t('learning', 'Du hast diese Kampagne angefangen. Dein Stand ist gespeichert.') }}</p>
+      </div>
+      <div class="ab-resume-actions">
+        <button class="ab-btn ab-btn-primary" :disabled="resuming" @click="resumeCampaign">
+          {{ t('learning', 'Fortsetzen') }}
+        </button>
+        <button class="ab-btn ab-btn-secondary" :disabled="resuming" @click="beginAnew">
+          {{ t('learning', 'Neu beginnen') }}
+        </button>
+        <!-- A coop session has its own state and leaves this one alone -->
+        <button class="ab-btn ab-btn-ghost" :disabled="resuming" @click="phase = 'character-select'">
+          {{ t('learning', 'Coop starten') }}
+        </button>
+      </div>
+      <p class="ab-resume-hint">{{ t('learning', 'Wenn du die Kampagne neu startest, geht dieser Stand verloren.') }}</p>
+      <p v-if="storyError" class="ab-story-error" role="alert">{{ storyError }}</p>
     </div>
 
     <!-- ===== CAMPAIGN INTRO PHASE ===== -->
@@ -521,7 +554,7 @@
     <div v-if="showAbortConfirm" class="ab-abort-overlay" role="dialog" aria-modal="true" :aria-label="t('learning', 'Abbrechen bestätigen')">
       <div class="ab-abort-dialog">
         <h3>{{ t('learning', 'Kampagne abbrechen?') }}</h3>
-        <p>{{ t('learning', 'Dein Fortschritt wird gespeichert. Du kannst später weitermachen.') }}</p>
+        <p>{{ abortHint }}</p>
         <div class="ab-abort-actions">
           <button class="ab-btn ab-btn-ghost" @click="showAbortConfirm = false">
             {{ t('learning', 'Weiterspielen') }}
@@ -568,6 +601,7 @@ import CoopLobby from './CoopLobby.vue'
 import CoopVoteOverlay from './CoopVoteOverlay.vue'
 import CoopWaiting from './CoopWaiting.vue'
 import { getCharacter } from '../data/characters.js'
+import { gameErrorText } from '../utils/gameErrorText.js'
 import { getLanguage } from '@nextcloud/l10n'
 import { buildAdventureCharacters, buildStaticCampaigns, focusAreaLabel } from '../utils/abenteuerCatalog.js'
 import { computeScoreDelta, computeReputationDeltas } from '../utils/hudEngine.js'
@@ -580,6 +614,29 @@ import {
 	submitVote,
 } from '../utils/coopEngine.js'
 import { useOptionalVirtuProfStore } from '../stores/virtuProfStore.js'
+
+// The running coop session per user, so that a reload leads back into it. Per user, because two
+// accounts can take turns in one browser. The server decides who may still enter.
+const coopStorageKey = (userId) => `learning_coop_session_${userId}`
+
+function rememberCoopSession(userId, session) {
+	if (session?.id) {
+		localStorage.setItem(coopStorageKey(userId), JSON.stringify({ id: session.id, code: session.code || '' }))
+	}
+}
+
+function forgetCoopSession(userId) {
+	localStorage.removeItem(coopStorageKey(userId))
+}
+
+function storedCoopSession(userId) {
+	try {
+		const saved = JSON.parse(localStorage.getItem(coopStorageKey(userId)) || 'null')
+		return saved?.id ? saved : null
+	} catch (e) {
+		return null
+	}
+}
 
 const FEATURED_CAMPAIGN_IDS = [
 	'der_grosse_ausfall',
@@ -657,6 +714,9 @@ export default {
 			selectedCampaign: null,
 			selectedCharacter: null,
 			forceNewCampaign: false,
+			// The saved solo state may be replaced: confirmed with "Neu beginnen" or played to the end
+			replaceConfirmed: false,
+			resuming: false,
 
 			// Scene
 			currentScene: null,
@@ -796,6 +856,16 @@ export default {
 			return `${current} / ${total}`
 		},
 
+		// What leaving means: the solo state is saved, a coop session ends with its host.
+		abortHint() {
+			if (!this.coopMode || !this.coopSessionId) {
+				return t('learning', 'Dein Fortschritt wird gespeichert. Du kannst später weitermachen.')
+			}
+			return this.isCurrentCoopHost
+				? t('learning', 'Du bist der Host: Die Coop-Session endet damit für alle.')
+				: t('learning', 'Mit dem Session-Code {code} kannst du wieder beitreten, solange die anderen spielen.', { code: this.coopSessionCode })
+		},
+
 		currentGameState() {
 			return {
 				score: this.currentScore,
@@ -896,10 +966,12 @@ export default {
 		this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 		this.currentUserId = this.resolveCurrentUserId()
 		window.addEventListener('keydown', this.handleGlobalKeydown)
-		this.fetchCampaigns()
+		// The restored session names its campaign, so the list comes first
+		this.fetchCampaigns().then(() => this.restoreCoopSession())
 	},
 
 	beforeUnmount() {
+		this._unmounted = true
 		window.removeEventListener('keydown', this.handleGlobalKeydown)
 		this.clearTimers()
 	},
@@ -939,15 +1011,15 @@ export default {
 		},
 
 		/**
-		 * The player's started and finished campaigns. Without them the list cannot tell new from
-		 * finished, so a failed request leaves every campaign 'Neu' instead of breaking the list.
+		 * The player's started and finished campaigns, null if the request failed. The list then
+		 * keeps what it knows ('Neu' on the first load) instead of breaking or hiding a saved state.
 		 */
 		async fetchCampaignProgress() {
 			try {
 				const resp = await axios.get(generateUrl('/apps/learning/api/story/progress'))
 				return Array.isArray(resp.data) ? resp.data : []
 			} catch (e) {
-				return []
+				return null
 			}
 		},
 
@@ -959,12 +1031,15 @@ export default {
 		applyCampaignProgress(campaigns, progressRows = []) {
 			const rows = Array.isArray(progressRows) ? progressRows : []
 			return campaigns.map((campaign) => {
+				if (progressRows === null && campaign.progress) {
+					return campaign
+				}
 				const row = rows.find(r => r && r.campaign_id === campaign.id && !!r.is_graph === !!campaign.is_graph)
 				let progress = 'not_started'
 				if (row) {
 					progress = row.status === 'completed' ? 'completed' : 'in_progress'
 				}
-				return { ...campaign, progress }
+				return { ...campaign, progress, completed_before: !!row?.completed_before }
 			})
 		},
 
@@ -1004,7 +1079,42 @@ export default {
 		selectCampaign(campaign) {
 			this.selectedCampaign = campaign
 			this.storyError = ''
+			this.replaceConfirmed = false
+			// A coop session has its own state; it neither resumes nor replaces the solo one
+			const forCoop = this.initialCoopMode || this.initialCoopCode
+			this.phase = campaign.progress === 'in_progress' && campaign.is_graph && !forCoop ? 'resume' : 'intro'
+		},
+
+		beginAnew() {
+			this.storyError = ''
+			this.replaceConfirmed = true
 			this.phase = 'intro'
+		},
+
+		/**
+		 * Back to the saved scene, with the character the campaign was started with. A failed
+		 * request changes nothing: the saved state is only replaced by starting anew.
+		 */
+		async resumeCampaign() {
+			if (this.resuming) return
+			this.resuming = true
+			this.storyError = ''
+			this.resetGraphUiState()
+			try {
+				const { data } = await axios.get(
+					generateUrl(`/apps/learning/api/story/campaigns/${this.selectedCampaign.id}/graph-scene`),
+				)
+				if (this.phase !== 'resume') return // went back to the list meanwhile
+				const characterId = data.state?.character_class
+				this.selectedCharacter = this.characters.find(char => char.id === characterId) || null
+				this.isGraphMode = true
+				this.applyGraphResponse(data, { computeDeltas: false, resumed: true })
+			} catch (e) {
+				this.isGraphMode = false
+				this.storyError = t('learning', 'Dein Stand konnte nicht geladen werden. Versuche es erneut oder beginne neu.')
+			} finally {
+				this.resuming = false
+			}
 		},
 
 		difficultyLabel(d) {
@@ -1028,7 +1138,7 @@ export default {
 		},
 
 		extractCoopErrorMessage(error, fallback) {
-			return error?.response?.data?.error || fallback
+			return gameErrorText(error, fallback)
 		},
 
 		syncSelectedCampaignById(campaignId) {
@@ -1128,8 +1238,10 @@ export default {
 
 		applyGraphStateSnapshot(graphState, computeDeltas = true) {
 			const safeState = graphState || {}
+			// The API sends state_bag; reading only stateBag left flags, items and reputation empty
+			const bag = safeState.state_bag || safeState.stateBag || {}
 			const newScore = Number(safeState.score) || 0
-			const newReputation = { ...(safeState.stateBag?.reputation || {}) }
+			const newReputation = { ...(bag.reputation || {}) }
 
 			if (computeDeltas) {
 				this.scoreDelta = computeScoreDelta(this.previousScore, newScore)
@@ -1145,15 +1257,17 @@ export default {
 			this.currentScore = newScore
 			this.currentActNumber = Number(safeState.act_number) || 1
 			this.currentCharacterClass = safeState.character_class || this.currentCharacterClass || this.selectedCharacter?.id || ''
-			this.stateBag = { ...(safeState.stateBag || {}) }
+			this.stateBag = { ...bag }
 		},
 
-		applyGraphAuxiliaryPayloads(respData, preserveBotResult = false) {
+		applyGraphAuxiliaryPayloads(respData, preserveBotResult = false, resumed = false) {
 			if (this._timerExpiryTimer) {
 				clearTimeout(this._timerExpiryTimer)
 				this._timerExpiryTimer = null
 			}
-			this.currentTimer = respData.timer && !respData.timer.expired
+			// Resumed with the limit already over: GameTimer reports it at once and the timeout
+			// decides, as if the player had stayed. Dropping it made a reload lift the limit.
+			this.currentTimer = respData.timer && (resumed || !respData.timer.expired)
 				? {
 					deadlineAt: respData.timer.deadline_at,
 					totalSeconds: respData.timer.seconds,
@@ -1198,7 +1312,7 @@ export default {
 			this.currentGraphNode = node || this.currentGraphNode
 			this.graphAvailableEdges = respData.available_edges || []
 			this.fullGraph = respData.full_graph || this.fullGraph
-			this.applyGraphAuxiliaryPayloads(respData, Boolean(options.preserveBotResult))
+			this.applyGraphAuxiliaryPayloads(respData, Boolean(options.preserveBotResult), Boolean(options.resumed))
 
 			if (respData.simulator) {
 				this.currentGraphSimulator = respData.simulator
@@ -1222,6 +1336,13 @@ export default {
 
 			// Graph-mode: use /graph-start instead of /start
 			if (this.selectedCampaign.is_graph) {
+				// Starting deletes the saved solo state. After a coop session the character selection
+				// is reached without the choice between continuing and starting over: ask first.
+				const saved = this.campaigns.find(campaign => campaign.id === cid)
+				if (saved?.progress === 'in_progress' && !this.replaceConfirmed) {
+					this.phase = 'resume'
+					return
+				}
 				this.isGraphMode = true
 				this.resetGraphUiState()
 				this.currentCharacterClass = this.selectedCharacter.id
@@ -1844,6 +1965,11 @@ export default {
 			if (this.makingChoice) {
 				return
 			}
+			this.scheduleTimeoutChoice()
+		},
+
+		// Time is up: after a moment the first option is taken.
+		scheduleTimeoutChoice() {
 			const fallbackEdge = this.graphAvailableEdges[0]
 			this._timerExpiryTimer = setTimeout(async () => {
 				this._timerExpiryTimer = null
@@ -1931,6 +2057,8 @@ export default {
 		restartCampaign() {
 			this.sessionStats = { scenesCompleted: 0, skillChecksPassed: 0, skillChecksTotal: 0, xpEarned: 0 }
 			this.forceNewCampaign = true
+			// Played again after the solo epilogue; a coop session says nothing about the solo state
+			this.replaceConfirmed = !this.coopMode
 			this.resetGraphUiState()
 			this.resetCoopState({ preserveJoinCode: true })
 			this.phase = 'character-select'
@@ -1987,6 +2115,7 @@ export default {
 
 		handleCoopSessionEnded(message) {
 			const preservedJoinCode = this.coopSessionCode || this.coopJoinCode
+			forgetCoopSession(this.currentUserId)
 			this.resetGraphUiState()
 			this.resetCoopState({ preserveJoinCode: true })
 			this.coopJoinCode = preservedJoinCode
@@ -2047,7 +2176,10 @@ export default {
 			this.choiceMade = false
 			this.applyCoopSharedState(payload?.shared_state || {})
 
-			if (this._timerExpiryTimer) {
+			// In a simulator scene the limit does not decide the vote (it is not shown there either)
+			const timerExpired = Boolean(scene.timer?.expired) && !scene.simulator
+			// A poll must not cancel the timeout vote that is already on its way for this scene
+			if (this._timerExpiryTimer && !(timerExpired && normalizedScene.id === previousNodeId)) {
 				clearTimeout(this._timerExpiryTimer)
 				this._timerExpiryTimer = null
 			}
@@ -2061,7 +2193,7 @@ export default {
 					totalSeconds: scene.timer.seconds,
 				}
 				: null
-			this.timerExpired = Boolean(scene.timer?.expired)
+			this.timerExpired = timerExpired
 
 			const simulatorHandled = this.hasCoopSimulatorProgress(this.coopSimulatorProgress)
 			const botHandled = this.hasCoopBotProgress(this.coopBotProgress)
@@ -2081,6 +2213,10 @@ export default {
 				&& !this.currentBotCorrection
 				&& this.coopSessionStatus === 'playing',
 			)
+			// Came back after the limit ran out: voting is locked, so the timeout has to vote here
+			if (timerExpired && this.coopVoting && !this.currentUserVoteId && !this._timerExpiryTimer) {
+				this.scheduleTimeoutChoice()
+			}
 
 			if (this.coopSessionStatus === 'aborted'
 				|| (this.coopSessionStatus === 'finished' && !normalizedScene.is_ending)) {
@@ -2089,6 +2225,7 @@ export default {
 			}
 
 			if (normalizedScene.is_ending) {
+				forgetCoopSession(this.currentUserId)
 				this.coopLastNodeId = normalizedScene.id || this.coopLastNodeId
 				this.currentGraphSimulator = null
 				this.currentBotCorrection = null
@@ -2193,6 +2330,46 @@ export default {
 			}
 		},
 
+		// In a running session the character is fixed; the server's choice wins over the one here.
+		useOwnCoopCharacter() {
+			const own = this.characters.find(char => char.id === this.currentCoopPlayer?.character_id)
+			if (own) {
+				this.selectedCharacter = own
+				this.currentCharacterClass = own.id
+			}
+		},
+
+		/**
+		 * After a reload: back into the coop session this user was in, if it still runs.
+		 */
+		async restoreCoopSession() {
+			const saved = storedCoopSession(this.currentUserId)
+			if (!saved || this.initialCoopCode || this.phase !== 'campaign-select') {
+				return
+			}
+			try {
+				const payload = await pollCoopLobby(saved.id)
+				if (this._unmounted || this.phase !== 'campaign-select') {
+					return
+				}
+				if (['finished', 'aborted'].includes(payload?.session?.status)) {
+					forgetCoopSession(this.currentUserId)
+					return
+				}
+				this.coopMode = true
+				this.isGraphMode = true
+				this.coopJoinCode = saved.code || ''
+				const nextMode = this.applyCoopPayload(payload)
+				this.useOwnCoopCharacter()
+				this.startCoopPolling(nextMode)
+			} catch (error) {
+				// 404: the session or the seat in it is gone. Anything else may work next time.
+				if (error?.response?.status === 404) {
+					forgetCoopSession(this.currentUserId)
+				}
+			}
+		},
+
 		async handleCoopCreate() {
 			if (!this.selectedCampaign?.is_graph || !this.selectedCharacter) {
 				return
@@ -2207,6 +2384,7 @@ export default {
 				const payload = await createCoopSession(this.selectedCampaign.id, {
 					characterId: this.selectedCharacter.id,
 				})
+				rememberCoopSession(this.currentUserId, payload?.session)
 				const nextMode = this.applyCoopPayload(payload)
 				this.startCoopPolling(nextMode)
 			} catch (error) {
@@ -2236,7 +2414,10 @@ export default {
 				const payload = await joinCoopSession(normalizedCode, {
 					characterId: this.selectedCharacter.id,
 				})
+				// Before applying it: a session that has ended is forgotten again there
+				rememberCoopSession(this.currentUserId, payload?.session)
 				const nextMode = this.applyCoopPayload(payload)
+				this.useOwnCoopCharacter()
 				this.startCoopPolling(nextMode)
 			} catch (error) {
 				this.coopError = this.extractCoopErrorMessage(error, t('learning', 'Beitritt zur Coop-Session fehlgeschlagen.'))
@@ -2319,6 +2500,9 @@ export default {
 				await this.endCoopSession()
 				return
 			}
+			forgetCoopSession(this.currentUserId)
+			this.replaceConfirmed = false
+			this.coopJoinCode = this.coopSessionCode || this.coopJoinCode
 			this.resetGraphUiState()
 			this.resetCoopState({ preserveJoinCode: true })
 			this.phase = 'character-select'
@@ -2341,6 +2525,13 @@ export default {
 			if (this.coopMode && this.coopSessionId) {
 				this.handleCoopLeave()
 				return
+			}
+			// The list offers the saved state at once, not only after its progress has been reloaded
+			if (this.isGraphMode && this.selectedCampaign) {
+				const { id } = this.selectedCampaign
+				this.campaigns = this.campaigns.map(campaign => campaign.id === id
+					? { ...campaign, progress: 'in_progress', completed_before: campaign.completed_before || campaign.progress === 'completed' }
+					: campaign)
 			}
 			this.clearTimers()
 			this.resetGraphUiState()
@@ -2671,6 +2862,20 @@ export default {
 .ab-prog-new { background: #1c2535; color: var(--lnc-cyan); }
 .ab-prog-active { background: #2d2505; color: var(--lnc-amber); }
 .ab-prog-done { background: #1c3a1c; color: var(--lnc-green); }
+
+.ab-prog-done + .ab-prog-active { margin-inline-start: 6px; }
+
+/* ===== RESUME ===== */
+.ab-resume-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.ab-resume-hint {
+  color: var(--lnc-text-secondary);
+  font-size: 0.85rem;
+  margin: 12px 0 0;
+}
 
 /* ===== CHARACTER GRID ===== */
 .ab-character-grid {

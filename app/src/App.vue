@@ -112,6 +112,7 @@
               :focus-section="String(route.query?.section || '')"
               @openSmartQueue="openSmartQueue"
               @openRemediation="openRemediation"
+              @openCourseTools="openToolsOfCourse"
               @switchView="switchMainView"
             />
           </template>
@@ -121,8 +122,9 @@
             <SmartQueue
               v-if="currentView === 'smartQueue'"
               :mode="smartQueueMode"
+              :from-today="smartQueueFromDashboard"
               :contentLanguage="contentLanguage"
-              @back="backToPools"
+              @back="leaveSmartQueue"
             />
 
             <AbenteuerMode
@@ -168,6 +170,8 @@
               :student-view-active="studentViewActive"
               :role-load-failed="roleLoadFailed"
               :gamification-enabled="gamificationEnabled"
+              :initial-tab="poolListTab"
+              @tabChange="poolListTab = $event"
               @selectPool="selectPool"
               @openSmartQueue="openSmartQueue"
               @openRemediation="openRemediation"
@@ -624,6 +628,10 @@ export default {
       // Pools view state
       currentView: 'pools',
       smartQueueMode: 'queue',
+      // The queue was started on "Today" (route dashboard) and leads back there, not to the pools.
+      smartQueueFromDashboard: false,
+      // The pool list's tab; the list unmounts while a pool is open.
+      poolListTab: '',
       selectedPool: null,
       mode: 'train',
       arenaSubMode: null,
@@ -1721,6 +1729,12 @@ export default {
       this.unknownLinkNotice = this._pendingUnknownLink === true;
       this._pendingUnknownLink = false;
 
+      // Left by the browser's back button or the navigation: the queue is over. Kept, it would
+      // show for a moment when a course opens a pool next (that navigation skips the reset).
+      if (route.name !== 'pools' && this.currentView === 'smartQueue') {
+        this.currentView = 'pools';
+      }
+
       if (route.name === 'dashboard') {
         this.mainView = 'dashboard';
         this.selectedCourse = null;
@@ -1992,8 +2006,33 @@ export default {
     },
     openSmartQueue(payload) {
       // The dashboard's maintenance widget asks for the maintenance queue (audit #41).
-      this.smartQueueMode = payload && payload.maintenance ? 'maintenance' : 'queue';
+      this.showSmartQueue(payload && payload.maintenance ? 'maintenance' : 'queue');
+    },
+    // The queue renders on the pools route only. Started on "Today", setting the view alone
+    // changed nothing on the screen; the navigation must not reset the view it leads to.
+    showSmartQueue(mode) {
+      this.smartQueueMode = mode;
       this.currentView = 'smartQueue';
+      const from = this.$route?.name;
+      this.smartQueueFromDashboard = from === 'dashboard';
+      if (from !== 'pools') {
+        this._skipRouteReset = true; // consumed by applyRouteState('pools')
+        this.pushAppRoute({ name: 'pools' });
+      }
+    },
+    // One history entry back, not another push: the browser's back button then leaves "Today"
+    // instead of returning to the queue's address.
+    leaveSmartQueue() {
+      if (this.smartQueueFromDashboard) {
+        this.smartQueueFromDashboard = false;
+        this.$router.back();
+        return;
+      }
+      this.backToPools();
+    },
+    // "Today" → Tools with exactly one course that offers tools.
+    openToolsOfCourse(courseId) {
+      this.pushAppRoute(this.courseRouteLocation(courseId, 'tools'));
     },
     openCourseTool(_toolId) {
       if (this.selectedCourse?.id) {
@@ -2003,8 +2042,7 @@ export default {
       this.pushAppRoute({ name: 'courses' });
     },
     openRemediation() {
-      this.smartQueueMode = 'remediation';
-      this.currentView = 'smartQueue';
+      this.showSmartQueue('remediation');
     },
     setPoolPractise(enabled) {
       const next = !!enabled;

@@ -126,7 +126,7 @@ describe.each(MODES)('%s bot mode grades on the server', (name, Component, start
 		await vm.onAnswer(question.answers[0].id)
 
 		expect(vm.hasAnswered).toBe(false)
-		expect(vm.error).toBe('Not available during active exam')
+		expect(vm.error).toBe('Während deiner laufenden Prüfung mit diesem Pool kannst du hier nicht mitspielen.')
 		expect(vm.correctAnswerId).toBe(null)
 		expect(vm.botLocalState.currentIndex).toBe(0)
 		expect(vm.phase).toBe('question')

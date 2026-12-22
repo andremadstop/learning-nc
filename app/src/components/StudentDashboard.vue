@@ -98,8 +98,10 @@
               <button class="link-btn" @click="goToView('pools')">
                 {{ t('learning', 'Meine Pools') }}
               </button>
-              <button v-if="offerTools" class="link-btn" @click="goToView('werkzeuge')">
-                {{ t('learning', 'Werkzeuge') }}
+              <!-- The tools open inside a course: straight there with one course to choose from,
+                   otherwise the link says that a course comes first. -->
+              <button v-if="offerTools" class="link-btn" data-test="tools-link" @click="openTools">
+                {{ toolCourses.length === 1 ? t('learning', 'Werkzeuge') : t('learning', 'Kurs für Werkzeuge wählen') }}
               </button>
             </div>
           </div>
@@ -230,7 +232,7 @@ export default {
     // moves the focus to its heading once it is loaded.
     focusSection: { type: String, default: '' },
   },
-  emits: ['openRemediation', 'openSmartQueue', 'switchView'],
+  emits: ['openCourseTools', 'openRemediation', 'openSmartQueue', 'switchView'],
   data() {
     return {
       // true from the first render: the widgets (the tools link among them) wait for the data
@@ -241,6 +243,8 @@ export default {
       enrolledCourses: [],
       // the learner's courses from GET /api/courses (enrolled, not as instructor), for the tools link
       learnerCourses: [],
+      // every course the viewer can open and that is no notice (own and co-taught ones too)
+      openableCourses: [],
       selectedTimelineCourse: null,
       badges: [],
       badgesLoadFailed: false,
@@ -289,7 +293,10 @@ export default {
       if (this.learnerCourses.length === 0) {
         return true
       }
-      return this.learnerCourses.some((course) => courseToolIds(course, this.enabledTools).length > 0)
+      return this.toolCourses.length > 0
+    },
+    toolCourses() {
+      return this.openableCourses.filter((course) => courseToolIds(course, this.enabledTools).length > 0)
     },
     streakCurrent() {
       return this.userState.streak.current_streak || 0
@@ -369,7 +376,9 @@ export default {
         const r = await axios.get(generateUrl('/apps/learning/api/courses'))
         // GET /api/courses answers {own, enrolled}; the learner's courses are the enrolled ones
         const enrolled = Array.isArray(r.data?.enrolled) ? r.data.enrolled : []
+        const own = Array.isArray(r.data?.own) ? r.data.own : []
         this.learnerCourses = enrolled.filter((c) => c && c.member_role !== 'instructor')
+        this.openableCourses = [...own, ...enrolled].filter((c) => c && !isNoticeCourse(c))
         // a notice has no schedule
         this.enrolledCourses = this.learnerCourses.filter((c) => !isNoticeCourse(c))
       } catch (e) { /* optional */ }
@@ -406,6 +415,14 @@ export default {
 
     startMaintenanceSession() {
       this.$emit('openSmartQueue', { maintenance: true })
+    },
+
+    openTools() {
+      if (this.toolCourses.length === 1) {
+        this.$emit('openCourseTools', this.toolCourses[0].id)
+        return
+      }
+      this.goToView('courses')
     },
 
     goToView(view) {

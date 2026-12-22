@@ -58,11 +58,15 @@ class XpService {
      * Full XP recalculation from database (expensive, use sparingly).
      */
     private function calculateXpFromDb(string $userId): array {
-        // Session XP
+        // Session XP. A skipped question leaves no answer row, so a training round without any
+        // row brings nothing, as in calculateSessionXp().
         $qb = $this->db->getQueryBuilder();
         $qb->select($qb->createFunction(
             'COALESCE(SUM(' .
-                'CASE WHEN total_questions <= 0 THEN 0 ELSE ' .
+                'CASE WHEN total_questions <= 0 THEN 0' .
+                    ' WHEN COALESCE(mode, \'training\') <> \'exam\' AND correct_answers = 0' .
+                        ' AND NOT EXISTS (SELECT 1 FROM *PREFIX*learning_user_answers ua WHERE ua.session_id = s.id) THEN 0' .
+                    ' ELSE ' .
                     'ROUND((CASE WHEN mode = \'exam\' THEN 20 + (correct_answers * 10) ELSE 10 + (correct_answers * 5) END)' .
                     ' * CASE' .
                         ' WHEN (correct_answers * 1.0) / total_questions >= 1.0 THEN 1.5' .
@@ -71,7 +75,7 @@ class XpService {
                 ' END' .
             '), 0) as session_xp'
         ))
-           ->from('learning_sessions')
+           ->from('learning_sessions', 's')
            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
            ->andWhere($qb->expr()->isNotNull('completed_at'));
         $result = $qb->executeQuery();
@@ -121,6 +125,10 @@ class XpService {
 
     /**
      * Calculate session XP for a single completed session.
+     *
+     * 'answered_questions' is optional: when the caller passes 0 for a session other than an exam,
+     * every question was skipped and the round brings nothing. All answers wrong still brings the
+     * base amount.
      */
     public function calculateSessionXp(array $sessionData, int $streakDays = 0): int {
         if (!$this->isGamificationEnabled()) {
@@ -135,6 +143,10 @@ class XpService {
         $mode = $sessionData['mode'] ?? 'training';
         $correct = (int)($sessionData['correct_answers'] ?? 0);
         $accuracy = $correct / $totalQ;
+
+        if ($mode !== 'exam' && ($sessionData['answered_questions'] ?? null) === 0) {
+            return 0;
+        }
 
         if ($mode === 'exam') {
             $base = 20 + ($correct * 10);
@@ -380,8 +392,10 @@ class XpService {
      * Level is synced AFTER the atomic XP increment to avoid stale-read races.
      *
      * @param bool $skipSync When true, skip syncLevel() — caller must call syncLevel() after commit
+     * @param bool $knownToRecalc False for XP that calculateXpFromDb() cannot see (per-question
+     *                            training XP): without a stats row it is added after the recalculation
      */
-    public function incrementLeitnerXp(string $userId, int $xp, bool $skipSync = false): void {
+    public function incrementLeitnerXp(string $userId, int $xp, bool $skipSync = false, bool $knownToRecalc = true): void {
         if (!$this->isGamificationEnabled()) {
             return;
         }
@@ -401,6 +415,9 @@ class XpService {
         // If no row existed, full recalc from source of truth (preserves historical XP + mastered)
         if ($affected === 0) {
             $this->updateUserStats($userId);
+            if (!$knownToRecalc) {
+                $this->incrementLeitnerXp($userId, $xp, $skipSync);
+            }
             return;
         }
 
