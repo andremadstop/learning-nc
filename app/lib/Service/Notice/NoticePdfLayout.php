@@ -28,6 +28,7 @@ final class NoticePdfLayout {
         'late' => '#f9a825',
         'open' => '#90a4ae',
         'overdue' => '#c62828',
+        'disabled' => '#cfd8dc',
         'left' => '#bcaaa4',
     ];
 

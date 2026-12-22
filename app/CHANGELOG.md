@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Report of a notice: disabled accounts are counted apart.** Someone assigned (for example
+  through a group) whose Nextcloud account is disabled stays assigned, but no longer counts as
+  open or overdue. The summary names them separately, the list shows them last with a note, and
+  there is a filter for them; the same in the CSV (new last column "Account status") and the PDF.
+  Once the account is enabled again, the person is back in the numbers with the original due date.
+
 ## [5.24.0] - 2026-12-18 — Admin switches, phones, formatted questions
 
 > **Administrators:** no migration. Two new switches under Administration → Learning, both on

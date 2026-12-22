@@ -76,6 +76,10 @@ class NoticeReportServiceTest extends TestCase {
     private ?array $lastReminded = null;
     /** @var list<string> people whose account is disabled */
     private array $disabled = [];
+    /** @var list<string> people whose account cannot be found (a directory that does not answer) */
+    private array $missing = [];
+    /** @var list<string> people whose directory throws */
+    private array $unreachable = [];
     private string $courseStatus = 'active';
 
     protected function setUp(): void {
@@ -90,6 +94,8 @@ class NoticeReportServiceTest extends TestCase {
         $this->linked = [[], []];
         $this->lastReminded = null;
         $this->disabled = [];
+        $this->missing = [];
+        $this->unreachable = [];
         $this->courseStatus = 'active';
     }
 
@@ -155,7 +161,13 @@ class NoticeReportServiceTest extends TestCase {
             $required->method('openedForUser')->willReturn([70 => true]);
         }
         $users = $this->createMock(IUserManager::class);
-        $users->method('get')->willReturnCallback(function (string $uid): IUser {
+        $users->method('get')->willReturnCallback(function (string $uid): ?IUser {
+            if (in_array($uid, $this->unreachable, true)) {
+                throw new \RuntimeException('directory down');
+            }
+            if (in_array($uid, $this->missing, true)) {
+                return null;
+            }
             $user = $this->createMock(NoticeReportTestUser::class);
             $user->method('getDisplayName')->willReturn(ucfirst($uid) . ' Muster');
             $user->method('isEnabled')->willReturn(!in_array($uid, $this->disabled, true));
@@ -224,7 +236,7 @@ class NoticeReportServiceTest extends TestCase {
         $report = $this->service()->build(42, 'owner');
 
         $doc = $report['documents'][0];
-        $this->assertSame(['assigned' => 1, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 0, 'left' => 0], $doc['counts']);
+        $this->assertSame(['assigned' => 1, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 0, 'disabled' => 0, 'left' => 0], $doc['counts']);
         $this->assertSame([7, 70, 'Hausordnung', 2, 2000, 'bbbbbbbbbbbb', false], [$doc['document_id'], $doc['content_id'], $doc['title'], $doc['version_no'], $doc['version_published_at'], $doc['content_sha256_short'], $doc['unavailable']]);
         $cell = $report['rows'][0]['documents'][0];
         $this->assertSame([2200, 2, 2], [$cell['confirmed_at'], $cell['confirmed_version_no'], $cell['last_confirmed_version_no']], 'the newest confirmation');
@@ -336,7 +348,7 @@ class NoticeReportServiceTest extends TestCase {
         $this->confirmed('tom', 2100);
         $report = $this->service()->build(42, 'owner');
 
-        $this->assertSame(['assigned' => 1, 'on_time' => 0, 'late' => 0, 'open' => 0, 'overdue' => 1, 'left' => 1], $report['documents'][0]['counts']);
+        $this->assertSame(['assigned' => 1, 'on_time' => 0, 'late' => 0, 'open' => 0, 'overdue' => 1, 'disabled' => 0, 'left' => 1], $report['documents'][0]['counts']);
         $tom = $report['rows'][1];
         $this->assertSame([2500, 'removed', 'on_time'], [$tom['left_at'], $tom['left_reason'], $tom['documents'][0]['status']]);
         $this->assertSame('Tom Muster', $tom['display_name']);
@@ -385,7 +397,7 @@ class NoticeReportServiceTest extends TestCase {
         $codes = ['Rechtzeitig bestätigt' => 'on_time', 'Verspätet bestätigt' => 'late', 'Offen' => 'open', 'Überfällig' => 'overdue'];
         $counted = [];
         foreach ($report['documents'] as $doc) {
-            $counts = ['assigned' => 0, 'on_time' => 0, 'late' => 0, 'open' => 0, 'overdue' => 0, 'left' => 0];
+            $counts = ['assigned' => 0, 'on_time' => 0, 'late' => 0, 'open' => 0, 'overdue' => 0, 'disabled' => 0, 'left' => 0];
             foreach ($lines as $line) {
                 if ($line[5] !== $doc['title']) {
                     continue;
@@ -400,13 +412,82 @@ class NoticeReportServiceTest extends TestCase {
             $counted[] = $counts;
         }
         $this->assertSame(array_column($report['documents'], 'counts'), $counted);
-        $this->assertSame(['assigned' => 3, 'on_time' => 1, 'late' => 1, 'open' => 0, 'overdue' => 1, 'left' => 1], $counted[0], 'every state is in it');
+        $this->assertSame(['assigned' => 3, 'on_time' => 1, 'late' => 1, 'open' => 0, 'overdue' => 1, 'disabled' => 0, 'left' => 1], $counted[0], 'every state is in it');
         $this->assertCount(count($report['rows']) * count($report['documents']), $lines);
 
         $byName = array_column($lines, null, 0);
         $this->assertSame(['entfernt', 'Rechtzeitig bestätigt'], [$byName['Ina Muster'][4], $byName['Ina Muster'][9]], 'who left is in it with the reason');
         $this->assertSame(['2', '2'], [$byName['Kai Muster'][12], $byName['Kai Muster'][11]], 'days late and the version confirmed');
         $this->assertSame((string)1_772_950_000, $byName['Tom Muster'][18], 'the last reminder of build()');
+    }
+
+    /**
+     * Assigned with a disabled account: still assigned, but counted apart whatever the state, so
+     * the numbers of the others say how many of the people who can confirm have done so.
+     */
+    public function testDisabledAccountsAreCountedApartAndComeLast(): void {
+        $this->disabled = ['dan', 'eva', 'ina'];
+        $this->assign('dan');
+        $this->assign('eva');
+        $this->assign('ina', 2500);
+        $this->assign('lea');
+        $this->assign('tom');
+        $this->confirmed('eva', 2100);
+        $this->confirmed('lea', 2100);
+        $report = $this->service()->build(42, 'owner');
+
+        $this->assertSame(['assigned' => 2, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 1, 'disabled' => 2, 'left' => 1], $report['documents'][0]['counts'], 'who left is left, also with a disabled account');
+        $this->assertSame(['Ina Muster', 'Lea Muster', 'Tom Muster', 'Dan Muster', 'Eva Muster'], array_column($report['rows'], 'display_name'), 'disabled last, otherwise the order of the ledger');
+        $this->assertSame([false, false, false, true, true], array_column($report['rows'], 'account_disabled'));
+        $this->assertSame(['overdue', 'on_time'], [$report['rows'][3]['documents'][0]['status'], $report['rows'][4]['documents'][0]['status']], 'the state stays as evidence');
+        $this->assertSame(self::DUE, $report['rows'][3]['documents'][0]['due_at']);
+
+        // enabled again: back in the numbers, with the same due date
+        $this->disabled = [];
+        $report = $this->service()->build(42, 'owner');
+        $this->assertSame(['assigned' => 4, 'on_time' => 2, 'late' => 0, 'open' => 0, 'overdue' => 2, 'disabled' => 0, 'left' => 1], $report['documents'][0]['counts']);
+        $this->assertSame(['Dan Muster', self::DUE], [$report['rows'][0]['display_name'], $report['rows'][0]['documents'][0]['due_at']]);
+    }
+
+    /** Every filter lists exactly the people its number counts. */
+    public function testEachFilterListsAsManyPeopleAsItsNumberWithDisabledAccounts(): void {
+        $this->disabled = ['dan', 'eva', 'kai'];
+        foreach (['dan', 'eva', 'kai', 'lea', 'tom', 'uwe'] as $uid) {
+            $this->assign($uid);
+        }
+        $this->assign('ina', 2500);
+        $this->confirmed('eva', 2100);
+        $this->confirmed('kai', self::DUE + 10);
+        $this->confirmed('lea', 2100);
+        $this->confirmed('uwe', self::DUE + 10);
+        $counts = $this->service()->build(42, 'owner')['documents'][0]['counts'];
+        $this->assertSame(['assigned' => 3, 'on_time' => 1, 'late' => 1, 'open' => 0, 'overdue' => 1, 'disabled' => 3, 'left' => 1], $counts);
+        foreach (NoticeReportService::FILTERS as $filter) {
+            $this->assertCount($counts[$filter], $this->service()->build(42, 'owner', $filter)['rows'], $filter);
+        }
+    }
+
+    public function testAnAccountThatCannotBeFoundIsNotDisabled(): void {
+        $this->missing = ['lea'];
+        $this->assign('lea');
+        $report = $this->service()->build(42, 'owner');
+        $this->assertSame([1, 0], [$report['documents'][0]['counts']['assigned'], $report['documents'][0]['counts']['disabled']]);
+        $this->assertFalse($report['rows'][0]['account_disabled']);
+    }
+
+    public function testADirectoryThatThrowsCostsTheNoteNotTheReport(): void {
+        $this->disabled = ['dan'];
+        $this->unreachable = ['lea'];
+        foreach (['dan', 'lea', 'tom'] as $uid) {
+            $this->assign($uid);
+        }
+        // the ledger keeps the name of everyone assigned; without it the row would ask the directory
+        foreach ($this->ledger as $row) {
+            $row->setDisplayName(ucfirst((string)$row->getUserId()) . ' Muster');
+        }
+        $report = $this->service()->build(42, 'owner');
+        $this->assertSame([2, 1], [$report['documents'][0]['counts']['assigned'], $report['documents'][0]['counts']['disabled']]);
+        $this->assertSame(['Lea Muster', 'Tom Muster', 'Dan Muster'], array_column($report['rows'], 'display_name'));
     }
 
     public function testAFilteredCsvHasTheLinesOfTheFilteredReport(): void {

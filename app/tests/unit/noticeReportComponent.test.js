@@ -78,6 +78,24 @@ describe('NoticeReport', () => {
 		expect(host.querySelectorAll('[data-test="notice-report-row-r1"]')).toHaveLength(2)
 	})
 
+	it('names people with a disabled account apart and marks their row, also without a document', async () => {
+		fetchNoticeReport.mockResolvedValue({
+			...REPORT,
+			documents: [{ ...REPORT.documents[0], counts: { assigned: 1, on_time: 1, late: 0, open: 0, overdue: 0, disabled: 1, left: 0 } }, REPORT.documents[1]],
+			rows: [REPORT.rows[0], { ...REPORT.rows[1], account_disabled: true }, { member_ref: 'r3', display_name: 'Ida', left_at: null, account_disabled: true, documents: [] }],
+		})
+		const q = await mount()
+		expect(q('notice-report-counts-7').textContent).toContain('0 ausgeschieden · 1 mit deaktiviertem Konto')
+		expect(q('notice-report-counts-8').textContent).not.toContain('deaktiviert')
+		expect(host.querySelector('.notice-report__bar').getAttribute('aria-label')).toContain('1 mit deaktiviertem Konto')
+		expect(q('notice-report-disabled-r1')).toBeNull()
+		expect(q('notice-report-disabled-r2').textContent).toBe('Konto deaktiviert')
+		expect(q('notice-report-disabled-r3').textContent).toBe('Konto deaktiviert')
+		expect(q('notice-report-status-r2-7').textContent.trim()).toBe('Überfällig')
+		const options = [...q('notice-report-status').options].map((o) => [o.value, o.textContent])
+		expect(options).toContainEqual(['disabled', 'Konto deaktiviert'])
+	})
+
 	it('asks the server again with the chosen status and document', async () => {
 		fetchNoticeReport.mockResolvedValue(REPORT)
 		const q = await mount()

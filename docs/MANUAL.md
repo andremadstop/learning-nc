@@ -967,6 +967,9 @@ certificate and no game modes, and it cannot be turned into a normal course late
    latest version counts.
 6. **Report:** per person and document *on time*, *late* (with days late), *open*, *overdue*,
    and *left* for people no longer assigned (with the reason and what they had reached).
+   Someone assigned whose Nextcloud account is disabled stays assigned, but is counted apart
+   ("with a disabled account") and listed last, because they cannot confirm now. Once the account
+   is enabled again they are back in the numbers, with their original due date.
    **Export as CSV** and **Export as PDF** use the current filter. The PDF footer carries the
    sha256 of the matching CSV and the head of the audit chain.
 7. **Reminders:** automatically 3 days before and on the due day at 09:00 (per notice, or

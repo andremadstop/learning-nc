@@ -314,10 +314,11 @@ class NoticeController extends Controller {
 
     /**
      * The report: per document the current version and the counts (assigned, on time, late,
-     * open, overdue, left), per person the state of every document.
+     * open, overdue; apart from them disabled = assigned with a disabled account, and left), per
+     * person the state of every document.
      *
      * @param int $courseId the notice course
-     * @param string $status only people with a document in this state: on_time, late, open, overdue, left; empty = all
+     * @param string $status only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all
      * @param int $document_id only this document; 0 = all
      * @return DataResponse<Http::STATUS_OK, array<string, mixed>, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
      *
@@ -341,7 +342,7 @@ class NoticeController extends Controller {
      * log (notice.report.exported, format csv).
      *
      * @param int $courseId the notice course
-     * @param string $status only people with a document in this state: on_time, late, open, overdue, left; empty = all
+     * @param string $status only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all
      * @param int $document_id only this document; 0 = all
      * @return DataDownloadResponse<Http::STATUS_OK, 'text/csv; charset=utf-8', array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_INTERNAL_SERVER_ERROR, array<string, mixed>, array{}>
      *
@@ -376,7 +377,7 @@ class NoticeController extends Controller {
      * (notice.report.exported, format pdf).
      *
      * @param int $courseId the notice course
-     * @param string $status only people with a document in this state: on_time, late, open, overdue, left; empty = all
+     * @param string $status only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all
      * @param int $document_id only this document; 0 = all
      * @return DataDownloadResponse<Http::STATUS_OK, 'application/pdf', array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNAUTHORIZED|Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND|Http::STATUS_REQUEST_ENTITY_TOO_LARGE|Http::STATUS_INTERNAL_SERVER_ERROR|Http::STATUS_SERVICE_UNAVAILABLE, array<string, mixed>, array{}>
      *

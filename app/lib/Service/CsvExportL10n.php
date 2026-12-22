@@ -160,6 +160,8 @@ class CsvExportL10n {
             $this->t('Fällig am') . $unix,
             $this->t('Bestätigt am') . $unix,
             $this->t('Letzte Erinnerung') . $unix,
+            // last, so the columns before keep their place for whoever reads the file by position
+            $this->t('Kontostatus'),
         ];
     }
 
@@ -171,6 +173,7 @@ class CsvExportL10n {
             'open' => $this->t('Offen'),
             'overdue' => $this->t('Überfällig'),
             'left' => $this->t('Ausgeschieden'),
+            'disabled' => $this->t('Konto deaktiviert'),
             null => $this->t('Noch nicht veröffentlicht'),
             default => $status,
         };

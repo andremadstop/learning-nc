@@ -4419,5 +4419,8 @@ OC.L10N.register(
     "Chatverlauf gelöscht." : "Chatverlauf gelöscht.",
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.",
+    "Konto deaktiviert" : "Konto deaktiviert",
+    "{disabled} mit deaktiviertem Konto" : "{disabled} mit deaktiviertem Konto",
+    "Kontostatus" : "Kontostatus",
 },
 "nplurals=2; plural=(n != 1);");

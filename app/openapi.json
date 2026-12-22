@@ -24203,7 +24203,7 @@
         "/index.php/apps/learning/api/notices/{courseId}/report": {
             "get": {
                 "operationId": "notice-report",
-                "summary": "The report: per document the current version and the counts (assigned, on time, late, open, overdue, left), per person the state of every document.",
+                "summary": "The report: per document the current version and the counts (assigned, on time, late, open, overdue; apart from them disabled = assigned with a disabled account, and left), per person the state of every document.",
                 "tags": [
                     "notice"
                 ],
@@ -24229,7 +24229,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "only people with a document in this state: on_time, late, open, overdue, left; empty = all",
+                        "description": "only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
                         "schema": {
                             "type": "string",
                             "default": ""
@@ -24382,7 +24382,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "only people with a document in this state: on_time, late, open, overdue, left; empty = all",
+                        "description": "only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
                         "schema": {
                             "type": "string",
                             "default": ""
@@ -24523,7 +24523,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "only people with a document in this state: on_time, late, open, overdue, left; empty = all",
+                        "description": "only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
                         "schema": {
                             "type": "string",
                             "default": ""

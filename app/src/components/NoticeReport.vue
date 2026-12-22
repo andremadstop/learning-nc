@@ -132,13 +132,14 @@
 							<!-- no document yet (people assigned to a draft before the first upload): the person still shows -->
 							<tr
 								v-if="row.documents.length === 0"
-								:class="{ 'notice-report__row--left': row.left_at }"
+								:class="{ 'notice-report__row--left': row.left_at || row.account_disabled }"
 								:data-test="'notice-report-row-' + row.member_ref">
 								<td>
 									<bdi>{{ row.display_name }}</bdi>
 									<span v-if="row.left_at" class="notice-report__muted notice-report__left" :data-test="'notice-report-left-' + row.member_ref">
 										{{ leftText(row) }}
 									</span>
+									<span v-if="row.account_disabled" class="notice-report__muted notice-report__left" :data-test="'notice-report-disabled-' + row.member_ref">{{ statusLabel('disabled') }}</span>
 									<span v-if="viaText(row)" class="notice-report__muted notice-report__left" :data-test="'notice-report-via-' + row.member_ref">{{ viaText(row) }}</span>
 								</td>
 								<td>{{ formatDate(row.assigned_at) }}</td>
@@ -149,13 +150,14 @@
 							<tr
 								v-for="(cell, index) in row.documents"
 								:key="row.member_ref + '-' + cell.document_id"
-								:class="{ 'notice-report__row--left': row.left_at }"
+								:class="{ 'notice-report__row--left': row.left_at || row.account_disabled }"
 								:data-test="'notice-report-row-' + row.member_ref">
 								<td v-if="index === 0" :rowspan="row.documents.length">
 									<bdi>{{ row.display_name }}</bdi>
 									<span v-if="row.left_at" class="notice-report__muted notice-report__left" :data-test="'notice-report-left-' + row.member_ref">
 										{{ leftText(row) }}
 									</span>
+									<span v-if="row.account_disabled" class="notice-report__muted notice-report__left" :data-test="'notice-report-disabled-' + row.member_ref">{{ statusLabel('disabled') }}</span>
 									<span v-if="viaText(row)" class="notice-report__muted notice-report__left" :data-test="'notice-report-via-' + row.member_ref">{{ viaText(row) }}</span>
 								</td>
 								<td v-if="index === 0" :rowspan="row.documents.length">{{ formatDate(row.assigned_at) }}</td>
@@ -411,7 +413,7 @@ export default {
 		},
 
 		countsText(counts) {
-			return t('learning', '{assigned} zugewiesen: {on_time} rechtzeitig, {late} verspätet, {open} offen, {overdue} überfällig; {left} ausgeschieden', {
+			const text = t('learning', '{assigned} zugewiesen: {on_time} rechtzeitig, {late} verspätet, {open} offen, {overdue} überfällig; {left} ausgeschieden', {
 				assigned: counts?.assigned ?? 0,
 				on_time: counts?.on_time ?? 0,
 				late: counts?.late ?? 0,
@@ -419,6 +421,10 @@ export default {
 				overdue: counts?.overdue ?? 0,
 				left: counts?.left ?? 0,
 			})
+			// assigned, but the account is disabled: they cannot confirm, so they are not in the numbers before
+			return counts?.disabled > 0
+				? text + ' · ' + t('learning', '{disabled} mit deaktiviertem Konto', { disabled: counts.disabled })
+				: text
 		},
 
 		async load() {

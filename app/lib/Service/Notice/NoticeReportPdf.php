@@ -124,12 +124,16 @@ class NoticeReportPdf {
             $counts = (array)($doc['counts'] ?? []);
             $bar = [];
             $numbers = ['{assigned}' => (string)(int)($counts['assigned'] ?? 0)];
-            foreach ([NoticeStatus::ON_TIME, NoticeStatus::LATE, NoticeStatus::OPEN, NoticeStatus::OVERDUE, NoticeStatus::LEFT] as $state) {
+            foreach ([NoticeStatus::ON_TIME, NoticeStatus::LATE, NoticeStatus::OPEN, NoticeStatus::OVERDUE, NoticeStatus::DISABLED, NoticeStatus::LEFT] as $state) {
                 $bar[] = ['status' => $state, 'count' => (int)($counts[$state] ?? 0)];
                 $numbers['{' . $state . '}'] = (string)(int)($counts[$state] ?? 0);
             }
             // the same sentence as the report on screen (NoticeReport.vue countsText)
-            $lines[] = strtr($this->t('{assigned} zugewiesen: {on_time} rechtzeitig, {late} verspätet, {open} offen, {overdue} überfällig; {left} ausgeschieden'), $numbers);
+            $summary = strtr($this->t('{assigned} zugewiesen: {on_time} rechtzeitig, {late} verspätet, {open} offen, {overdue} überfällig; {left} ausgeschieden'), $numbers);
+            if ((int)($counts[NoticeStatus::DISABLED] ?? 0) > 0) {
+                $summary .= ' · ' . strtr($this->t('{disabled} mit deaktiviertem Konto'), $numbers);
+            }
+            $lines[] = $summary;
 
             $rows = [];
             foreach ((array)($report['rows'] ?? []) as $row) {
@@ -142,12 +146,16 @@ class NoticeReportPdf {
                         array_map(static fn ($id): string => $groupNames[(string)$id] ?? (string)$id, array_values((array)($row['via']['groups'] ?? []))),
                     );
                     $leftAt = self::int($row['left_at'] ?? null);
+                    $state = $csvL10n->noticeStatus(isset($cell['status']) ? (string)$cell['status'] : null);
+                    if (($row['account_disabled'] ?? false) === true) {
+                        $state .= ' · ' . $csvL10n->noticeStatus(NoticeStatus::DISABLED);
+                    }
                     $rows[] = [
                         (string)$row['display_name'],
                         $via,
                         self::time(self::int($row['assigned_at'] ?? null), $zone),
                         self::time(self::int($cell['due_at'] ?? null), $zone),
-                        $csvL10n->noticeStatus(isset($cell['status']) ? (string)$cell['status'] : null),
+                        $state,
                         self::time(self::int($cell['confirmed_at'] ?? null), $zone),
                         isset($cell['confirmed_version_no']) ? (string)(int)$cell['confirmed_version_no'] : '',
                         isset($cell['days_late']) ? (string)(int)$cell['days_late'] : '',

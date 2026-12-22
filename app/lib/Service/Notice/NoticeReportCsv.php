@@ -9,7 +9,8 @@ use OCA\Learning\Service\CsvFormulaGuard;
 /**
  * The report of a notice as CSV (pure): one line per person and document of
  * NoticeReportService::build(), the same call and filters as the table, so the file holds the
- * numbers the instructors see. People who left are in it with the day and the reason.
+ * numbers the instructors see. People who left are in it with the day and the reason, people
+ * with a disabled account with a note in the last column.
  *
  * Every cell goes through CsvFormulaGuard (names, document and group titles are typed by people).
  * Times are ISO 8601 with the offset of the notice's timezone, followed by the same times as Unix
@@ -84,6 +85,7 @@ final class NoticeReportCsv {
                     self::epoch($dueAt),
                     self::epoch($confirmedAt),
                     self::epoch($remindedAt),
+                    ($row['account_disabled'] ?? false) === true ? $this->l10n->noticeStatus(NoticeStatus::DISABLED) : '',
                 ]);
             }
         }

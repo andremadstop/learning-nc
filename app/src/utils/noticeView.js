@@ -80,7 +80,7 @@ export function formatNoticeDateTime(seconds, timeZone, locale) {
 
 /** The states the server names (NoticeStatus), worst first, and 'left' for the report filter. */
 export const NOTICE_STATUSES = Object.freeze(['overdue', 'open', 'late', 'on_time'])
-export const NOTICE_REPORT_FILTERS = Object.freeze(['overdue', 'open', 'late', 'on_time', 'left'])
+export const NOTICE_REPORT_FILTERS = Object.freeze(['overdue', 'open', 'late', 'on_time', 'disabled', 'left'])
 
 /**
  * The learner's documents of GET /api/notices/{id}/me by content id, so the materials list
@@ -102,9 +102,9 @@ export function noticeDocumentsByContent(me) {
 }
 
 /**
- * The label of a state (also 'confirmed' of the course list chip and 'left').
+ * The label of a state (also 'confirmed' of the course list chip, 'disabled' and 'left').
  *
- * @param {string|null} status - on_time, late, open, overdue, left, confirmed
+ * @param {string|null} status - on_time, late, open, overdue, disabled, left, confirmed
  * @return {string}
  */
 export function noticeStatusLabel(status) {
@@ -113,6 +113,7 @@ export function noticeStatusLabel(status) {
 	case 'late': return t('learning', 'Verspätet bestätigt')
 	case 'open': return t('learning', 'Offen')
 	case 'overdue': return t('learning', 'Überfällig')
+	case 'disabled': return t('learning', 'Konto deaktiviert')
 	case 'left': return t('learning', 'Ausgeschieden')
 	case 'confirmed': return t('learning', 'Bestätigt')
 	default: return t('learning', 'Noch nicht veröffentlicht')
@@ -150,7 +151,7 @@ export function noticeGroupNames(groupIds, groups) {
 
 /**
  * The parts of a stacked bar for one document's counts, in a fixed order, without empty parts.
- * Percentages are of the people assigned now (who left are counted apart).
+ * Percentages are of the people assigned now (who left or has a disabled account is counted apart).
  *
  * @param {{assigned: number, on_time: number, late: number, open: number, overdue: number}} counts - the server's counts
  * @return {Array<{status: string, count: number, percent: number}>}

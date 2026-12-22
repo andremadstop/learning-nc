@@ -27,6 +27,11 @@ final class NoticeStatus {
     public const OPEN = 'open';
     public const OVERDUE = 'overdue';
     public const LEFT = 'left';
+    /**
+     * Counted and filtered apart like LEFT, never a result of compute(): assigned now, but the
+     * account is disabled, so the person cannot confirm (NoticeReportService::build()).
+     */
+    public const DISABLED = 'disabled';
 
     /** Worst first: the overall state of a person is the first of these any document has. */
     public const SEVERITY = [self::OVERDUE, self::OPEN, self::LATE, self::ON_TIME];

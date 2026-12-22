@@ -162,7 +162,7 @@ class NoticeReportPdfTest extends TestCase {
         $this->assertStringContainsString('SHA256 bbbbbbbbbbbb', $house['lines'][0]);
         $this->assertStringContainsString('Absatz 3 neu', $house['lines'][0], 'the change note of the version');
         $this->assertStringContainsString('SHA256 aaaaaaaaaaaa', $house['lines'][1], 'every version, newest first');
-        $this->assertSame([['status' => 'on_time', 'count' => 1], ['status' => 'late', 'count' => 0], ['status' => 'open', 'count' => 0], ['status' => 'overdue', 'count' => 1], ['status' => 'left', 'count' => 1]], $house['bar']);
+        $this->assertSame([['status' => 'on_time', 'count' => 1], ['status' => 'late', 'count' => 0], ['status' => 'open', 'count' => 0], ['status' => 'overdue', 'count' => 1], ['status' => 'disabled', 'count' => 0], ['status' => 'left', 'count' => 1]], $house['bar']);
         $this->assertCount(11, $house['columns']);
         $this->assertSame('Name', $house['columns'][0]['label']);
 
@@ -171,6 +171,21 @@ class NoticeReportPdfTest extends TestCase {
         $this->assertSame(['Confirmed late', '2'], [$privacy['rows'][0][4], $privacy['rows'][0][7]], 'late with the days');
         $this->assertSame(['2026-07-25 19:20', 'group deleted'], array_slice($house['rows'][2], 9), 'who left: the day and the reason');
         $this->assertContains('File cannot be read right now', $privacy['lines'], 'an unreadable file is named');
+    }
+
+    public function testDisabledAccountsAreNamedInTheSummaryAndTheRow(): void {
+        $report = self::report();
+        $report['documents'][0]['counts'] = ['assigned' => 1, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 0, 'disabled' => 1, 'left' => 1];
+        $report['rows'][1]['account_disabled'] = true;
+        self::service($this, self::catalogue('en', $this), null, $this->drawn)->export(42, 'owner', $report, 'disabled', null, 1);
+        [$house, $privacy] = $this->drawn[0]['sections'];
+        $this->assertContains('1 assigned: 1 on time, 0 late, 0 open, 0 overdue; 1 left · 1 with a disabled account', $house['lines']);
+        $this->assertContains(['status' => 'disabled', 'count' => 1], $house['bar']);
+        $this->assertSame('Overdue · Account disabled', $house['rows'][1][4]);
+        $this->assertSame('Confirmed on time', $house['rows'][0][4]);
+        $this->assertStringNotContainsString('disabled', implode("\n", $privacy['lines']), 'nobody disabled: the summary does not mention it');
+        $meta = array_column($this->drawn[0]['meta'], 1);
+        $this->assertStringContainsString('Account disabled', end($meta), 'the filter');
     }
 
     public function testTooManyLinesAreRefusedBeforeAnythingIsDrawn(): void {

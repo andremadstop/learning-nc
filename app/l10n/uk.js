@@ -4419,5 +4419,8 @@ OC.L10N.register(
     "Chatverlauf gelöscht." : "Історію чату видалено.",
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "Не вдалося видалити історію чату. Спробуй пізніше.",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "Вимк.: ніхто не бачить асистента, навіть ті, хто ввімкнув його сам. Разом із ним зникають ШІ-чат (Erklärbot), «Пояснити через VirtuProf», прямі виклики на дуель (коди дуелей працюють) і повідомлення про технічні проблеми разом із відповідями. Запитання до викладачів курсу й надалі ставляться через курс.",
+    "Konto deaktiviert" : "Обліковий запис вимкнено",
+    "{disabled} mit deaktiviertem Konto" : "з вимкненим обліковим записом: {disabled}",
+    "Kontostatus" : "Стан облікового запису",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

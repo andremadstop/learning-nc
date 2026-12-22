@@ -4419,5 +4419,8 @@ OC.L10N.register(
     "Chatverlauf gelöscht." : "تم حذف سجل الدردشة.",
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "تعذّر حذف سجل الدردشة. يرجى المحاولة لاحقًا.",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "إيقاف: لا يرى أحد المساعد، حتى من شغّله بنفسه. ويختفي معه أيضًا دردشة الذكاء الاصطناعي (Erklärbot) و«اشرح عبر VirtuProf» وتحديات المبارزة المباشرة (تبقى رموز المبارزة متاحة) والإبلاغ عن المشكلات التقنية مع الردود عليها. وتبقى الأسئلة الموجهة إلى مدرّسي الدورة متاحة عبر الدورة.",
+    "Konto deaktiviert" : "الحساب معطّل",
+    "{disabled} mit deaktiviertem Konto" : "بحساب معطّل: {disabled}",
+    "Kontostatus" : "حالة الحساب",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

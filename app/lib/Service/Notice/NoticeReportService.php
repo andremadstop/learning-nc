@@ -42,7 +42,7 @@ use Psr\Log\LoggerInterface;
  */
 class NoticeReportService {
     /** Allowed values of the status filter. */
-    public const FILTERS = [NoticeStatus::ON_TIME, NoticeStatus::LATE, NoticeStatus::OPEN, NoticeStatus::OVERDUE, NoticeStatus::LEFT];
+    public const FILTERS = [NoticeStatus::ON_TIME, NoticeStatus::LATE, NoticeStatus::OPEN, NoticeStatus::OVERDUE, NoticeStatus::DISABLED, NoticeStatus::LEFT];
 
     public function __construct(
         private CourseService $courseService,
@@ -68,7 +68,13 @@ class NoticeReportService {
      * The report of a notice for its instructors: per document the current version and the
      * counts, per person (open and closed periods) the state of every document.
      *
-     * @param string|null $status only people with a document in this state (FILTERS; 'left' = people who left)
+     * Someone assigned whose account is disabled stays assigned (they have to confirm once the
+     * account is enabled again), but cannot confirm now: they are counted under 'disabled' only,
+     * whatever their state, so assigned = on_time + late + open + overdue counts the people who
+     * can. Their rows keep the state, carry account_disabled and come last. Who left is 'left',
+     * also with a disabled account.
+     *
+     * @param string|null $status only people with a document in this state (FILTERS; 'left' = people who left, 'disabled' = assigned, account disabled)
      * @param int|null $documentId only this document
      * remind: for the instructors' reminder button, independent of the filters: how many people
      * a manual reminder would reach now (remindTargets(): assigned now, something open or
@@ -126,13 +132,18 @@ class NoticeReportService {
             $this->logger->warning('Notice report: the reminders could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
         }
 
+        $disabled = $this->disabledAccounts($assignments);
         $documents = [];
         foreach ($docs as $doc) {
-            $counts = ['assigned' => 0, NoticeStatus::ON_TIME => 0, NoticeStatus::LATE => 0, NoticeStatus::OPEN => 0, NoticeStatus::OVERDUE => 0, NoticeStatus::LEFT => 0];
+            $counts = ['assigned' => 0, NoticeStatus::ON_TIME => 0, NoticeStatus::LATE => 0, NoticeStatus::OPEN => 0, NoticeStatus::OVERDUE => 0, NoticeStatus::DISABLED => 0, NoticeStatus::LEFT => 0];
             foreach ($assignments as $assignment) {
                 $cell = $states[(string)$assignment->getUserId()][$doc['document_id']] ?? null;
                 if ($assignment->getLeftAt() !== null) {
                     $counts[NoticeStatus::LEFT]++;
+                    continue;
+                }
+                if (isset($disabled[(string)$assignment->getUserId()])) {
+                    $counts[NoticeStatus::DISABLED]++;
                     continue;
                 }
                 $counts['assigned']++;
@@ -173,7 +184,12 @@ class NoticeReportService {
             if ($status === NoticeStatus::LEFT && !$left) {
                 continue;
             }
-            if ($status !== null && $status !== NoticeStatus::LEFT && ($left || !in_array($status, array_column($cells, 'status'), true))) {
+            $isDisabled = isset($disabled[$uid]);
+            if ($status === NoticeStatus::DISABLED && !$isDisabled) {
+                continue;
+            }
+            if ($status !== null && $status !== NoticeStatus::LEFT && $status !== NoticeStatus::DISABLED
+                && ($left || $isDisabled || !in_array($status, array_column($cells, 'status'), true))) {
                 continue;
             }
             $rows[] = [
@@ -184,15 +200,45 @@ class NoticeReportService {
                 'assigned_at' => $assignment->getAssignedAt(),
                 'left_at' => $assignment->getLeftAt(),
                 'left_reason' => $assignment->getLeftReason(),
+                'account_disabled' => $isDisabled,
                 'overall' => $overall,
                 'last_reminded_at' => $lastReminded[$uid] ?? null,
                 'documents' => $cells,
             ];
         }
+        // disabled accounts last, otherwise the order of the ledger (usort is stable)
+        usort($rows, static fn (array $a, array $b): int => $a['account_disabled'] <=> $b['account_disabled']);
         return ['documents' => $documents, 'rows' => $rows, 'groups' => array_map(
             static fn (array $g): array => ['group_id' => $g['group_id'], 'display_name' => $g['display_name']],
             $groups,
         )] + $empty;
+    }
+
+    /**
+     * Who is assigned now with a disabled account. An account that cannot be found (a directory
+     * that does not answer) is not disabled: the person stays in the counts. When the directory
+     * throws, nobody else is asked (each call could wait for its timeout) and the report goes on.
+     *
+     * @param list<NoticeAssignment> $assignments
+     * @return array<string, true> by user id
+     */
+    private function disabledAccounts(array $assignments): array {
+        $disabled = [];
+        foreach ($assignments as $assignment) {
+            $uid = (string)$assignment->getUserId();
+            if ($assignment->getLeftAt() !== null) {
+                continue;
+            }
+            try {
+                if ($this->userManager->get($uid)?->isEnabled() === false) {
+                    $disabled[$uid] = true;
+                }
+            } catch (\Throwable $e) {
+                $this->logger->warning('Notice report: which accounts are disabled could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage()]);
+                break;
+            }
+        }
+        return $disabled;
     }
 
     /**

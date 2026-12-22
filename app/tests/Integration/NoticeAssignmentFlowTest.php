@@ -127,7 +127,7 @@ final class NoticeAssignmentFlowTest extends TestCase {
         Server::get(NoticeService::class)->afterConfirm($this->courseId, self::LEARNER);
 
         $report = $reports->build($this->courseId, self::OWNER);
-        $this->assertSame(['assigned' => 1, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 0, 'left' => 0], $report['documents'][0]['counts']);
+        $this->assertSame(['assigned' => 1, 'on_time' => 1, 'late' => 0, 'open' => 0, 'overdue' => 0, 'disabled' => 0, 'left' => 0], $report['documents'][0]['counts']);
         $this->assertSame('on_time', $report['rows'][0]['documents'][0]['status']);
         $this->assertSame(1, $report['rows'][0]['documents'][0]['confirmed_version_no']);
         $this->assertSame(['notice_state' => 'confirmed', 'next_due_at' => null, 'timezone' => $me['timezone']], $reports->learnerSummaries(self::LEARNER, [$this->courseId])[$this->courseId]);

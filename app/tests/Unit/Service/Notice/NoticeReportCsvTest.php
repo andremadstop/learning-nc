@@ -19,7 +19,7 @@ use PHPUnit\Framework\TestCase;
  * the real service.
  */
 class NoticeReportCsvTest extends TestCase {
-    private const HEADER_COLUMNS = 19;
+    private const HEADER_COLUMNS = 20;
 
     private function catalogue(string $lang): IL10N {
         $file = __DIR__ . '/../../../../l10n/' . $lang . '.json';
@@ -76,6 +76,7 @@ class NoticeReportCsvTest extends TestCase {
             'Name', 'Assigned via', 'Assigned since', 'Left on', 'Reason for leaving', 'Document', 'Current version',
             'SHA256 (short)', 'Due date', 'Status', 'Confirmed on', 'Confirmed version', 'Days late', 'Last reminder',
             'Assigned since (Unix)', 'Left on (Unix)', 'Due date (Unix)', 'Confirmed on (Unix)', 'Last reminder (Unix)',
+            'Account status',
         ], self::parse($this->csv('en')->body(['rows' => []]))[0]);
     }
 
@@ -107,7 +108,7 @@ class NoticeReportCsvTest extends TestCase {
         $this->assertSame(['Brandschutz', '1', 'cccccccccccc'], array_slice($leaFire, 5, 3));
         $this->assertSame(['Confirmed late', '2'], [$leaFire[9], $leaFire[12]], 'late with the days');
         $this->assertSame('2026-07-25T19:20:00+02:00', $leaHouse[13], 'the last reminder in summer time');
-        $this->assertSame(['1772000000', '', '1772900000', '1772100000', '1785000000'], array_slice($leaHouse, 14), 'the same times as Unix seconds');
+        $this->assertSame(['1772000000', '', '1772900000', '1772100000', '1785000000'], array_slice($leaHouse, 14, 5), 'the same times as Unix seconds');
 
         $this->assertSame(['Tom Muster', 'via group Team Nord', '2026-02-25T07:13:20+01:00', '', ''], array_slice($lines[3], 0, 5));
         $this->assertSame(['Overdue', 'Open'], [$lines[3][9], $lines[4][9]]);
@@ -124,6 +125,14 @@ class NoticeReportCsvTest extends TestCase {
 
         $ru = self::parse($this->csv('ru')->body(self::report()));
         $this->assertSame('группа удалена', $ru[5][4]);
+    }
+
+    public function testADisabledAccountIsNotedInTheLastColumnAndKeepsItsState(): void {
+        $report = self::report();
+        $report['rows'][1]['account_disabled'] = true;
+        $lines = self::parse($this->csv('en')->body($report));
+        $this->assertSame(['Overdue', 'Account disabled'], [$lines[3][9], $lines[3][19]]);
+        $this->assertSame('', $lines[1][19], 'an enabled account has no note');
     }
 
     public function testADraftHasNoStateButSaysSo(): void {

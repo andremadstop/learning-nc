@@ -111,6 +111,32 @@ final class NoticeGroupSyncTest extends TestCase {
         $this->assertSame([], Server::get(NoticeAssignmentService::class)->listAssignees($this->courseId, self::OWNER)['groups']);
     }
 
+    /** A disabled account stays assigned through its group, but the report counts it apart. */
+    public function testADisabledMemberStaysAssignedAndIsCountedApart(): void {
+        $users = Server::get(IUserManager::class);
+        $tom = $users->get('iwp4-tom');
+        $this->assertNotNull($tom);
+        Server::get(IGroupManager::class)->get(self::GROUP)?->addUser($tom);
+        $tom->setEnabled(false);
+        $result = Server::get(NoticeAssignmentService::class)->addAssignees($this->courseId, [], self::OWNER, [self::GROUP]);
+        $this->assertSame(2, $result['group_members_added'], 'the disabled member is assigned as well');
+
+        $reports = Server::get(NoticeReportService::class);
+        $report = $reports->build($this->courseId, self::OWNER);
+        $counts = $report['documents'][0]['counts'];
+        $this->assertSame([1, 1, 1], [$counts['assigned'], $counts['open'], $counts['disabled']]);
+        $this->assertSame([ReportPerson::memberRef('iwp4-lea'), ReportPerson::memberRef('iwp4-tom')], array_column($report['rows'], 'member_ref'));
+        $due = $report['rows'][1]['documents'][0]['due_at'];
+        $this->assertNotNull($due);
+
+        $tom->setEnabled(true);
+        $report = $reports->build($this->courseId, self::OWNER);
+        $counts = $report['documents'][0]['counts'];
+        $this->assertSame([2, 2, 0], [$counts['assigned'], $counts['open'], $counts['disabled']]);
+        $byRef = array_column($report['rows'], null, 'member_ref');
+        $this->assertSame($due, $byRef[ReportPerson::memberRef('iwp4-tom')]['documents'][0]['due_at'], 'the original due date');
+    }
+
     public function testTheEventAndTheJobAtOnceLeaveOneRow(): void {
         Server::get(NoticeAssignmentService::class)->addAssignees($this->courseId, [], self::OWNER, [self::GROUP]);
 
