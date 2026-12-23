@@ -56,7 +56,7 @@ For a yearly mandatory training, follow the
 
 ## Who makes it
 
-Made by [André Stiebitz](https://souverain-systems.de), who runs Stiebitz Souverain Systems UG, a small IT company in Potsdam for teams that want to own their data, and teaches IT security. The app began as his own exam preparation for IT certifications and grew with the course groups that used it on his Nextcloud; the simulators, exam presets and certificates are what those courses needed and what hosted platforms only offer in exchange for the data. Written with AI, used in real courses, checked by more than 5,700 automated tests and pre-push gates (PHPStan, ESLint, Vitest, PHPUnit). What it stands on: [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+Made by [André Stiebitz](https://souverain-systems.de), who runs Stiebitz Souverain Systems UG, a small IT company in Potsdam for teams that want to own their data, and teaches IT security. The app began as his own exam preparation for IT certifications and grew with the course groups that used it on his Nextcloud; the simulators, exam presets and certificates are what those courses needed and what hosted platforms only offer in exchange for the data. Written with AI, used in real courses, checked by more than 8,000 automated tests and pre-push gates (PHPStan, ESLint, Vitest, PHPUnit). What it stands on: [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
 > **Looking for pilot partners!** If you run Nextcloud at a school, university, training provider, or public institution — I'd love your feedback. [Open an issue](https://github.com/andremadstop/learning-nc/issues).
 
@@ -230,7 +230,7 @@ fine-grained watch log) as the data-minimizing mitigation.
 
 - **Frontend:** Vue 3.5, Vite, Pinia, @nextcloud/vue 9
 - **Backend:** PHP 8.2+, Nextcloud App Framework, QBMapper
-- **Tests:** 6,818 automated tests (3,532 Vitest, 3,286 PHPUnit), PHPStan Level 5, ESLint — enforced via pre-push quality gates
+- **Tests:** more than 8,000 automated tests, about half Vitest and half PHPUnit, PHPStan Level 5, ESLint — enforced via pre-push quality gates
 - **Real-time:** Server-Sent Events for multiplayer modes
 - **Caching:** Redis support for leaderboard and session data
 

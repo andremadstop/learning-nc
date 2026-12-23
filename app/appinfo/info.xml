@@ -62,7 +62,7 @@ Independent of AI: a YouTube or Vimeo video in a course is loaded by the learner
 ## Technical
 
 - Vue 3, Vite, Pinia — modern frontend stack
-- 1830 automated tests, PHPStan Level 5, pre-push quality gates
+- More than 8,000 automated tests, PHPStan Level 5, pre-push quality gates
 - Native Nextcloud integration: Dashboard widgets, Notifications, Talk, Files
 - AGPL-3.0 — fully open source
 
