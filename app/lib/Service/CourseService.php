@@ -1711,14 +1711,11 @@ class CourseService {
             throw new \Exception('No permission');
         }
 
-        return array_map(function (array $row): array {
-            $row['display_name'] = $this->getDisplayName((string)$row['user_id']);
-            return $row;
-        }, $this->memberRows($courseId));
+        return $this->memberRows($courseId);
     }
 
     /**
-     * The members with account_disabled, people with a disabled account last.
+     * The members with display_name and account_disabled, people with a disabled account last.
      *
      * @return list<array<string, mixed>>
      */
@@ -1726,6 +1723,8 @@ class CourseService {
         $rows = array_values(array_map(static fn ($m): array => $m->jsonSerialize(), $this->courseMemberMapper->findByCourse($courseId)));
         $disabled = DisabledAccounts::among($this->userManager, array_map(static fn (array $row): string => (string)$row['user_id'], $rows));
         foreach ($rows as &$row) {
+            // Nextcloud's shared name cache: findById() also only checks access, for every member of a big course.
+            $row['display_name'] = $this->userManager->getDisplayName((string)$row['user_id']) ?? (string)$row['user_id'];
             $row['account_disabled'] = isset($disabled[$row['user_id']]);
         }
         unset($row);

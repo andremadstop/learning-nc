@@ -6,6 +6,7 @@ namespace OCA\Learning\Service;
 use OCA\Learning\Activity\ActivityPublisher;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 use OCP\Notification\IManager as INotificationManager;
 use Psr\Log\LoggerInterface;
 
@@ -24,6 +25,7 @@ class ReminderService {
     private LoggerInterface $logger;
     private LeitnerService $leitnerService;
     private ActivityPublisher $activityPublisher;
+    private ?IUserManager $userManager;
 
     public function __construct(
         IDBConnection $db,
@@ -32,7 +34,8 @@ class ReminderService {
         StreakService $streakService,
         LoggerInterface $logger,
         LeitnerService $leitnerService,
-        ActivityPublisher $activityPublisher
+        ActivityPublisher $activityPublisher,
+        ?IUserManager $userManager = null
     ) {
         $this->db = $db;
         $this->notificationManager = $notificationManager;
@@ -41,13 +44,19 @@ class ReminderService {
         $this->logger = $logger;
         $this->leitnerService = $leitnerService;
         $this->activityPublisher = $activityPublisher;
+        $this->userManager = $userManager;
     }
 
     public function sendDueCardReminders(): int {
         $today = $this->today();
         $sent = 0;
 
+        $disabled = $this->disabledAccounts();
         foreach ($this->getDueCountsByUser() as $userId => $dueByPool) {
+            $userId = (string)$userId; // an account name of digits only comes back as an int key
+            if (isset($disabled[$userId])) {
+                continue;
+            }
             try {
                 if (!$this->notificationsEnabled($userId)) {
                     continue;
@@ -90,7 +99,11 @@ class ReminderService {
         $today = $this->today();
         $sent = 0;
 
+        $disabled = $this->disabledAccounts();
         foreach ($this->getStreakCandidateUserIds() as $userId) {
+            if (isset($disabled[$userId])) {
+                continue;
+            }
             try {
                 if (!$this->notificationsEnabled($userId)) {
                     continue;
@@ -131,7 +144,8 @@ class ReminderService {
     /**
      * Mandatory compliance reminder. Locked decision 2: does NOT gate on notificationsEnabled().
      * Delivers even when the user's voluntary notification opt-out is set.
-     * Does NOT call getEMailAddress() — email-null safe by construction (no IUserManager dep).
+     * Does NOT call getEMailAddress() — email-null safe by construction.
+     * A disabled account is refused by the caller (CertificateReportService::remindMember).
      */
     public function sendComplianceReminder(string $targetUserId, int $courseId, array $params): bool {
         $created = $this->sendNotification($targetUserId, 'compliance_reminder', 'compliance', (string)$courseId, $params);
@@ -149,8 +163,12 @@ class ReminderService {
         $today = new \DateTimeImmutable('today');
         $targets = $this->getExamReminderTargets($today);
 
+        $disabled = $this->disabledAccounts();
         foreach ($targets as $target) {
             $userId = (string)$target['user_id'];
+            if (isset($disabled[$userId])) {
+                continue;
+            }
             $courseId = (int)$target['course_id'];
             $courseTitle = (string)$target['course_title'];
             $examDate = (string)$target['exam_date'];
@@ -187,6 +205,16 @@ class ReminderService {
         }
 
         return $sent;
+    }
+
+    /**
+     * Nobody can read a reminder to a disabled account. Skipped before the "already sent" marker is
+     * written, so the reminders start again once the account is enabled.
+     *
+     * @return array<array-key, true> keyed by user id
+     */
+    private function disabledAccounts(): array {
+        return $this->userManager === null ? [] : DisabledAccounts::all($this->userManager);
     }
 
     private function notificationsEnabled(string $userId): bool {

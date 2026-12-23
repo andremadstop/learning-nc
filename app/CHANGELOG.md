@@ -17,6 +17,9 @@ All notable changes to this project will be documented in this file.
   The figures of the course card, dashboard and class profile leave them out. The member list, progress
   table, coverage list and team lead report list them last, with their status; the at-risk list leaves
   them out. The coverage and class summary CSV get a last column "Account status".
+- **Disabled accounts get no automatic reminders any more:** due cards, streak, exam date and expiring
+  certificates. They start again once the account is enabled.
+- A late reminder about an expiring certificate names the days really left and comes only once.
 - **The JSON import skips choice questions without a marked correct answer** and lists them. It used
   to make the first answer the correct one.
 - An AI summary of a pool has the pool number in its file name. Existing notes stay where they are.
@@ -24,6 +27,11 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **A result just below the pass mark no longer counts as passed.** Exam results are rounded down:
   79.6 % is 79 %, not 80 %. Certificates already issued stay valid.
+- The member list of a course shows names right away. It used to show login names until someone was
+  added or removed.
+- A league with too few learners says so next to the start button. The button used to end in an
+  English error message.
+- Accounts whose login name is only digits get the reminder for due cards.
 - An answer and its point are stored together; a failed write can no longer leave one without the other.
 - Correcting a question keeps the unchanged answers, so earlier results and translations still match.
 - The notice report shows an error when it cannot be read. It used to look like an empty report, also

@@ -339,6 +339,7 @@ namespace OCP {
             // GitHub #60: the instructor picker (NC 33 lib/public/IUserManager.php)
             public function searchDisplayName($pattern, $limit = null, $offset = null);
             // DisabledAccounts (NC 33 lib/public/IUserManager.php)
+            public function getDisplayName(string $uid): ?string;
             public function getDisabledUsers(?int $limit = null, int $offset = 0, string $search = ''): array;
         }
     }

@@ -4394,6 +4394,7 @@ OC.L10N.register(
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "L’historique de discussion n’a pas pu être supprimé. Réessaie plus tard.",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "Désactivé : personne ne voit l’assistant, même ceux qui l’ont activé eux-mêmes. Cela supprime aussi le chat IA (Erklärbot), « Expliquer via VirtuProf », les défis de duel directs (les codes de duel fonctionnent toujours) et le signalement de problèmes techniques avec les réponses. Les questions aux responsables du cours passent toujours par le cours.",
     "Konto deaktiviert" : "Compte désactivé",
+    "Zum Starten braucht die Liga mindestens {min} Lernende. Im Kurs: {count}." : "La ligue a besoin d’au moins {min} apprenants pour démarrer. Dans le cours : {count}.",
     "davon {disabled} mit deaktiviertem Konto" : "dont {disabled} avec un compte désactivé",
     "{disabled} mit deaktiviertem Konto" : "{disabled} avec un compte désactivé",
     "Kontostatus" : "État du compte",

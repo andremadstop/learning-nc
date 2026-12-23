@@ -11,6 +11,7 @@ use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\RecertReminderMapper;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IConfig;
+use OCP\IUserManager;
 use OCP\Notification\IManager;
 use Psr\Log\LoggerInterface;
 
@@ -47,6 +48,7 @@ class RecertReminderService {
         private readonly LoggerInterface $logger,
         private readonly CourseMapper $courseMapper,
         private readonly ActivityPublisher $activityPublisher,
+        private readonly ?IUserManager $userManager = null,
     ) {}
 
     /**
@@ -73,9 +75,13 @@ class RecertReminderService {
             return 0;
         }
 
+        // Nobody can read a reminder to a disabled account. Skipped before the claim, so what is
+        // still due goes out once the account is enabled again.
+        $disabled = $this->userManager === null ? [] : DisabledAccounts::all($this->userManager);
+
         // GitHub #85: certificates that have just expired, before the reminder window (which is
         // strictly not yet expired). Activity only — there was never a bell for this.
-        $this->announceExpired($now);
+        $this->announceExpired($now, $disabled);
 
         // Window: certs expiring within max(threshold) days, strictly not yet expired —
         // expired certs are the RecertPeriodCloseJob's territory, not the reminder's.
@@ -83,6 +89,9 @@ class RecertReminderService {
 
         $sent = 0;
         foreach ($certs as $cert) {
+            if (isset($disabled[(string)$cert->getUserId()])) {
+                continue;
+            }
             try {
                 $sent += $this->remindCert($cert, $thresholds, $now);
             } catch (\Throwable $e) {
@@ -104,7 +113,7 @@ class RecertReminderService {
     private const PENDING_RETRY_AFTER_SECONDS = 3600;
 
     /**
-     * Fire every threshold that `now` has reached for this cert. Outbox semantics (164-07
+     * Fire the nearest threshold that `now` has reached for this cert. Outbox semantics (164-07
      * review pass 2): insertOnce = CLAIM, markDelivered = PROOF. A claim whose delivery failed
      * (or whose runner crashed) leaves delivered_at NULL and is retried once stale — the row
      * is never treated as "sent" just because it exists. This survives even the failure mode
@@ -119,7 +128,7 @@ class RecertReminderService {
         }
         $tz = new \DateTimeZone(date_default_timezone_get());
         $certId = (int)$cert->getId();
-        $sent = 0;
+        $due = [];
         foreach ($thresholds as $days) {
             // DST-safe boundary: expires_at − N calendar days in the server timezone.
             $fireAt = (new \DateTimeImmutable('@' . $exp))
@@ -129,8 +138,26 @@ class RecertReminderService {
             if ($now < $fireAt) {
                 continue; // boundary not reached yet
             }
-
+            $due[] = $days;
+        }
+        if ($due === []) {
+            return 0;
+        }
+        // One reminder even when several boundaries have passed (the account was disabled, or cron
+        // was down): the nearest one goes out, the earlier ones are closed without a message.
+        $nearest = min($due);
+        $sent = 0;
+        foreach ($due as $days) {
             $existing = $this->reminderMapper->findByCertAndThreshold($certId, $days);
+            if ($days !== $nearest) {
+                if ($existing === null) {
+                    $this->reminderMapper->insertOnce($certId, $days, $now);
+                }
+                if ($existing === null || $existing->getDeliveredAt() === null) {
+                    $this->reminderMapper->markDelivered($certId, $days, $now);
+                }
+                continue;
+            }
             if ($existing !== null) {
                 if ($existing->getDeliveredAt() !== null) {
                     continue; // delivered — permanent skip
@@ -150,7 +177,8 @@ class RecertReminderService {
 
             // notify() is NC-level deduped (getCount on the identical notification), so even
             // the markDelivered-throws-after-successful-notify edge cannot double-bell.
-            $this->notify($cert, $days);
+            // The days really left, not the threshold: a late reminder must not say "in 30 days".
+            $this->notify($cert, $days, max(1, (int)ceil(($exp - $now) / 86400)));
             $this->reminderMapper->markDelivered($certId, $days, $now);
             $sent++;
         }
@@ -161,7 +189,7 @@ class RecertReminderService {
      * One NC bell notification per (cert, threshold). The course title is resolved here
      * (sender-side, mirrors the compliance_reminder pattern) so the Notifier stays dumb.
      */
-    private function notify(Certificate $cert, int $thresholdDays): void {
+    private function notify(Certificate $cert, int $thresholdDays, int $daysLeft): void {
         $courseTitle = '';
         try {
             $courseTitle = (string)$this->courseMapper->findById($cert->getCourseId())->getTitle();
@@ -176,7 +204,7 @@ class RecertReminderService {
             ->setObject('recert_reminder', $cert->getVerificationId() . ':' . $thresholdDays)
             ->setSubject('recert_reminder', [
                 'course_title' => $courseTitle,
-                'days_left'    => $thresholdDays,
+                'days_left'    => $daysLeft,
                 'expires_at'   => $cert->getExpiresAt(),
             ]);
 
@@ -193,7 +221,7 @@ class RecertReminderService {
                 (string)$cert->getUserId(),
                 (int)$cert->getCourseId(),
                 $courseTitle,
-                ['days_left' => $thresholdDays]
+                ['days_left' => $daysLeft]
             );
         }
     }
@@ -206,8 +234,10 @@ class RecertReminderService {
      * for the same user and course exists — so a learner who renewed in time hears nothing.
      * Claimed once via the reminder outbox with threshold EXPIRED_THRESHOLD; the publisher never
      * throws, so a won claim is delivered right away.
+     *
+     * @param array<array-key, true> $disabled user ids whose account is disabled
      */
-    private function announceExpired(int $now): void {
+    private function announceExpired(int $now, array $disabled): void {
         try {
             $certs = $this->certMapper->findExpiredBetween($now - self::EXPIRED_LOOKBACK_SECONDS, $now);
         } catch (\Throwable $e) {
@@ -215,6 +245,9 @@ class RecertReminderService {
             return;
         }
         foreach ($certs as $cert) {
+            if (isset($disabled[(string)$cert->getUserId()])) {
+                continue;
+            }
             try {
                 $expiresAt = $cert->getExpiresAt();
                 if ($expiresAt === null || (int)$expiresAt > $now) {

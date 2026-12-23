@@ -4458,6 +4458,7 @@
         "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "Не удалось удалить историю чата. Попробуй позже.",
         "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Выкл.: никто не видит ассистента, даже те, кто включил его сам. Вместе с ним пропадают ИИ-чат (Erklärbot), «Объяснить через VirtuProf», прямые вызовы на дуэль (коды дуэлей работают) и сообщения о технических проблемах вместе с ответами. Вопросы к преподавателям курса по-прежнему задаются через курс.",
         "Konto deaktiviert": "Учётная запись отключена",
+        "Zum Starten braucht die Liga mindestens {min} Lernende. Im Kurs: {count}.": "Для старта лиги нужно не меньше {min} учащихся. На курсе: {count}.",
         "davon {disabled} mit deaktiviertem Konto": "из них с отключённой учётной записью: {disabled}",
         "{disabled} mit deaktiviertem Konto": "с отключённой учётной записью: {disabled}",
         "Kontostatus": "Состояние учётной записи",

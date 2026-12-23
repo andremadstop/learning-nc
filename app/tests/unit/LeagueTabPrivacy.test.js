@@ -109,6 +109,30 @@ describe('LeagueTab names and references', () => {
 		expect(host.textContent).toContain(NOTE)
 	})
 
+	it('cannot start a season with too few learners and says why', async () => {
+		const open = (count) => ({ data: { ...overview(), season: { ...overview().season, status: 'open' }, config: { min_participants: 4 }, participant_count: count } })
+		const start = () => [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Start Season')
+		axios.get.mockResolvedValue(open(3))
+		await mountTab({ isInstructor: true })
+		expect(start().disabled).toBe(true)
+		expect(host.querySelector('[data-test="league-too-few"]').textContent).toContain('mindestens 4 Lernende. Im Kurs: 3.')
+		app.unmount()
+
+		axios.get.mockResolvedValue(open(4))
+		await mountTab({ isInstructor: true })
+		expect(start().disabled).toBe(false)
+		expect(host.querySelector('[data-test="league-too-few"]')).toBeNull()
+
+		// someone leaves the course before the click: no English server text, the note appears
+		axios.post.mockRejectedValue({ response: { status: 400, data: { error: 'At least 4 participants are required to start a season' } } })
+		axios.get.mockResolvedValue(open(3))
+		start().click()
+		await flush()
+		expect(host.querySelector('.league-error, .note').textContent).toContain('Failed to start season.')
+		expect(host.textContent).not.toContain('At least 4')
+		expect(start().disabled).toBe(true)
+	})
+
 	it('says in the reader\'s language that the course switched the league off', async () => {
 		axios.get.mockRejectedValue({ response: { status: 403, data: { error: 'This learning mode is switched off for your course', gate: 'mode' } } })
 		await mountTab()

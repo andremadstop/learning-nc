@@ -66,6 +66,7 @@ final class LeaguePrivacyTest extends TestCase {
     /** @var LeagueChallenge[] */
     private array $inserted = [];
     private LeagueSeason $season;
+    private string $disabled = 'login-nobody';
 
     protected function setUp(): void {
         $this->season = new LeagueSeason();
@@ -140,6 +141,10 @@ final class LeaguePrivacyTest extends TestCase {
             return $user;
         });
 
+        $off = $this->createMock(IUser::class);
+        $off->method('getUID')->willReturn($this->disabled);
+        $users->method('getDisabledUsers')->willReturn([$off]);
+
         $telosMapper = $this->createMock(UserTelosMapper::class);
         $telosMapper->method('findByUserIds')->willReturnCallback(static function (array $uids) use ($visibility): array {
             $found = [];
@@ -168,6 +173,22 @@ final class LeaguePrivacyTest extends TestCase {
             null,
             $telosMapper
         );
+    }
+
+    /** Teachers see how many can play (no teacher, no demo account); learners get no such figure. */
+    public function testOnlyTheTeacherSeesHowManyCanPlay(): void {
+        $overview = $this->league('login-coach', [], [], [101, 102, 103, 106])->getOverview(7, 'login-coach');
+        $this->assertSame([2, 4], [$overview['participant_count'], $overview['config']['min_participants']]);
+        $this->disabled = 'login-mia';
+        $this->assertSame(1, $this->league('login-coach', [], [], [101, 102, 103, 106])->getOverview(7, 'login-coach')['participant_count'], 'a disabled account cannot play');
+        $this->season->setStatus('open');
+        try {
+            $this->league('login-coach', [], [], [101, 102, 103, 104, 105])->startSeason(7, 3, 'login-coach');
+            $this->fail('three who can play are too few');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('At least 4', $e->getMessage());
+        }
+        $this->assertArrayNotHasKey('participant_count', $this->league('login-tom')->getOverview(7, 'login-tom'));
     }
 
     /** The open duel must not name whom the standings only show by initials. */

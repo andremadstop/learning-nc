@@ -237,4 +237,47 @@ class ReminderServiceTest extends TestCase {
 
         $this->assertSame(1, $service->sendDueCardReminders());
     }
+
+    /**
+     * A disabled account gets no reminder and no "already sent" marker; everybody else does, also
+     * an account name of digits only.
+     */
+    public function testDisabledAccountsGetNoAutomaticReminders(): void {
+        $examDay = (new \DateTimeImmutable('today'))->modify('+3 days')->format('Y-m-d');
+        $exam = static fn (string $uid): array => ['user_id' => $uid, 'course_id' => 5, 'course_title' => 'Network+', 'exam_date' => $examDay];
+        $runs = [
+            'sendDueCardReminders' => [['user_id' => 'off', 'pool_id' => 1, 'cnt' => 3], ['user_id' => '4711', 'pool_id' => 1, 'cnt' => 3]],
+            'sendStreakWarnings' => [['user_id' => 'off'], ['user_id' => '4711']],
+            'sendExamReminders' => [$exam('off'), $exam('4711')],
+        ];
+        $off = $this->createMock(\OCP\IUser::class);
+        $off->method('getUID')->willReturn('off');
+        $users = $this->createMock(\OCP\IUserManager::class);
+        $users->method('getDisabledUsers')->willReturn([$off]);
+
+        foreach ($runs as $method => $rows) {
+            $manager = $this->createMock(INotificationManager::class);
+            $notification = $this->makeFluentNotification();
+            $notification->expects($this->once())->method('setUser')->with('4711')->willReturnSelf();
+            $manager->method('createNotification')->willReturn($notification);
+            $manager->method('getCount')->willReturn(0);
+            $config = $this->createMock(IConfig::class);
+            $config->method('getUserValue')->willReturnCallback(static fn (string $user, string $app, string $key, mixed $default = ''): mixed => $default);
+            $config->expects($this->once())->method('setUserValue')->with('4711');
+            $streak = $this->createMock(StreakService::class);
+            $streak->method('getStreak')->willReturn(['current_streak' => 4, 'is_active_today' => false, 'last_activity_date' => '2026-12-22']);
+
+            $service = new ReminderService(
+                new \OCA\Learning\Tests\Support\FakeDbConnection([new \OCA\Learning\Tests\Support\FakeQueryBuilder(new \OCA\Learning\Tests\Support\FakeResult($rows))]),
+                $manager,
+                $config,
+                $streak,
+                $this->createMock(LoggerInterface::class),
+                $this->createMock(LeitnerService::class),
+                $this->createMock(\OCA\Learning\Activity\ActivityPublisher::class),
+                $users,
+            );
+            $this->assertSame(1, $service->$method(), $method);
+        }
+    }
 }

@@ -877,7 +877,7 @@ report of a notice. The course card and the member list name their number apart 
 account"). The member list, progress table, coverage list and team lead report list them last, with
 their status and certificate; the coverage list has a filter for them. The coverage and class summary
 CSV mark them in the last column, **Account status**. They are left out of the at-risk list, and a
-team lead cannot send them a reminder. Once the account is
+team lead cannot send them a reminder. Automatic reminders skip them as well. Once the account is
 enabled again they are back in the numbers. The list of issued certificates stays complete.
 
 > **Privacy note.** This is individual-level performance data about employees. In

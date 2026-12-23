@@ -4442,6 +4442,7 @@
         "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "The chat history could not be deleted. Please try again later.",
         "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Off: nobody sees the assistant, not even users who switched it on themselves. This also removes the AI chat (ExplainBot), “Explain via VirtuProf”, direct duel challenges (duel codes still work) and reporting technical problems together with the answers. Questions to the course instructors still go through the course.",
         "Konto deaktiviert": "Account disabled",
+        "Zum Starten braucht die Liga mindestens {min} Lernende. Im Kurs: {count}.": "The league needs at least {min} learners to start. In the course: {count}.",
         "davon {disabled} mit deaktiviertem Konto": "{disabled} of them with a disabled account",
         "{disabled} mit deaktiviertem Konto": "{disabled} with a disabled account",
         "Kontostatus": "Account status",

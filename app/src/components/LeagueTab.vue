@@ -102,10 +102,13 @@
             <NcButton
               v-if="season.status === 'open'"
               variant="primary"
-              :disabled="saving"
+              :disabled="saving || tooFewParticipants"
               @click="startSeason">
               {{ saving ? t('learning', 'Starting...') : t('learning', 'Start Season') }}
             </NcButton>
+            <p v-if="season.status === 'open' && tooFewParticipants" class="league-note" data-test="league-too-few">
+              {{ t('learning', 'Zum Starten braucht die Liga mindestens {min} Lernende. Im Kurs: {count}.', { min: overview.config.min_participants, count: overview.participant_count }) }}
+            </p>
             <NcButton
               v-if="season.status === 'active'"
               variant="secondary"
@@ -397,6 +400,12 @@ export default {
     cl() {
       return this.overview ? this.overview.cl : null
     },
+    /** The server refuses to start a season below min_participants. */
+    tooFewParticipants() {
+      const count = this.overview?.participant_count
+      const min = this.overview?.config?.min_participants
+      return Number.isInteger(count) && Number.isInteger(min) && count < min
+    },
     canCreateSeason() {
       return Boolean(this.overview && this.overview.can_create_season)
     },
@@ -502,7 +511,10 @@ export default {
         const response = await axios.post(url, {})
         this.overview = response.data
       } catch (err) {
-        this.error = modeClosedMessage(err) || err.response?.data?.error || t('learning', 'Failed to start season.')
+        // The server's reason is English only. The fresh state shows it: someone left the course
+        // meanwhile (note beside the button), or the season was already started.
+        await this.fetchOverview()
+        this.error = modeClosedMessage(err) || t('learning', 'Failed to start season.')
       } finally {
         this.saving = false
       }

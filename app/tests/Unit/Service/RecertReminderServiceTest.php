@@ -30,7 +30,7 @@ class RecertReminderServiceTest extends TestCase {
     private const NOW = 1750000000;
 
     /** @return array{RecertReminderService, array<string, object>} service + mocks by name */
-    private function makeService(int|callable $clock): array {
+    private function makeService(int|callable $clock, ?\OCP\IUserManager $users = null): array {
         $mocks = [
             'certMapper'     => $this->createMock(CertificateMapper::class),
             'reminderMapper' => $this->createMock(RecertReminderMapper::class),
@@ -70,6 +70,7 @@ class RecertReminderServiceTest extends TestCase {
             $mocks['logger'],
             $mocks['courseMapper'],
             $mocks['activity'],
+            $users,
         );
         return [$service, $mocks];
     }
@@ -117,6 +118,43 @@ class RecertReminderServiceTest extends TestCase {
         $this->assertSame(0, $service->sendRecertReminders(), 'run 2 skips the delivered row');
     }
 
+    /** Both boundaries passed unseen (the account was disabled): one reminder with the days left, both closed. */
+    public function testSeveralPassedThresholdsSendOneReminder(): void {
+        [$service, $m] = $this->makeService(self::NOW);
+        $cert = $this->expiringCert(self::NOW);
+        $cert->setExpiresAt(self::NOW + 5 * 86400);
+        $m['certMapper']->method('findActiveExpiringBetween')->willReturn([$cert]);
+        $m['reminderMapper']->method('insertOnce')->willReturn(true);
+        $closed = [];
+        $m['reminderMapper']->method('markDelivered')->willReturnCallback(function (int $id, int $days) use (&$closed): void {
+            $closed[] = $days;
+        });
+        $m['notifManager']->expects($this->once())->method('notify');
+        $m['activity']->expects($this->once())->method('toUser')->with('certificate_expiring', 'jmueller', 7, '', ['days_left' => 5]);
+
+        $this->assertSame(1, $service->sendRecertReminders());
+        $this->assertSame([30, 7], $closed);
+    }
+
+    /** No reminder, no "expired" activity and no claim: what is still due goes out once enabled again. */
+    public function testADisabledAccountIsNotRemindedAndNothingIsClaimed(): void {
+        $off = $this->createMock(\OCP\IUser::class);
+        $off->method('getUID')->willReturn('jmueller');
+        $users = $this->createMock(\OCP\IUserManager::class);
+        $users->method('getDisabledUsers')->willReturn([$off]);
+        [$service, $m] = $this->makeService(self::NOW, $users);
+        $expired = $this->expiringCert(self::NOW);
+        $expired->setExpiresAt(self::NOW - 3600);
+        $expired->setActiveIdemKey('slot');
+        $m['certMapper']->method('findActiveExpiringBetween')->willReturn([$this->expiringCert(self::NOW)]);
+        $m['certMapper']->method('findExpiredBetween')->willReturn([$expired]);
+        $m['reminderMapper']->expects($this->never())->method('insertOnce');
+        $m['notifManager']->expects($this->never())->method('notify');
+        $m['activity']->expects($this->never())->method('toUser');
+
+        $this->assertSame(0, $service->sendRecertReminders());
+    }
+
     /**
      * GitHub #85: a delivered T-30 reminder is also a "certificate expiring" activity, once —
      * the second run skips both.
@@ -135,7 +173,7 @@ class RecertReminderServiceTest extends TestCase {
         $service->sendRecertReminders();
         $service->sendRecertReminders();
 
-        $this->assertSame([['certificate_expiring', 'jmueller', 7, '', ['days_left' => 30]]], $activities);
+        $this->assertSame([['certificate_expiring', 'jmueller', 7, '', ['days_left' => 20]]], $activities, 'the days really left, not the threshold');
     }
 
     /**

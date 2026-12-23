@@ -4394,6 +4394,7 @@ OC.L10N.register(
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "تعذّر حذف سجل الدردشة. يرجى المحاولة لاحقًا.",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "إيقاف: لا يرى أحد المساعد، حتى من شغّله بنفسه. ويختفي معه أيضًا دردشة الذكاء الاصطناعي (Erklärbot) و«اشرح عبر VirtuProf» وتحديات المبارزة المباشرة (تبقى رموز المبارزة متاحة) والإبلاغ عن المشكلات التقنية مع الردود عليها. وتبقى الأسئلة الموجهة إلى مدرّسي الدورة متاحة عبر الدورة.",
     "Konto deaktiviert" : "الحساب معطّل",
+    "Zum Starten braucht die Liga mindestens {min} Lernende. Im Kurs: {count}." : "يحتاج الدوري إلى {min} متعلمين على الأقل للبدء. في الدورة: {count}.",
     "davon {disabled} mit deaktiviertem Konto" : "منهم {disabled} بحساب معطّل",
     "{disabled} mit deaktiviertem Konto" : "بحساب معطّل: {disabled}",
     "Kontostatus" : "حالة الحساب",

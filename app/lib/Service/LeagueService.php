@@ -111,6 +111,10 @@ class LeagueService {
         $season = $this->seasonMapper->findById($season->getId());
 
         $overview['season'] = $this->buildSeasonData($season);
+        if ($overview['can_manage']) {
+            // Below min_participants the season cannot start; the page says so beside the button.
+            $overview['participant_count'] = $this->countWhoCanPlay($courseId);
+        }
         $names = $this->namesForViewer($season, $courseContext, $userId);
         $overview['standings'] = $this->presentRows($this->buildStandings($season, $userId), $names, $userId);
         $overview['incoming_challenges'] = $this->buildChallengeCards($season, $userId, true, $names);
@@ -181,7 +185,7 @@ class LeagueService {
             throw new \RuntimeException('Season is not open');
         }
 
-        $participantCount = count($this->getCourseParticipants($courseId));
+        $participantCount = $this->countWhoCanPlay($courseId);
         if ($participantCount < self::MIN_PARTICIPANTS) {
             throw new \RuntimeException('At least 4 participants are required to start a season');
         }
@@ -532,6 +536,11 @@ class LeagueService {
         }
 
         return $participants;
+    }
+
+    /** Learners who could play a new season: a disabled account cannot. */
+    private function countWhoCanPlay(int $courseId): int {
+        return count(array_diff_key($this->getCourseParticipants($courseId), DisabledAccounts::all($this->userManager)));
     }
 
     private function displayName(string $userId): string {
