@@ -4,7 +4,7 @@
 
     <!-- Setup Screen -->
     <div v-if="screen === 'setup'" class="setup-screen">
-      <h3 class="exam-title">{{ examTitle }}</h3>
+      <h3 class="exam-title" tabindex="-1">{{ examTitle }}</h3>
       <p v-if="practice && practiceConfig?.requiredOnly" class="exam-description">{{ t('learning', 'Questions are drawn at random from the required pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.') }}</p>
       <p v-else-if="practice" class="exam-description">{{ t('learning', 'Questions are drawn at random from all pools of this course, a new selection on every attempt. No feedback until the end, then a review with explanations. Practice exams do not count towards a certificate.') }}</p>
       <p v-else class="exam-description">{{ setupDescription }}</p>
@@ -42,23 +42,22 @@
     </div>
 
     <!-- Exam Active Screen -->
-    <div v-else-if="screen === 'exam'" class="exam-screen">
-      <div v-if="isTimed" :class="['timer-display', timerColorClass]">
-        {{ formattedTimeLeft }}
+    <div v-else-if="screen === 'exam'" ref="examScreen" class="exam-screen">
+      <!-- one line: stacked, these pushed the running exam's first question below the screen -->
+      <div class="exam-status">
+        <div v-if="isTimed" :class="['timer-display', timerColorClass]">
+          {{ formattedTimeLeft }}
+        </div>
+        <div v-else class="timer-display timer-untimed">{{ t('learning', 'No time limit') }}</div>
+        <span v-if="attemptNo" class="exam-status__item">{{ t('learning', 'Attempt #{n}', { n: attemptNo }) }}</span>
+        <span class="exam-status__item" data-test="exam-answered">{{ answeredCount }} / {{ questions.length }} {{ t('learning', 'answered') }}</span>
       </div>
-      <div v-else class="timer-display timer-untimed">{{ t('learning', 'No time limit') }}</div>
-      <div class="exam-meta-line">
-        <span v-if="attemptNo">{{ t('learning', 'Attempt #{n}', { n: attemptNo }) }}</span>
-      </div>
+      <NcProgressBar :value="progressPercentage" class="exam-progress" />
       <p v-if="resumedFromServer" class="resume-note">{{ t('learning', 'Active exam resumed from server state.') }}</p>
       <p v-if="lockDenied" class="lock-note">{{ t('learning', 'This exam is active in another tab. This tab is read-only.') }}</p>
       <NcNoteCard type="info" class="exam-mode-banner">
         {{ t('learning', 'Exam mode active — no feedback until the end') }}
       </NcNoteCard>
-      <p class="hotkey-note">{{ t('learning', 'Hotkeys: 1-8 select answer, Enter confirms/next') }}</p>
-
-      <NcProgressBar :value="progressPercentage" />
-      <div class="progress-label">{{ answeredCount }} / {{ questions.length }} {{ t('learning', 'answered') }}</div>
 
       <div v-if="currentQuestion" ref="questionCard" class="question-card">
         <QuestionLanguageSwitcher v-model="questionLanguage" :question="currentQuestion" />
@@ -128,6 +127,7 @@
         </NcButton>
         <NcButton v-if="currentQuestion && currentQuestion.question_type !== 'pbq'" variant="secondary" wide @click="skipQuestion" class="skip-btn" :disabled="lockDenied">{{ t('learning', 'Skip') }}</NcButton>
       </div>
+      <p class="hotkey-note">{{ t('learning', 'Hotkeys: 1-8 select answer, Enter confirms/next') }}</p>
 
       <!-- Question navigation bar -->
       <div class="nav-bar">
@@ -159,7 +159,7 @@
     </div>
 
     <!-- Results Screen -->
-    <div v-else-if="screen === 'results'" class="results-screen">
+    <div v-else-if="screen === 'results'" ref="resultsScreen" class="results-screen">
       <h3 class="exam-title">{{ t('learning', 'Exam Results') }}</h3>
       <p v-if="resultsData && resultsData.timed_out" class="timeout-note">
         {{ t('learning', 'Time limit reached. The exam was auto-submitted.') }}
@@ -167,6 +167,7 @@
 
       <div v-if="resultsData" class="results-summary">
         <div class="result-banner" :class="resultBannerClass">
+          <div v-if="poolName && !isPracticeResult" class="result-banner__pool" data-test="result-pool"><bdi>{{ poolName }}</bdi></div>
           <div v-if="scoreWithheld" class="result-banner__status" data-test="score-withheld">{{ t('learning', 'The result is not shown while an exam on these questions is running.') }}</div>
           <div v-else-if="scoreOnlyResult" class="result-banner__status">{{ t('learning', 'Prüfung beendet') }}</div>
           <div v-else class="result-banner__status">{{ passedExam ? t('learning', 'Passed') : t('learning', 'Not passed') }}</div>
@@ -187,6 +188,8 @@
               {{ t('learning', 'Passing score: {score}/{max}', { score: examPassScore, max: examMaxScore }) }}
             </div>
           </template>
+          <!-- "Passed 100%" alone read as the whole course being done -->
+          <div v-if="requiredProgressText" class="result-banner__required" data-test="result-required">{{ requiredProgressText }}</div>
         </div>
 
         <!-- GitHub #35: what this attempt means for the course certificate -->
@@ -339,6 +342,15 @@
             {{ t('learning', 'Zu meinem Zertifikat') }}
           </NcButton>
           <NcButton
+            v-else-if="resultGuidance.kind === 'next-pool' && resultGuidance.pool"
+            variant="primary"
+            wide
+            class="next-exam-btn"
+            data-test="guide-next-exam"
+            @click="$emit('open-pool', resultGuidance.pool.id)">
+            {{ resultGuidance.pool.label }}
+          </NcButton>
+          <NcButton
             v-else-if="resultGuidance.kind === 'next-pool'"
             variant="primary"
             wide
@@ -370,7 +382,8 @@
             @click="retakeExam">
             {{ t('learning', 'Prüfung wiederholen') }}
           </NcButton>
-          <NcButton v-if="resultGuidance.kind !== 'next-pool'" variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
+          <NcButton v-if="resultGuidance.pool" variant="tertiary" data-test="guide-pools" @click="$emit('back')">{{ t('learning', 'Zur Prüfungsübersicht') }}</NcButton>
+          <NcButton v-else-if="resultGuidance.kind !== 'next-pool'" variant="tertiary" @click="$emit('back')">{{ t('learning', 'Back') }}</NcButton>
         </div>
       </div>
       <div v-else-if="!isLoading" class="start-actions">
@@ -492,7 +505,7 @@ export default {
     // viewer). null = no guidance, the result screen stays as it was (pool window, tests).
     guide: { type: Object, default: null },
   },
-  emits: ['back', 'guide'],
+  emits: ['back', 'guide', 'open-pool'],
   data() {
     return {
       // True after a pointer press, false again after Tab: a button clicked with the mouse keeps
@@ -900,6 +913,16 @@ export default {
       }
       return { type: 'warning', text: t('learning', 'Not passed yet. The pass mark is {percent}%.', { percent: c.threshold }), retake, ...extra }
     },
+    /** How many of the required exams are passed, after a passed one that counts while others are open. */
+    requiredProgressText() {
+      const c = this.certification
+      if (!c || this.isPracticeResult || c.applicable !== true || c.requirement !== 'required_pools'
+        || c.exam_passed !== true || c.counts_for_requirement === false || !Array.isArray(c.pools)) return ''
+      const passed = c.pools.filter(p => p.passed).length
+      return passed < c.pools.length
+        ? t('learning', '{passed} von {total} Pflichtprüfungen bestanden', { passed, total: c.pools.length })
+        : ''
+    },
     /**
      * GitHub #92: the one next step after a counting exam in a certifying course, or null (pool
      * window, practice, a failed certificate check, no guide from the course: unchanged screen).
@@ -908,7 +931,7 @@ export default {
      *   issues a new certificate closes the window, so an open window means "not renewed yet");
      * - 'next-pool': this pool is passed, but no certificate is ready (other required pools open,
      *   a pool the certificate does not require, a renewal still missing pools, …) — to the
-     *   exam overview;
+     *   next open exam (`pool`), or to the exam overview when none can be started now;
      * - 'ask': no attempt left on this pool, or a pass that cannot become a certificate (revoked
      *   without a new cycle, expired without an open period, issuance failed) — a question to
      *   the instructors;
@@ -947,7 +970,11 @@ export default {
         }
         const missing = c.requirement === 'required_pools' && Array.isArray(c.pools) && c.pools.some(p => !p.passed)
         if (missing) {
-          return { kind: 'next-pool', retake: true, attemptsLine: '' }
+          // straight to the first open exam that can still be taken; without one, to the overview
+          const blocked = this.guide.blockedPools || []
+          const open = c.pools.find(p => !p.passed && p.title && !blocked.includes(Number(p.pool_id))
+            && attemptsLeft(c.attempt_policy, p.pool_id) !== 0)
+          return { kind: 'next-pool', retake: true, attemptsLine: '', ...(open ? { pool: { id: Number(open.pool_id), label: t('learning', 'Weiter zur Prüfung: {pool}', { pool: open.title }, undefined, RAW) } } : {}) }
         }
         // revoked or expired: exams taken now renew nothing (see certificationMessage)
         if (c.passed && cert && (cert.revoked || cert.expired) && this.guide.askInstructor) {
@@ -1029,6 +1056,20 @@ export default {
     }
   },
   watch: {
+    // a started or resumed exam begins at its clock and question, not at the course header above
+    screen: {
+      flush: 'post',
+      handler(screen) {
+        if (screen === 'exam') this.$refs.examScreen?.scrollIntoView?.({ block: 'start' })
+      },
+    },
+    // likewise the result, once it is there: while it loads, the page is too short to scroll
+    resultsData: {
+      flush: 'post',
+      handler(result) {
+        if (result) this.$refs.resultsScreen?.scrollIntoView?.({ block: 'start' })
+      },
+    },
     // the dots scroll on their own now: keep the current one in view
     currentQuestionIndex: { flush: 'post', handler: 'showCurrentDot' },
     userAnswers: { deep: true, handler: 'keepAnswersWhileRunning' },
@@ -2125,19 +2166,22 @@ export default {
 
 /* Timer */
 .timer-display {
-  font-size: 48px;
+  font-size: 28px;
+  line-height: 1.2;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   text-align: center;
-  padding: 12px 24px;
+  padding: 6px 20px;
   border-radius: 12px;
-  margin-bottom: 16px;
   transition: background 0.3s, color 0.3s;
   color: var(--color-main-text);
 }
 .timer-green { background: var(--color-success); color: var(--color-success-text, var(--color-success)); }
 .timer-yellow { background: var(--color-warning); color: var(--color-warning-text, var(--color-warning)); }
 .timer-red { background: var(--color-error); color: var(--color-error-text, var(--color-error)); }
-.exam-meta-line { text-align: center; color: var(--color-text-maxcontrast); font-size: 13px; margin: -4px 0 12px; }
+.exam-status { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 20px; margin-bottom: 8px; }
+.exam-status__item { color: var(--color-text-maxcontrast); font-size: 13px; }
+.exam-progress { margin-bottom: 12px; }
 .resume-note { text-align: center; color: var(--color-primary-element); font-size: 13px; margin: -4px 0 12px; }
 .lock-note { text-align: center; color: var(--color-warning-text, var(--color-warning)); font-size: 13px; margin: -4px 0 12px; font-weight: 600; }
 .exam-mode-banner { margin: 0 0 12px; }
@@ -2148,7 +2192,6 @@ export default {
   margin: -4px 0 12px;
 }
 
-.progress-label { text-align: center; font-size: 13px; color: var(--color-text-maxcontrast); margin: 8px 0 24px; }
 
 /* Question Card */
 .question-card {
@@ -2272,7 +2315,9 @@ export default {
 .nav-dot-current:hover { background: var(--color-primary-element-hover); }
 
 /* Exam screen needs bottom padding for nav bar */
-.exam-screen { padding-bottom: 80px; }
+.exam-screen { padding-bottom: 80px; scroll-margin-top: 12px; }
+/* a long pool name wraps instead of ending in "…": it says where the button leads */
+.next-exam-btn :deep(.button-vue__text) { white-space: normal; overflow-wrap: anywhere; }
 
 /* Results */
 .results-screen { padding: 32px 20px; }
@@ -2312,6 +2357,17 @@ export default {
   font-weight: 800;
   color: var(--color-main-text);
 }
+.result-banner__pool {
+  margin-bottom: 4px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.result-banner__required {
+  margin-top: 10px;
+  font-weight: 600;
+}
+
 .result-banner__threshold {
   margin-top: 8px;
   color: var(--color-text-maxcontrast);
@@ -2371,7 +2427,7 @@ export default {
 @keyframes xpFadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 768px) {
-  .timer-display { font-size: 36px; }
+  .timer-display { font-size: 24px; }
   .question-text { font-size: 17px; }
   .question-card { padding: 56px 20px 20px; }
   .stats-grid { grid-template-columns: repeat(2, 1fr); }

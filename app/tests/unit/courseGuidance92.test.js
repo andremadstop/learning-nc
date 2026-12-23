@@ -201,7 +201,7 @@ describe('CourseDetail guides the learner on (GitHub #92)', () => {
 		host.querySelector('.pool-item').click()
 		await flush()
 		const exam = host.querySelector('.exam-stub')
-		expect(JSON.parse(exam.dataset.guide)).toEqual({ materials: true, certificate: true, askInstructor: true })
+		expect(JSON.parse(exam.dataset.guide)).toEqual({ materials: true, certificate: true, askInstructor: true, blockedPools: [] })
 
 		host.querySelector('.exam-ask').click()
 		await flush()

@@ -151,6 +151,7 @@
 					:gamification-enabled="gamificationEnabled"
 					@all-pools-loaded="allPools = $event"
 					@error="actionError = $event"
+					@exam-closed="refreshCourseDetail"
 					@knowledge-pending-count="knowledgePendingCount = $event"
 					@mode-activated="activeLearningMode = $event"
 					@openPool="$emit('openPool', $event)"
@@ -885,10 +886,7 @@ export default {
 				summary: {
 					key: 'mode:course-summary',
 					title: t('learning', 'Kursabschluss'),
-					// GitHub #36: without gamification there are no streaks and badges to name
-					text: this.gamificationEnabled
-						? t('learning', 'Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Meisterschaft, Streaks, Badges und offenen Fragen zusammen.')
-						: t('learning', 'Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Sessions, Genauigkeit und offenen Fragen zusammen.'),
+					text: t('learning', 'Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.'),
 					shortText: t('learning', 'Kursabschluss zeigt deinen zusammengefassten Stand für den Kurs.'),
 				},
 			}

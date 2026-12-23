@@ -206,30 +206,26 @@
           {{ t('learning', 'In der Liga spielen nur Lernende gegeneinander, die Kursleitung spielt nicht mit. Lernende sehen den vollen Namen anderer nur, wenn das Klassenbuch eingeschaltet und deren Profil dort sichtbar ist, sonst die Initialen. Die Kursleitung sieht alle Namen.') }}
         </p>
 
-        <!-- eight columns do not fit a phone: the table scrolls in its own region, the page does not -->
+        <!-- eight columns do not fit a phone: the table scrolls in its own region, the page does not. The action
+          comes right after the name, so it is in view before any scrolling. -->
         <div class="league-table-wrap" :role="standings.length > 0 ? 'region' : null" :aria-label="standings.length > 0 ? t('learning', 'League') : null" :tabindex="standings.length > 0 ? 0 : null" data-scroll-x>
           <table v-if="standings.length > 0" class="league-table">
             <thead>
               <tr>
                 <th>#</th>
                 <th>{{ t('learning', 'Player') }}</th>
+                <th>{{ t('learning', 'Action') }}</th>
                 <th>{{ t('learning', 'Played') }}</th>
                 <th>{{ t('learning', 'Wins') }}</th>
                 <th>{{ t('learning', 'Losses') }}</th>
                 <th>{{ t('learning', 'Points') }}</th>
                 <th>{{ t('learning', 'Diff') }}</th>
-                <th>{{ t('learning', 'Action') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="row in standings" :key="row.participant_ref" :class="{ 'my-row': row.is_me }">
                 <td>{{ row.rank }}</td>
                 <td>{{ row.display_name }}</td>
-                <td>{{ row.played }}</td>
-                <td>{{ row.wins }}</td>
-                <td>{{ row.losses }}</td>
-                <td>{{ row.points }}</td>
-                <td>{{ row.point_difference }}</td>
                 <td>
                   <NcButton
                     v-if="row.can_challenge"
@@ -253,6 +249,11 @@
                   </NcButton>
                   <span v-else class="challenge-status">{{ pairingLabel(row.pairing_state) }}</span>
                 </td>
+                <td>{{ row.played }}</td>
+                <td>{{ row.wins }}</td>
+                <td>{{ row.losses }}</td>
+                <td>{{ row.points }}</td>
+                <td>{{ row.point_difference }}</td>
               </tr>
             </tbody>
           </table>

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The exam starts at its question.** Clock, attempt and progress share one line, and a started exam
+  scrolls to them; on a desktop the first question was below the screen while the time was running.
+- **An exam result says what it is a result of.** It names the pool and, in a course with several
+  required exams, how many are passed ("1 of 2 required exams passed"). The main button leads
+  straight to the next exam that can be started. An exam that unlocks another pool now does so without
+  a page reload.
+- The learning space lists the pools first and the simulators below them.
+- In the league, the button to challenge someone comes right after the name, so a phone shows it
+  without sideways scrolling.
+- On a phone, the field for adding people to a course no longer has a large gap around its label, and
+  a course title no longer breaks inside a word.
+- VirtuProf's help for the completion tab speaks of the certificate instead of streaks and badges.
 - **One introduction instead of two.** Learners who skipped the introduction, or had not set up a
   learning profile, got a second tour from VirtuProf right after it and again on every visit. That
   tour is gone; the profile can still be set up through VirtuProf and the settings. The

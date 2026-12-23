@@ -266,7 +266,7 @@ describe('texts without XP, streaks and badges with gamification off (GitHub #36
 		app.unmount()
 		host.remove()
 		const on = await renderCourse({ course: certifying() })
-		expect(on.learningGuidePayload('summary').text).toMatch(/Streaks, Badges/)
+		expect(on.learningGuidePayload('summary').text).toContain('was dir dafür noch fehlt')
 	})
 
 	it('the learner Abschluss area hands the AI switch to the summary (swarm counters)', async () => {

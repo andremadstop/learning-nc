@@ -45,25 +45,6 @@
 				{{ t('learning', 'Students practice exactly the pools assigned here. Optional filters can limit a pool to one exam key, one chapter or explicit question IDs without changing the original pool. "Required + enforced" blocks optional pools until every filtered question in the required pool was answered at least once.') }}
 			</NcNoteCard>
 
-			<div v-if="courseToolTabs.length" class="course-tools-callout">
-				<div class="course-tools-callout__header">
-					<h5>{{ t('learning', 'Simulatoren im Kurs') }}</h5>
-					<p>{{ t('learning', 'Diese Werkzeuge sind für diesen Kurs freigeschaltet und lassen sich direkt im Werkzeuge-Bereich öffnen.') }}</p>
-				</div>
-				<div class="course-tools-grid">
-					<button
-						v-for="tool in courseToolTabs"
-						:key="'instructor-tool-' + tool.id"
-						type="button"
-						class="course-tool-chip"
-						@click="openCourseTool(tool.id)"
-					>
-						<span class="course-tool-chip__icon" aria-hidden="true">{{ tool.icon }}</span>
-						<span>{{ tool.shortLabel }}</span>
-					</button>
-				</div>
-			</div>
-
 			<div v-if="coursePools.length > 0" class="pool-list">
 				<div
 					v-for="pool in sortedPools"
@@ -128,6 +109,25 @@
 					</NcButton>
 				</template>
 			</NcEmptyContent>
+
+			<div v-if="courseToolTabs.length" class="course-tools-callout">
+				<div class="course-tools-callout__header">
+					<h5>{{ t('learning', 'Simulatoren im Kurs') }}</h5>
+					<p>{{ t('learning', 'Diese Werkzeuge sind für diesen Kurs freigeschaltet und lassen sich direkt im Werkzeuge-Bereich öffnen.') }}</p>
+				</div>
+				<div class="course-tools-grid">
+					<button
+						v-for="tool in courseToolTabs"
+						:key="'instructor-tool-' + tool.id"
+						type="button"
+						class="course-tool-chip"
+						@click="openCourseTool(tool.id)"
+					>
+						<span class="course-tool-chip__icon" aria-hidden="true">{{ tool.icon }}</span>
+						<span>{{ tool.shortLabel }}</span>
+					</button>
+				</div>
+			</div>
 		</div>
 
 		<div v-else-if="currentSubTab === 'practice' && !isInstructor" class="student-learning-section practice-exam-section">
@@ -142,25 +142,6 @@
 		</div>
 
 		<div v-else-if="isStudentLearningTab" class="student-learning-section">
-			<div v-if="!selectedLearningPool && courseToolTabs.length" class="course-tools-callout">
-				<div class="course-tools-callout__header">
-					<h5>{{ t('learning', 'Simulatoren im Kurs') }}</h5>
-					<p>{{ t('learning', 'Diese Werkzeuge sind für deinen Kurs freigeschaltet und öffnen direkt den passenden Simulator.') }}</p>
-				</div>
-				<div class="course-tools-grid">
-					<button
-						v-for="tool in courseToolTabs"
-						:key="'student-tool-' + tool.id"
-						type="button"
-						class="course-tool-chip"
-						@click="openCourseTool(tool.id)"
-					>
-						<span class="course-tool-chip__icon" aria-hidden="true">{{ tool.icon }}</span>
-						<span>{{ tool.shortLabel }}</span>
-					</button>
-				</div>
-			</div>
-
 			<div v-if="!selectedLearningPool" class="pools-section">
 				<div class="section-header">
 					<h4>{{ activeLearningModeLabel }}</h4>
@@ -282,7 +263,28 @@
 				:gamification-enabled="gamificationEnabled"
 				:guide="examGuide"
 				@guide="guideTo"
+				@open-pool="openNextExam"
 				@back="onExamBack" />
+
+			<!-- below the pools: what the course asks for comes first -->
+			<div v-if="!selectedLearningPool && courseToolTabs.length" class="course-tools-callout">
+				<div class="course-tools-callout__header">
+					<h5>{{ t('learning', 'Simulatoren im Kurs') }}</h5>
+					<p>{{ t('learning', 'Diese Werkzeuge sind für deinen Kurs freigeschaltet und öffnen direkt den passenden Simulator.') }}</p>
+				</div>
+				<div class="course-tools-grid">
+					<button
+						v-for="tool in courseToolTabs"
+						:key="'student-tool-' + tool.id"
+						type="button"
+						class="course-tool-chip"
+						@click="openCourseTool(tool.id)"
+					>
+						<span class="course-tool-chip__icon" aria-hidden="true">{{ tool.icon }}</span>
+						<span>{{ tool.shortLabel }}</span>
+					</button>
+				</div>
+			</div>
 		</div>
 
 		<div v-else-if="currentSubTab === 'tools'" class="course-tools-section">
@@ -866,7 +868,7 @@ export default {
 	name: 'CourseTabLernraum',
 
 	// GitHub #92: declared (the #65 ratchet); the older events are still in its baseline
-	emits: ['guide', 'all-pools-loaded', 'course-patched', 'error', 'gate-updated', 'knowledge-pending-count', 'mode-activated', 'openPool', 'pool-selected', 'refresh-course-detail', 'tab-change', 'videos-available'],
+	emits: ['guide', 'all-pools-loaded', 'course-patched', 'error', 'exam-closed', 'gate-updated', 'knowledge-pending-count', 'mode-activated', 'openPool', 'pool-selected', 'refresh-course-detail', 'tab-change', 'videos-available'],
 
 	components: {
 		// GitHub #110: created on first use (the build inlines it into the one bundle)
@@ -1294,6 +1296,10 @@ export default {
 				materials: this.isVisibleSubTab('materials'),
 				certificate: this.guideAbschlussTabs.includes('summary'),
 				askInstructor: kommunikationTabIds(this.course, { actsAsInstructor: false, aiEnabled: this.aiEnabled }).includes('my-questions'),
+				// exams that cannot be started now: locked by an enforced pool, or still waiting
+				blockedPools: this.coursePools
+					.filter((pool) => pool.locked_for_student || this.examPoolWaitSeconds(pool) > 0)
+					.map((pool) => Number(pool.pool_id)),
 			}
 		},
 		// GitHub #92: the next step after the learning materials (see materialsNextStep)
@@ -1522,6 +1528,21 @@ export default {
 			this.resetLearningPoolSelection()
 			if (this.showExamCertStatus) {
 				this.fetchExamPassStatus()
+			}
+			// the exam may have unlocked further pools
+			this.$emit('exam-closed')
+		},
+		/** From an exam result to another pool's exam; a pool that is not here (any more) leaves the list. */
+		async openNextExam(poolId) {
+			this.onExamBack()
+			// the finished exam has to be gone first, or the next one would reuse its state
+			await this.$nextTick()
+			const pool = this.coursePools.find((p) => Number(p.pool_id) === Number(poolId))
+			if (pool) {
+				await this.selectLearningPool(pool)
+				await this.$nextTick()
+				// the button that led here is gone; go on at the title of the exam it named
+				this.$el?.querySelector?.('.setup-screen .exam-title')?.focus()
 			}
 		},
 		async fetchCourseVideos() {

@@ -61,8 +61,10 @@ describe('ExamMode result guidance (GitHub #92)', () => {
 				courseId: 7,
 				totalQuestions: 20,
 				guide,
+				poolName: 'Pool A & Co',
 				onGuide: (leaf) => emitted.push(['guide', leaf]),
 				onBack: () => emitted.push(['back']),
+				onOpenPool: (id) => emitted.push(['open-pool', id]),
 			}),
 		})
 		app.config.globalProperties.t = globalThis.t
@@ -105,13 +107,43 @@ describe('ExamMode result guidance (GitHub #92)', () => {
 		expect(emitted).toEqual([['guide', 'summary']])
 	})
 
-	it('a pool passed while other required pools are open leads back to the pool list, not to retaking', async () => {
+	it('a pool passed while other required pools are open leads to the next open exam, not to retaking', async () => {
 		const pools = [{ pool_id: 3, title: 'A', passed: true }, { pool_id: 4, title: 'B', passed: false }]
 		await showResult({ applicable: true, passed: false, threshold: 70, exam_passed: true, requirement: 'required_pools', pools, counts_for_requirement: true, certificate_issued: false, certificate: null, pool_id: 3, attempt_policy: policy() }, { correct: 18 })
 
-		expect(primaries()).toEqual(['Zur Prüfungsübersicht'])
+		// the verdict names its pool and how far the whole training is
+		expect(host.querySelector('.result-banner').textContent).toContain('Pool A & Co')
+		expect(button('result-required').textContent).toBe('1 von 2 Pflichtprüfungen bestanden')
+		expect(primaries()).toEqual(['Weiter zur Prüfung: B'])
+		button('guide-next-exam').click()
 		button('guide-pools').click()
-		expect(emitted).toEqual([['back']])
+		expect(emitted).toEqual([['open-pool', 4], ['back']])
+	})
+
+	it('an open exam without an attempt left is not offered; the overview is the next step', async () => {
+		const pools = [{ pool_id: 3, title: 'A', passed: true }, { pool_id: 4, title: 'B', passed: false }]
+		await showResult({ applicable: true, passed: false, threshold: 70, exam_passed: true, requirement: 'required_pools', pools, counts_for_requirement: true, certificate_issued: false, certificate: null, pool_id: 3, attempt_policy: policy({ total_limit: 1, used_by_pool: { 3: 1, 4: 1 } }) }, { correct: 18 })
+
+		expect(button('guide-next-exam')).toBeNull()
+		expect(primaries()).toEqual(['Zur Prüfungsübersicht'])
+	})
+
+	it('a locked or waiting exam is skipped for the next one that can be started', async () => {
+		const pools = [{ pool_id: 3, title: 'A', passed: true }, { pool_id: 4, title: 'B', passed: false }, { pool_id: 5, title: 'C', passed: false }]
+		const result = { applicable: true, passed: false, threshold: 70, exam_passed: true, requirement: 'required_pools', pools, counts_for_requirement: true, certificate_issued: false, certificate: null, pool_id: 3, attempt_policy: policy() }
+		await showResult(result, { guide: { ...GUIDE, blockedPools: [4] }, correct: 18 })
+		expect(primaries()).toEqual(['Weiter zur Prüfung: C'])
+		app.unmount()
+		host.remove()
+		await showResult(result, { guide: { ...GUIDE, blockedPools: [4, 5] }, correct: 18 })
+		expect(primaries()).toEqual(['Zur Prüfungsübersicht'])
+	})
+
+	it('a failed attempt names no progress of the required exams', async () => {
+		const pools = [{ pool_id: 3, title: 'A', passed: false }, { pool_id: 4, title: 'B', passed: true }]
+		await showResult({ applicable: true, passed: false, threshold: 70, exam_passed: false, requirement: 'required_pools', pools, counts_for_requirement: true, certificate_issued: false, certificate: null, pool_id: 3, attempt_policy: policy() }, { correct: 5 })
+
+		expect(button('result-required')).toBeNull()
 	})
 
 	it('not passed with attempts left: attempts, countdown, back to the materials; retake waits for the countdown', async () => {
@@ -182,11 +214,11 @@ describe('ExamMode result guidance (GitHub #92)', () => {
 		expect(primaries()).toEqual(['Zu meinem Zertifikat'])
 	})
 
-	it('a renewal pool passed while another required pool is open leads to the overview, not to the old certificate', async () => {
+	it('a renewal pool passed while another required pool is open leads to that exam, not to the old certificate', async () => {
 		const pools = [{ pool_id: 3, title: 'A', passed: true }, { pool_id: 4, title: 'B', passed: false }]
 		await showResult({ applicable: true, passed: false, threshold: 70, exam_passed: true, requirement: 'required_pools', pools, counts_for_requirement: true, certificate_issued: true, certificate: validCert, renewal_open_since: 1735689600, pool_id: 3, attempt_policy: policy() }, { correct: 18 })
 
-		expect(primaries()).toEqual(['Zur Prüfungsübersicht'])
+		expect(primaries()).toEqual(['Weiter zur Prüfung: B'])
 		expect(button('guide-certificate')).toBeNull()
 		// the old certificate stays reachable, but only as the quiet button in the note
 		expect(host.querySelector('.certification-result .nc-button').getAttribute('data-variant')).toBe('secondary')
@@ -208,11 +240,11 @@ describe('ExamMode result guidance (GitHub #92)', () => {
 		expect(primaries()).not.toContain('Retake Exam')
 	})
 
-	it('a pass on a pool the certificate does not require leads to the overview', async () => {
+	it('a pass on a pool the certificate does not require leads to the required one', async () => {
 		const pools = [{ pool_id: 4, title: 'B', passed: false }]
 		await showResult({ applicable: true, passed: false, threshold: 70, exam_passed: true, requirement: 'required_pools', pools, counts_for_requirement: false, certificate_issued: false, certificate: null, pool_id: 3, attempt_policy: policy() }, { correct: 18 })
 
-		expect(primaries()).toEqual(['Zur Prüfungsübersicht'])
+		expect(primaries()).toEqual(['Weiter zur Prüfung: B'])
 		expect(button('guide-retake').getAttribute('data-variant')).toBe('tertiary')
 	})
 

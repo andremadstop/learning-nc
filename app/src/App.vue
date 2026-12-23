@@ -1241,8 +1241,8 @@ export default {
         },
         'view:course-summary': {
           title: t('learning', 'Kursabschluss'),
-          text: t('learning', 'Dein Kursabschluss fasst Meisterschaft, Sessions, Streaks, Badges und Problemstellen in einer Gesamtübersicht zusammen.'),
-          shortText: t('learning', 'Kursübersicht mit Meisterschaft, Badges und Problemstellen.'),
+          text: t('learning', 'Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.'),
+          shortText: t('learning', 'Dein aktueller Stand im Kurs.'),
         },
         'view:course-leaderboard': {
           title: t('learning', 'Rangliste'),
@@ -1389,10 +1389,6 @@ export default {
         Object.assign(guides['view:course-my-progress'], {
           text: t('learning', 'Hier siehst du deinen persönlichen Lernfortschritt in diesem Kurs: Sessions, deinen Stand pro Pool und deine letzten Sessions. Verfolge, wie weit du gekommen bist.'),
           shortText: t('learning', 'Deine persönliche Statistik: Sessions und Stand pro Pool.'),
-        });
-        Object.assign(guides['view:course-summary'], {
-          text: t('learning', 'Dein Kursabschluss fasst Sessions, Genauigkeit und Problemstellen in einer Gesamtübersicht zusammen.'),
-          shortText: t('learning', 'Kursübersicht mit Sessions, Genauigkeit und Problemstellen.'),
         });
       }
 

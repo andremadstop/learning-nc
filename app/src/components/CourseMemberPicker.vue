@@ -320,5 +320,10 @@ export default {
 		flex-direction: column;
 		align-items: stretch;
 	}
+
+	/* stacked, the 280px of the row would become a height */
+	.member-picker__select {
+		flex: 0 0 auto;
+	}
 }
 </style>

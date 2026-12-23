@@ -847,6 +847,13 @@ export default {
 	cursor: pointer;
 }
 
+/* The general touch target size (#app-learning button in style.css) replaced min-width: auto, and
+   the title shrank below its longest word and broke inside it. */
+.course-card .course-card-header .course-card-open {
+	min-width: auto !important;
+	overflow: visible;
+}
+
 /* GitHub #79: Nextcloud's core rule for buttons (button:not(.button-vue):hover/:focus) paints a
    background that beats the rule above and showed as a square block on the title. The whole card
    reacts to the pointer already, so the title gets no hover background of its own. */

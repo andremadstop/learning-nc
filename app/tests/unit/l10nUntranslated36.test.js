@@ -10,7 +10,7 @@ import { resolve } from 'path'
 const load = (lang) => JSON.parse(readFileSync(resolve(__dirname, `../../l10n/${lang}.json`), 'utf8')).translations
 const en = load('en')
 
-const GUIDE = 'Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Meisterschaft, Streaks, Badges und offenen Fragen zusammen.'
+const GUIDE = 'Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.'
 const CASES = {
 	fr: ['New announcement', 'Your answer...', 'Send answer', 'Mastered', 'Last active: {date}', 'Fortschritt', GUIDE],
 	ru: ['Lernraum', 'Fortschritt', GUIDE],

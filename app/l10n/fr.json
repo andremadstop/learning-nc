@@ -406,7 +406,6 @@
         "Dein Klassenbuch-Profil ist jetzt sichtbar.": "Votre profil dans le registre de classe est maintenant visible.",
         "Dein Klassenbuch-Profil ist wieder privat.": "Votre profil dans le registre de classe est de nouveau privé.",
         "Dein Kursabschluss": "Votre bilan de cours",
-        "Dein Kursabschluss fasst Meisterschaft, Sessions, Streaks, Badges und Problemstellen in einer Gesamtübersicht zusammen.": "Votre bilan de cours résume la maîtrise, les sessions, les séries, les badges et les points faibles dans une vue d’ensemble.",
         "Dein Lernfortschritt bleibt auf diesem Server. Nur du und deine Dozenten sehen deine Ergebnisse.": "Votre progression reste sur ce serveur. Seuls vous et vos formateurs voyez vos résultats.",
         "Dein Name bleibt geschützt": "Votre nom reste protégé",
         "Dein Profil ist aktuell privat. Du siehst das Klassenbuch trotzdem, andere sehen dich aber erst nach dem Opt-in.": "Votre profil est actuellement privé. Vous voyez quand même le registre de classe, mais les autres ne vous verront qu’après votre accord.",
@@ -540,7 +539,6 @@
         "Diese Werkzeuge sind auch im Kurs \"{title}\" verfügbar.": "Ces outils sont aussi disponibles dans le cours \"{title}\".",
         "Diese Werkzeuge sind für diesen Kurs freigeschaltet und lassen sich direkt im Werkzeuge-Bereich öffnen.": "Ces outils sont déverrouillés pour ce cours et s’ouvrent directement depuis l’espace Outils.",
         "Diese Wissensquellen stehen VirtuProf als Kurskontext zur Verfügung. Schwarm-Beiträge von Studierenden werden getrennt moderiert und erscheinen hier nicht.": "Ces sources de connaissances sont disponibles pour VirtuProf comme contexte du cours. Les contributions des apprenants à la mémoire collective sont modérées séparément et n’apparaissent pas ici.",
-        "Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Meisterschaft, Streaks, Badges und offenen Fragen zusammen.": "Cet espace résume votre progression dans le cours : maîtrise, séries, badges et questions ouvertes.",
         "Dieser Bereich fasst deinen eigenen Lernstand im Kurs zusammen. Sieh, wo sich Meisterschaft aufbaut und wo Lücken bleiben.": "Cet espace résume votre propre niveau d’apprentissage dans le cours. Voyez où la maîtrise se construit et où des lacunes subsistent.",
         "Dieser Paket-Viewer reduziert Captures auf die wesentlichen Layer und Anomalien. Gedacht zum Üben des Protokoll-Lesens, ohne sich in jedem Feld zu verlieren.": "Ce visualiseur de paquets réduit les captures aux couches et anomalies essentielles. Conçu pour s’exercer à lire les protocoles sans se perdre dans chaque champ.",
         "Dieser Pool hat noch keine Fragen": "Ce pool n’a pas encore de questions",
@@ -1017,7 +1015,6 @@
         "Kursmitglieder und Rollen verwalten.": "Gérer les membres du cours et leurs rôles.",
         "Kursregeln": "Règles du cours",
         "Kursregeln — Lernmodi": "Règles du cours — Modes d'apprentissage",
-        "Kursübersicht mit Meisterschaft, Badges und Problemstellen.": "Vue d’ensemble du cours avec maîtrise, badges et points faibles.",
         "Kurzer Kernpfad mit den produktiven Story-Kampagnen für Bootcamps und Intensivkurse.": "Parcours de base court avec les campagnes narratives opérationnelles pour bootcamps et cours intensifs.",
         "Lade Kursabschluss...": "Chargement du bilan de cours…",
         "Lade Lernmaterialien hoch und verwalte sie: PDFs, Links, Dokumente. Studierende sehen diese als Referenzmaterial neben ihren Fragen.": "Téléversez et gérez des supports d’apprentissage : PDF, liens, documents. Les apprenants les voient comme supports de référence à côté de leurs questions.",
@@ -3540,14 +3537,11 @@
         "slide:student:progress:text:without-gamification": "Statistiques d’apprentissage, progression du jour et bilan de cours — vous voyez toujours où vous en êtes.\n\nVotre formateur ne voit que des données de cours agrégées, pas votre profil individuel.",
         "Spielmodi": "Modes de jeu",
         "{n} aktiv": "{n} actif(s)",
-        "Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Sessions, Genauigkeit und offenen Fragen zusammen.": "Cet espace résume votre progression dans le cours : sessions, précision et questions ouvertes.",
         "Gibt den Lernenden ihre Abschluss-Übersicht frei (Sessions, Genauigkeit, Problemstellen). Bei aktiver Zertifizierung sehen sie den Abschluss-Tab mit ihrem Zertifikat auch ohne diesen Schalter.": "Rend le bilan de fin de cours visible pour les apprenants (sessions, précision, points problématiques). Si la certification est activée, ils voient l'onglet de fin de cours avec leur certificat même sans cet interrupteur.",
         "Deine tägliche Lernübersicht: fällige Karten, Tagesfortschritt, Zeitplan und Schnellzugriffe. Starte deine Lernsession von hier.": "Votre aperçu d’apprentissage du jour : cartes dues, progression du jour, planning et accès rapides. Commencez votre session d’apprentissage ici.",
         "Tagesübersicht mit fälligen Karten, Tagesfortschritt und Zeitplan.": "Aperçu du jour avec les cartes dues, la progression du jour et le planning.",
         "Hier siehst du deinen persönlichen Lernfortschritt in diesem Kurs: Sessions, deinen Stand pro Pool und deine letzten Sessions. Verfolge, wie weit du gekommen bist.": "Ici, vous voyez votre progression personnelle dans ce cours : sessions, votre niveau par pool et vos dernières sessions. Suivez le chemin parcouru.",
         "Deine persönliche Statistik: Sessions und Stand pro Pool.": "Vos statistiques personnelles : sessions et niveau par pool.",
-        "Dein Kursabschluss fasst Sessions, Genauigkeit und Problemstellen in einer Gesamtübersicht zusammen.": "Votre bilan de cours résume les sessions, la précision et les points problématiques en une vue d’ensemble.",
-        "Kursübersicht mit Sessions, Genauigkeit und Problemstellen.": "Vue d’ensemble du cours avec sessions, précision et points problématiques.",
         "Fortschritt im Kurs": "Progression dans le cours",
         "Dein Stand im Kurs: gemeisterte und beantwortete Fragen und deine Schwachstellen.": "Votre niveau dans le cours : questions maîtrisées et répondues, et vos points faibles.",
         "Am Ende siehst du deine Punktzahl und die Anzahl richtiger Antworten. Das Training vergleicht dein Ergebnis auch mit deinem Durchschnitt und kann eine persönliche Bestleistung markieren.": "À la fin, vous voyez votre score et le nombre de bonnes réponses. L'entraînement compare aussi votre résultat à votre moyenne et peut signaler un record personnel.",
@@ -4552,6 +4546,10 @@
             "À réviser depuis %n jour",
             "À réviser depuis %n jours"
         ],
-        "Noch nicht gestartet": "Pas encore commencé"
+        "Noch nicht gestartet": "Pas encore commencé",
+        "{passed} von {total} Pflichtprüfungen bestanden": "Examens obligatoires réussis : {passed} sur {total}",
+        "Weiter zur Prüfung: {pool}": "Continuer vers l’examen : {pool}",
+        "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.": "Vous voyez ici où vous en êtes dans le cours. Si le cours délivre un certificat, vous y voyez aussi ce qu’il vous manque encore.",
+        "Dein aktueller Stand im Kurs.": "Votre progression actuelle dans le cours."
     }
 }

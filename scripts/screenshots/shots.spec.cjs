@@ -135,7 +135,7 @@ async function passExam(page) {
 		await page.locator('.answer-btn').nth(pick).click()
 		await page.waitForTimeout(500)
 		if (await resultsShown()) break
-		const progress = (await page.locator('.progress-label').count()) ? await page.locator('.progress-label').textContent() : ''
+		const progress = (await page.locator('[data-test="exam-answered"]').count()) ? await page.locator('[data-test="exam-answered"]').textContent() : ''
 		const m = progress.match(/(\d+)\s*\/\s*(\d+)/)
 		if (m && m[1] === m[2]) { await page.locator('.end-exam-btn').click(); break }
 		const now = (await q.isVisible().catch(() => false)) ? (await q.textContent()).trim() : ''

@@ -404,7 +404,6 @@
         "Dein Klassenbuch-Profil ist jetzt sichtbar.": "你的班级名册画像现已可见。",
         "Dein Klassenbuch-Profil ist wieder privat.": "你的班级名册画像已恢复为私密。",
         "Dein Kursabschluss": "你的课程完成情况",
-        "Dein Kursabschluss fasst Meisterschaft, Sessions, Streaks, Badges und Problemstellen in einer Gesamtübersicht zusammen.": "你的课程完成情况在一个概览中汇总了掌握度、学习会话、连续记录、徽章与薄弱环节。",
         "Dein Lernfortschritt bleibt auf diesem Server. Nur du und deine Dozenten sehen deine Ergebnisse.": "你的学习进度保存在此服务器上。只有你和你的讲师能看到你的成绩。",
         "Dein Name bleibt geschützt": "你的名字将受到保护",
         "Dein Profil ist aktuell privat. Du siehst das Klassenbuch trotzdem, andere sehen dich aber erst nach dem Opt-in.": "你的画像目前是私密的。你仍然可以看到班级名册，但在你选择加入之前，别人看不到你。",
@@ -540,7 +539,6 @@
         "Diese Werkzeuge sind auch im Kurs \"{title}\" verfügbar.": "这些工具在课程 \"{title}\" 中同样可用。",
         "Diese Werkzeuge sind für diesen Kurs freigeschaltet und lassen sich direkt im Werkzeuge-Bereich öffnen.": "这些工具已在本课程中解锁，可直接从「工具」区域打开。",
         "Diese Wissensquellen stehen VirtuProf als Kurskontext zur Verfügung. Schwarm-Beiträge von Studierenden werden getrennt moderiert und erscheinen hier nicht.": "这些知识源可供 VirtuProf 作为课程上下文使用。学生的众包贡献会单独审核，不会显示在这里。",
-        "Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Meisterschaft, Streaks, Badges und offenen Fragen zusammen.": "此区域将你的课程进度汇总为一个概览，包含掌握程度、连续学习天数、徽章和待回答的问题。",
         "Dieser Bereich fasst deinen eigenen Lernstand im Kurs zusammen. Sieh, wo sich Meisterschaft aufbaut und wo Lücken bleiben.": "此区域汇总你在课程中的个人学习进度。看看掌握程度在哪些地方提升、哪些地方仍有欠缺。",
         "Dieser Paket-Viewer reduziert Captures auf die wesentlichen Layer und Anomalien. Gedacht zum Üben des Protokoll-Lesens, ohne sich in jedem Feld zu verlieren.": "此数据包查看器将抓包内容精简为关键层级和异常。专为练习协议阅读而设计，避免迷失在每个字段中。",
         "Dieser Pool hat noch keine Fragen": "该题库尚无题目",
@@ -1031,7 +1029,6 @@
         "Kursmitglieder und Rollen verwalten.": "管理课程成员和角色。",
         "Kursregeln": "课程规则",
         "Kursregeln — Lernmodi": "课程规则 — 学习模式",
-        "Kursübersicht mit Meisterschaft, Badges und Problemstellen.": "包含掌握程度、徽章和问题点的课程概览。",
         "Kurzer Kernpfad mit den produktiven Story-Kampagnen für Bootcamps und Intensivkurse.": "面向训练营和强化课程的精简核心路径，包含实用的剧情战役。",
         "Lade Compliance-Daten...": "正在加载合规数据...",
         "Lade Kursabschluss...": "正在加载课程完成情况…",
@@ -3540,14 +3537,11 @@
         "slide:student:progress:text:without-gamification": "学习统计、今日进度和课程完成情况 —— 你随时都能了解自己的位置。\n\n你的讲师只能看到汇总的课程数据，看不到你的个人资料。",
         "Spielmodi": "游戏模式",
         "{n} aktiv": "{n} 个已启用",
-        "Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Sessions, Genauigkeit und offenen Fragen zusammen.": "此区域以概览形式汇总你的课程进度，包括学习次数、正确率和未解决问题。",
         "Gibt den Lernenden ihre Abschluss-Übersicht frei (Sessions, Genauigkeit, Problemstellen). Bei aktiver Zertifizierung sehen sie den Abschluss-Tab mit ihrem Zertifikat auch ohne diesen Schalter.": "向学员开放完成情况概览（学习次数、正确率、薄弱环节）。开启证书认证后，即使没有此开关，他们也能在完成标签页中看到证书。",
         "Deine tägliche Lernübersicht: fällige Karten, Tagesfortschritt, Zeitplan und Schnellzugriffe. Starte deine Lernsession von hier.": "你的每日学习概览：到期卡片、今日进度、课程安排和快速入口。从这里开始你的学习。",
         "Tagesübersicht mit fälligen Karten, Tagesfortschritt und Zeitplan.": "包含到期卡片、今日进度和课程安排的每日概览。",
         "Hier siehst du deinen persönlichen Lernfortschritt in diesem Kurs: Sessions, deinen Stand pro Pool und deine letzten Sessions. Verfolge, wie weit du gekommen bist.": "这里显示你在本课程中的个人学习进度：学习次数、各题库的掌握情况以及最近的学习记录。追踪自己的进展。",
         "Deine persönliche Statistik: Sessions und Stand pro Pool.": "你的个人统计：学习次数和各题库的掌握情况。",
-        "Dein Kursabschluss fasst Sessions, Genauigkeit und Problemstellen in einer Gesamtübersicht zusammen.": "你的课程完成情况以一个概览汇总学习次数、正确率和薄弱环节。",
-        "Kursübersicht mit Sessions, Genauigkeit und Problemstellen.": "包含学习次数、正确率和薄弱环节的课程概览。",
         "Fortschritt im Kurs": "课程进度",
         "Dein Stand im Kurs: gemeisterte und beantwortete Fragen und deine Schwachstellen.": "你在课程中的情况：已掌握和已回答的问题，以及你的薄弱环节。",
         "Am Ende siehst du deine Punktzahl und die Anzahl richtiger Antworten. Das Training vergleicht dein Ergebnis auch mit deinem Durchschnitt und kann eine persönliche Bestleistung markieren.": "结束时你会看到自己的得分和答对的题数。训练模式还会将你的成绩与个人平均分比较，并可能标出个人最佳纪录。",
@@ -4530,6 +4524,10 @@
         "_Fällig seit %n Tag_::_Fällig seit %n Tagen_": [
             "已到期 %n 天"
         ],
-        "Noch nicht gestartet": "尚未开始"
+        "Noch nicht gestartet": "尚未开始",
+        "{passed} von {total} Pflichtprüfungen bestanden": "必修考试已通过 {passed}/{total}",
+        "Weiter zur Prüfung: {pool}": "继续考试：{pool}",
+        "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.": "在这里可以查看你的课程进度。如果课程颁发证书，还会显示你还缺少什么。",
+        "Dein aktueller Stand im Kurs.": "你目前的课程进度。"
     }
 }

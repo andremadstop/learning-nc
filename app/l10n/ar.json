@@ -406,7 +406,6 @@
         "Dein Klassenbuch-Profil ist jetzt sichtbar.": "ملفك في سجل الفصل مرئي الآن.",
         "Dein Klassenbuch-Profil ist wieder privat.": "ملفك في سجل الفصل خاص مجددًا.",
         "Dein Kursabschluss": "إتمام مقررك",
-        "Dein Kursabschluss fasst Meisterschaft, Sessions, Streaks, Badges und Problemstellen in einer Gesamtübersicht zusammen.": "يلخّص إتمام دورتك الإتقان والجلسات وسلاسل التعلم والشارات ونقاط الضعف في نظرة عامة واحدة.",
         "Dein Lernfortschritt bleibt auf diesem Server. Nur du und deine Dozenten sehen deine Ergebnisse.": "يبقى تقدمك في التعلم على هذا الخادم. لا يرى نتائجك سواك ومدرّسوك.",
         "Dein Name bleibt geschützt": "يبقى اسمك محميًا",
         "Dein Profil ist aktuell privat. Du siehst das Klassenbuch trotzdem, andere sehen dich aber erst nach dem Opt-in.": "ملفك خاص حاليًا. ما زلت ترى سجل الفصل، لكن الآخرين لن يروك إلا بعد موافقتك.",
@@ -540,7 +539,6 @@
         "Diese Werkzeuge sind auch im Kurs \"{title}\" verfügbar.": "هذه الأدوات متاحة أيضًا في الدورة \"{title}\".",
         "Diese Werkzeuge sind für diesen Kurs freigeschaltet und lassen sich direkt im Werkzeuge-Bereich öffnen.": "هذه الأدوات مفعّلة لهذه الدورة ويمكن فتحها مباشرةً من قسم الأدوات.",
         "Diese Wissensquellen stehen VirtuProf als Kurskontext zur Verfügung. Schwarm-Beiträge von Studierenden werden getrennt moderiert und erscheinen hier nicht.": "هذه المصادر المعرفية متاحة لـVirtuProf كسياق للمقرر. مساهمات الطلاب الجماعية تُراجع بشكل منفصل ولا تظهر هنا.",
-        "Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Meisterschaft, Streaks, Badges und offenen Fragen zusammen.": "يلخّص هذا القسم تقدّمك في الدورة في نظرة عامة تضم الإتقان وسلاسل التعلم والشارات والأسئلة المفتوحة.",
         "Dieser Bereich fasst deinen eigenen Lernstand im Kurs zusammen. Sieh, wo sich Meisterschaft aufbaut und wo Lücken bleiben.": "يلخّص هذا القسم مستوى تعلمك الخاص في الدورة. اعرف أين يتكوّن الإتقان وأين تبقى الثغرات.",
         "Dieser Paket-Viewer reduziert Captures auf die wesentlichen Layer und Anomalien. Gedacht zum Üben des Protokoll-Lesens, ohne sich in jedem Feld zu verlieren.": "يختصر عارض الحزم هذا الالتقاطات إلى الطبقات والشذوذات الأساسية. مُصمَّم لتدريب قراءة البروتوكولات دون الضياع في كل حقل.",
         "Dieser Pool hat noch keine Fragen": "لا تحتوي هذه المجموعة على أسئلة بعد",
@@ -1017,7 +1015,6 @@
         "Kursmitglieder und Rollen verwalten.": "إدارة أعضاء الدورة وأدوارهم.",
         "Kursregeln": "قواعد المقرر",
         "Kursregeln — Lernmodi": "قواعد المقرر — أوضاع التعلم",
-        "Kursübersicht mit Meisterschaft, Badges und Problemstellen.": "نظرة عامة على الدورة مع الإتقان والشارات ونقاط الضعف.",
         "Kurzer Kernpfad mit den produktiven Story-Kampagnen für Bootcamps und Intensivkurse.": "مسار أساسي قصير يضم الحملات القصصية المنتِجة للمعسكرات التدريبية والدورات المكثفة.",
         "Lade Kursabschluss...": "جارٍ تحميل إتمام المقرر...",
         "Lade Lernmaterialien hoch und verwalte sie: PDFs, Links, Dokumente. Studierende sehen diese als Referenzmaterial neben ihren Fragen.": "ارفع مواد التعلم وأدرها: ملفات PDF والروابط والمستندات. يراها الطلاب كمواد مرجعية إلى جانب أسئلتهم.",
@@ -3540,14 +3537,11 @@
         "slide:student:progress:text:without-gamification": "إحصاءات التعلم وتقدم اليوم وإتمام الدورة — ترى دائمًا أين أنت.\n\nمدربك يرى بيانات الدورة المُجمَّعة فقط، لا ملفك الشخصي.",
         "Spielmodi": "أوضاع اللعب",
         "{n} aktiv": "النشطة: {n}",
-        "Dieser Bereich fasst deinen Kursfortschritt in eine Übersicht mit Sessions, Genauigkeit und offenen Fragen zusammen.": "يلخّص هذا القسم تقدّمك في الدورة في نظرة عامة تضم الجلسات والدقة والأسئلة المفتوحة.",
         "Gibt den Lernenden ihre Abschluss-Übersicht frei (Sessions, Genauigkeit, Problemstellen). Bei aktiver Zertifizierung sehen sie den Abschluss-Tab mit ihrem Zertifikat auch ohne diesen Schalter.": "يتيح للمتعلّمين ملخص الإتمام (الجلسات والدقة والنقاط الإشكالية). عند تفعيل الشهادات يرون تبويب الإتمام مع شهادتهم حتى من دون هذا المفتاح.",
         "Deine tägliche Lernübersicht: fällige Karten, Tagesfortschritt, Zeitplan und Schnellzugriffe. Starte deine Lernsession von hier.": "نظرتك اليومية على التعلم: البطاقات المستحقة وتقدم اليوم والجدول والوصول السريع. ابدأ جلسة التعلم من هنا.",
         "Tagesübersicht mit fälligen Karten, Tagesfortschritt und Zeitplan.": "نظرة يومية تضم البطاقات المستحقة وتقدم اليوم والجدول.",
         "Hier siehst du deinen persönlichen Lernfortschritt in diesem Kurs: Sessions, deinen Stand pro Pool und deine letzten Sessions. Verfolge, wie weit du gekommen bist.": "هنا ترى تقدّمك الشخصي في هذه الدورة: الجلسات ومستواك في كل مجموعة أسئلة وآخر جلساتك. تابع إلى أي مدى وصلت.",
         "Deine persönliche Statistik: Sessions und Stand pro Pool.": "إحصاءاتك الشخصية: الجلسات ومستواك في كل مجموعة أسئلة.",
-        "Dein Kursabschluss fasst Sessions, Genauigkeit und Problemstellen in einer Gesamtübersicht zusammen.": "يلخّص إتمام دورتك الجلسات والدقة والنقاط الإشكالية في نظرة عامة واحدة.",
-        "Kursübersicht mit Sessions, Genauigkeit und Problemstellen.": "نظرة عامة على الدورة تضم الجلسات والدقة والنقاط الإشكالية.",
         "Fortschritt im Kurs": "التقدم في الدورة",
         "Dein Stand im Kurs: gemeisterte und beantwortete Fragen und deine Schwachstellen.": "مستواك في الدورة: الأسئلة المتقنة والأسئلة المُجاب عنها ونقاط ضعفك.",
         "Am Ende siehst du deine Punktzahl und die Anzahl richtiger Antworten. Das Training vergleicht dein Ergebnis auch mit deinem Durchschnitt und kann eine persönliche Bestleistung markieren.": "في النهاية ترى نتيجتك وعدد الإجابات الصحيحة. كما يقارن التدريب نتيجتك بمتوسطك وقد يسجّل رقمًا شخصيًا قياسيًا.",
@@ -4640,6 +4634,10 @@
             "مستحق منذ %n يومًا",
             "مستحق منذ %n يوم"
         ],
-        "Noch nicht gestartet": "لم يبدأ بعد"
+        "Noch nicht gestartet": "لم يبدأ بعد",
+        "{passed} von {total} Pflichtprüfungen bestanden": "الاختبارات الإلزامية المجتازة: {passed} من {total}",
+        "Weiter zur Prüfung: {pool}": "المتابعة إلى الاختبار: {pool}",
+        "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.": "ترى هنا وضعك في المقرر. وإذا كان المقرر يمنح شهادة، فسترى أيضًا ما ينقصك للحصول عليها.",
+        "Dein aktueller Stand im Kurs.": "وضعك الحالي في المقرر."
     }
 }

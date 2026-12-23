@@ -121,7 +121,7 @@ describe('App.vue: the global gamification switch (GitHub #36)', () => {
 		api.personal = { onboarding_acknowledged: 'yes' }
 		const on = await mountApp('/dashboard')
 		expect(on.viewGuidePayload('view:dashboard').text).toMatch(/Daily Challenge, Streak/)
-		expect(on.viewGuidePayload('view:course-summary').text).toMatch(/Streaks, Badges/)
+		expect(on.viewGuidePayload('view:course-summary').text).toContain('was dir dafür noch fehlt')
 	})
 })
 
