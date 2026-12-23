@@ -232,6 +232,14 @@ async function checkPage(page, rec) {
 async function runAxe(page, rootSelector = null) {
 	const hasAxe = await page.evaluate(() => typeof window.axe === 'object').catch(() => false)
 	if (!hasAxe) await page.evaluate(AXE_SOURCE)
+	// A dialog that is still fading in is measured half transparent: wait for running transitions
+	// (endless animations such as a loading spinner excepted, and at most two seconds).
+	await page.evaluate(() => Promise.race([
+		Promise.allSettled(document.getAnimations()
+			.filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity)
+			.map((a) => a.finished)),
+		new Promise((resolve) => { setTimeout(resolve, 2000) }),
+	]).then(() => undefined))
 	const results = await page.evaluate(async (rootSelector) => {
 		// rootSelector: a dialog NcModal renders outside #app-content (C9b: archive, add pool)
 		const shown = rootSelector ? [...document.querySelectorAll(rootSelector)].find((el) => el.getClientRects().length) : null

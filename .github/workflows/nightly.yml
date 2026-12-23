@@ -232,6 +232,13 @@ jobs:
           # at the browser that matches the Playwright version from the lockfile.
           echo "PERSONA_CHROMIUM=$(node -p "require('@playwright/test').chromium.executablePath()")" >> "$GITHUB_ENV"
 
+      # The sweep reads QR codes (zbarimg) and printed certificates (pdfinfo, pdftoppm) on the runner;
+      # without them its certificate stations break off.
+      - name: Install QR and PDF tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zbar-tools poppler-utils
+
       # up (throwaway NC + seed) -> sweep -> report -> down; REF defaults to HEAD (with the bundle above).
       - name: persona-sweep/run.sh
         run: |
@@ -322,6 +329,13 @@ jobs:
       - name: Install WebKit for Playwright
         working-directory: app
         run: npx playwright install webkit
+
+      # The sweep reads QR codes (zbarimg) and printed certificates (pdfinfo, pdftoppm) on the runner;
+      # without them its certificate stations break off.
+      - name: Install QR and PDF tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends zbar-tools poppler-utils
 
       - name: persona-sweep/run.sh (phone)
         env:

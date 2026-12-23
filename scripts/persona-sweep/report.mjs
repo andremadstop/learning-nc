@@ -138,6 +138,11 @@ if (DEVICE !== 'desktop') {
 	const phoneFindings = stations.flatMap((s) => s.findings).filter((f) => f.kind.startsWith('mobile-') || f.kind === 'station-error' || (f.kind === 'detector' && /PHONE PROBE/.test(f.detail)))
 	const selfTest = stations.find((s) => s.phoneSelfTest)
 	if (!selfTest) { console.log('phone gate: the probe self-test did not run — the phone result is unproven'); process.exitCode = 1 }
-	if (phoneFindings.length) { console.log(`phone gate: ${phoneFindings.length} phone layout findings (${DEVICE}) — FAIL`); process.exitCode = 1 }
+	if (phoneFindings.length) {
+		const broken = phoneFindings.filter((f) => f.kind === 'station-error')
+		console.log(`phone gate: ${phoneFindings.length - broken.length} phone layout findings, ${broken.length} stations that broke off (${DEVICE}) — FAIL`)
+		for (const detail of new Set(phoneFindings.map((f) => `${f.kind}: ${f.detail}`))) console.log(`  ${detail.slice(0, 300)}`)
+		process.exitCode = 1
+	}
 	else if (selfTest) console.log(`phone gate: no phone layout findings (${DEVICE}), self-test: ${selfTest.phoneSelfTest}`)
 }
