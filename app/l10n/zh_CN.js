@@ -4488,6 +4488,8 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "选择由哪位学习伙伴陪伴你。你会立即看到它。要保留此选择，请点击“保存设置”。",
     "Sichtbar wegen Zertifizierung." : "因启用认证而可见。",
     "Fragen ({n})" : "题目（{n}）",
+    "Zertifikat gültig: {done} von {total}" : "证书有效：{done}/{total}",
+    "Abschlussstand öffnen" : "打开完成情况",
     "Prüfungsumfang" : "考试范围",
     "Werkzeuge auswählen" : "选择工具",
     "Angaben vorhanden" : "已填写资料",

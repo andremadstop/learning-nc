@@ -4488,6 +4488,8 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Який навчальний супутник має вас супроводжувати? Ви побачите його одразу. Щоб він залишився, натисніть «Зберегти налаштування».",
     "Sichtbar wegen Zertifizierung." : "Видно через сертифікацію.",
     "Fragen ({n})" : "Питання ({n})",
+    "Zertifikat gültig: {done} von {total}" : "Чинний сертифікат: {done} з {total}",
+    "Abschlussstand öffnen" : "Відкрити стан завершення",
     "Prüfungsumfang" : "Обсяг іспиту",
     "Werkzeuge auswählen" : "Вибрати інструменти",
     "Angaben vorhanden" : "Дані вказано",

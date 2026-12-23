@@ -1079,7 +1079,82 @@ class CourseService {
             }
         }
 
+        $this->addCertificateCounts($ownData);
+        $this->addCertificateCounts($enrolled, true);
+
         return ['own' => $ownData, 'enrolled' => $enrolled];
+    }
+
+    /**
+     * For the instructor's course card: how many learners of a certifying course hold a valid
+     * certificate. Counted like the coverage report (CertificateReportService::getCoverageReport():
+     * role student, never the owner; the newest certificate that is not revoked counts while it has
+     * not expired), but in two queries for the whole list and without reading any certificate's
+     * content. Best effort: without the figures the card shows none.
+     *
+     * @param list<array<string, mixed>> $courses
+     * @param bool $coInstructorOnly only courses the reader teaches (a learner never sees the figures)
+     */
+    private function addCertificateCounts(array &$courses, bool $coInstructorOnly = false): void {
+        $owners = [];
+        foreach ($courses as $course) {
+            if (!empty($course['cert_enabled']) && (!$coInstructorOnly || ($course['member_role'] ?? null) === 'instructor')) {
+                $owners[(int)$course['id']] = (string)$course['instructor_id'];
+            }
+        }
+        if ($owners === []) {
+            return;
+        }
+        try {
+            $learners = [];
+            $valid = [];
+            $now = time();
+            $userIds = [];
+            foreach (array_chunk(array_keys($owners), 999) as $ids) {
+                $qb = $this->db->getQueryBuilder();
+                $qb->select('course_id', 'user_id')
+                    ->from('learning_course_members')
+                    ->where($qb->expr()->in('course_id', $qb->createNamedParameter($ids, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))
+                    ->andWhere($qb->expr()->eq('role', $qb->createNamedParameter('student')));
+                $result = $qb->executeQuery();
+                while ($row = $result->fetch()) {
+                    if ((string)$row['user_id'] !== $owners[(int)$row['course_id']]) {
+                        $learners[(int)$row['course_id']][(string)$row['user_id']] = true;
+                        $userIds[(string)$row['user_id']] = true;
+                    }
+                }
+                $result->closeCursor();
+            }
+            // by learner as well: the table's index is (user_id, course_id)
+            foreach (array_chunk(array_map('strval', array_keys($userIds)), 999) as $ids) {
+                $qb = $this->db->getQueryBuilder();
+                $qb->select('course_id', 'user_id', 'expires_at')
+                    ->from('learning_certificates')
+                    ->where($qb->expr()->in('user_id', $qb->createNamedParameter($ids, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+                    ->andWhere($qb->expr()->eq('revoked', $qb->createNamedParameter(false, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_BOOL)))
+                    ->orderBy('issued_at', 'ASC')
+                    ->addOrderBy('id', 'ASC');
+                $result = $qb->executeQuery();
+                while ($row = $result->fetch()) {
+                    if (!isset($owners[(int)$row['course_id']])) {
+                        continue;
+                    }
+                    // the newest comes last and decides
+                    $valid[(int)$row['course_id']][(string)$row['user_id']] = $row['expires_at'] === null || (int)$row['expires_at'] >= $now;
+                }
+                $result->closeCursor();
+            }
+            foreach ($courses as &$course) {
+                $id = (int)$course['id'];
+                if (isset($owners[$id])) {
+                    $course['learner_count'] = count($learners[$id] ?? []);
+                    $course['certified_count'] = count(array_intersect_key(array_filter($valid[$id] ?? []), $learners[$id] ?? []));
+                }
+            }
+            unset($course);
+        } catch (\Throwable $e) {
+            \OCP\Server::get(\Psr\Log\LoggerInterface::class)->warning('Certificate counts for the course list failed: ' . $e->getMessage(), ['app' => 'learning']);
+        }
     }
 
     /**

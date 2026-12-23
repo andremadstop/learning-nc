@@ -4488,6 +4488,8 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Which learning companion should accompany you? You see it at once. To keep it, click “Save settings”.",
     "Sichtbar wegen Zertifizierung." : "Visible because of certification.",
     "Fragen ({n})" : "Questions ({n})",
+    "Zertifikat gültig: {done} von {total}" : "Valid certificate: {done} of {total}",
+    "Abschlussstand öffnen" : "Open completion status",
     "Prüfungsumfang" : "Exam scope",
     "Werkzeuge auswählen" : "Select tools",
     "Angaben vorhanden" : "Details entered",

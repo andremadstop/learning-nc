@@ -4576,6 +4576,8 @@
         "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.": "Какой помощник в обучении будет вас сопровождать? Вы увидите его сразу. Чтобы он остался, нажмите «Сохранить настройки».",
         "Sichtbar wegen Zertifizierung.": "Видно из-за сертификации.",
         "Fragen ({n})": "Вопросы ({n})",
+        "Zertifikat gültig: {done} von {total}": "Действующий сертификат: {done} из {total}",
+        "Abschlussstand öffnen": "Открыть статус завершения",
         "Prüfungsumfang": "Объём экзамена",
         "Werkzeuge auswählen": "Выбрать инструменты",
         "Angaben vorhanden": "Данные указаны",

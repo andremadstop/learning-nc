@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **The course card shows who is done.** For courses with certification, instructors see how many
+  learners hold a valid certificate ("Valid certificate: 3 of 12"). A click opens the completion
+  status, which lists who is still missing.
+
 ### Fixed
 - Course rules now link straight to each visible section. The tool list folds up and shows how many tools are active.
 - In personal settings, the learning profile folds up to bring AI consent and calendar sync closer. Links to the profile open it for editing.

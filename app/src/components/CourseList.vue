@@ -69,6 +69,14 @@
 							<span class="meta-item">
 								{{ t('learning', '{n} members', { n: course.member_count || 0 }) }}
 							</span>
+							<button v-if="showsCertificates(course)"
+								type="button"
+								class="course-certificates"
+								data-test="course-certificates"
+								:title="t('learning', 'Abschlussstand öffnen')"
+								@click.stop="$emit('selectCourse', course, 'summary')">
+								{{ t('learning', 'Zertifikat gültig: {done} von {total}', { done: course.certified_count, total: course.learner_count }) }}
+							</button>
 						</div>
 					</div>
 				</div>
@@ -109,6 +117,14 @@
 							<span v-if="isNoticeCourse(course) && course.next_due_at" class="meta-item" data-test="notice-next-due">
 								{{ t('learning', 'Fällig am {date}', { date: formatNoticeDate(course.next_due_at, course.notice_timezone) }) }}
 							</span>
+							<button v-if="showsCertificates(course)"
+								type="button"
+								class="course-certificates"
+								data-test="course-certificates"
+								:title="t('learning', 'Abschlussstand öffnen')"
+								@click.stop="$emit('selectCourse', course, 'summary')">
+								{{ t('learning', 'Zertifikat gültig: {done} von {total}', { done: course.certified_count, total: course.learner_count }) }}
+							</button>
 						</div>
 					</div>
 				</div>
@@ -462,6 +478,11 @@ export default {
 	},
 
 	methods: {
+		// The server sends the figures only for certifying courses the reader teaches. The student
+		// view has no page behind them.
+		showsCertificates(course) {
+			return !this.studentViewActive && Number(course.learner_count) > 0
+		},
 		isNoticeCourse,
 		noticeStatusLabel,
 		formatNoticeDate,
@@ -919,7 +940,9 @@ export default {
 
 .course-meta {
 	display: flex;
-	gap: 16px;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 16px;
 	margin-top: auto;
 	padding-top: 8px;
 	border-top: 1px solid var(--color-border);
@@ -930,6 +953,25 @@ export default {
 	font-weight: 500;
 	color: var(--color-text-maxcontrast);
 	letter-spacing: 0.3px;
+}
+
+/* the way to who is still missing, right from the card */
+.course-card .course-certificates {
+	min-height: 32px;
+	margin: 0;
+	padding: 4px 12px;
+	border: 1px solid var(--color-primary-element);
+	border-radius: var(--border-radius-pill, 999px);
+	background: transparent;
+	color: var(--color-primary-element);
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.course-card .course-certificates:hover {
+	background: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
 }
 
 /* Modal styles */

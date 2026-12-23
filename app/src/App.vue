@@ -2102,12 +2102,15 @@ export default {
     },
 
     // --- Courses methods ---
-    selectCourse(course) {
+    selectCourse(course, tab = 'lernraum') {
       this.selectedCourse = course;
       this.selectedStudent = null;
       useOptionalCourseStore()?.setCourse(course?.id || null);
       if (course?.id) {
-        this.pushAppRoute(this.courseRouteLocation(course.id, 'lernraum'));
+        const location = this.courseRouteLocation(course.id, tab);
+        // The card's certificate figures lead to the list of who is missing, not to the top of
+        // the report above it.
+        this.pushAppRoute(tab === 'summary' ? { ...location, hash: '#cert-coverage' } : location);
       }
     },
     selectStudent(studentInfo) {

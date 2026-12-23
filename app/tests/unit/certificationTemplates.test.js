@@ -55,13 +55,14 @@ async function flush() {
 	}
 }
 
-function mount(component, props) {
+function mount(component, props, route = undefined) {
 	host = document.createElement('div')
 	document.body.appendChild(host)
 	let vm = null
 	app = createApp({ render: () => h(component, { ...props, ref: (r) => { vm = r } }) })
 	app.config.globalProperties.t = globalThis.t
 	app.config.globalProperties.n = globalThis.n
+	app.config.globalProperties.$route = route
 	app.config.warnHandler = () => {}
 	app.mount(host)
 	return () => vm
@@ -247,5 +248,30 @@ describe('ExamMode template — setup cards (GitHub #35)', () => {
 
 		const button = host.querySelector('.preset-card button')
 		expect(button.getAttribute('disabled')).not.toBeNull()
+	})
+})
+
+describe('CourseTabTeilnehmer: coming from the figures on the course card', () => {
+	const open = async (hash) => {
+		axios.get.mockResolvedValue({ data: { rows: [], signing_available: true } })
+		const vm = mount(CourseTabTeilnehmer, { courseId: 7, activeTab: 'summary', userRole: 'instructor', actsAsInstructor: true, course: { ...certCourse, is_instructor: true }, members: [] }, { hash })
+		await flush()
+		await new Promise((resolve) => setTimeout(resolve, 0))
+		return vm
+	}
+
+	it('goes to the list of learners, but only then', async () => {
+		const scroll = vi.fn()
+		window.HTMLElement.prototype.scrollIntoView = scroll
+		await open('#cert-coverage')
+		expect(scroll).toHaveBeenCalledTimes(1)
+		expect(document.activeElement.id).toBe('cert-coverage')
+
+		app.unmount()
+		host.remove()
+		scroll.mockClear()
+		await open('')
+		expect(host.querySelector('#cert-coverage')).not.toBeNull()
+		expect(scroll).not.toHaveBeenCalled()
 	})
 })

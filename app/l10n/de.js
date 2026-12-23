@@ -4488,6 +4488,8 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.",
     "Sichtbar wegen Zertifizierung." : "Sichtbar wegen Zertifizierung.",
     "Fragen ({n})" : "Fragen ({n})",
+    "Zertifikat gültig: {done} von {total}" : "Zertifikat gültig: {done} von {total}",
+    "Abschlussstand öffnen" : "Abschlussstand öffnen",
     "Prüfungsumfang" : "Prüfungsumfang",
     "Werkzeuge auswählen" : "Werkzeuge auswählen",
     "Angaben vorhanden" : "Angaben vorhanden",

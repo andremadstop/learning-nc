@@ -543,7 +543,9 @@ export default {
 			}
 		},
 		$route(route) {
-			if (route && Number(route.params?.id || 0) === Number(this.courseId || 0)) {
+			// Before the course is loaded nobody is an instructor yet: judged now, a card's link to
+			// an instructor area looked hidden. fetchCourseDetail() reads the address when it is done.
+			if (this.course && route && Number(route.params?.id || 0) === Number(this.courseId || 0)) {
 				// GitHub #82: an address change is a link; a hidden area it names gets a note
 				this.syncCurrentTabFromRoute(route.params?.tab || '', true)
 			}
