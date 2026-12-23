@@ -604,7 +604,7 @@
 				<!-- Lückencheck B2: every enrolled learner, also those who never passed (members, not certificates). -->
 				<div class="cert-coverage">
 					<div class="cert-report-header">
-						<h5 class="cert-coverage-title">{{ t('learning', 'Abdeckung: alle eingeschriebenen Lernenden') }}</h5>
+						<h5 id="cert-coverage" ref="coverageHeading" class="cert-coverage-title" tabindex="-1">{{ t('learning', 'Abdeckung: alle eingeschriebenen Lernenden') }}</h5>
 						<NcButton variant="tertiary" size="small" class="cert-coverage-csv" @click="exportCoverageCsv">
 							{{ t('learning', 'Abdeckung aller Lernenden als CSV') }}
 						</NcButton>
@@ -993,11 +993,25 @@ export default {
 			if (tab === 'weak-questions' && this.isInstructor) {
 				this.fetchWeakQuestions()
 			}
+			const loading = []
 			if (tab === 'summary' && this.showCertReport && this.certRows.length === 0) {
-				this.fetchCertReport()
+				loading.push(this.fetchCertReport())
 			}
 			if (tab === 'summary' && this.showCertReport && !this.coverageLoaded) {
-				this.fetchCoverage()
+				loading.push(this.fetchCoverage())
+			}
+			if (loading.length > 0 && this.$route?.hash === '#cert-coverage') {
+				this.showCoverageAfter(loading)
+			}
+		},
+		// From the course card: go to the list of learners once both lists have their height.
+		async showCoverageAfter(loading) {
+			await Promise.all(loading)
+			await this.$nextTick()
+			const heading = this.$refs.coverageHeading
+			if (heading) {
+				heading.focus({ preventScroll: true })
+				heading.scrollIntoView({ block: 'start' })
 			}
 		},
 		selectSubTab(tabId) {
@@ -1854,7 +1868,7 @@ td.mastery-low { background: var(--color-error); color: var(--color-error-text, 
 .cert-report-table .cert-expired-tag { color: var(--color-error-text, var(--color-error)); font-weight: 600; }
 .cert-report-empty { margin-top: 12px; color: var(--color-text-maxcontrast); font-size: 13px; }
 .cert-coverage { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--color-border); }
-.cert-coverage-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-main-text); }
+.cert-coverage-title { scroll-margin-block-start: 16px; margin: 0; font-size: 14px; font-weight: 700; color: var(--color-main-text); }
 .cert-filter select { padding: 6px 8px; border: 1px solid var(--color-border-maxcontrast); border-radius: 8px; background: var(--color-main-background); color: var(--color-main-text); }
 .cert-coverage-status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; border: 1px solid var(--color-border-dark, var(--color-border)); color: var(--color-main-text); background: transparent; }
 .cert-coverage-status--current { color: var(--color-success-text, var(--color-main-text)); border-color: var(--color-success); }

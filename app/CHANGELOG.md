@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **The course card shows who is done.** For courses with certification, instructors see how many
+  learners hold a valid certificate ("Valid certificate: 3 of 12"). A click opens the completion
+  status, which lists who is still missing.
+
 ### Fixed
 - **The exam starts at its question.** Clock, attempt and progress share one line, and a started exam
   scrolls to them; on a desktop the first question was below the screen while the time was running.

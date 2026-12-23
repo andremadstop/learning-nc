@@ -4488,5 +4488,7 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Який навчальний супутник має вас супроводжувати? Ви побачите його одразу. Щоб він залишився, натисніть «Зберегти налаштування».",
     "Sichtbar wegen Zertifizierung." : "Видно через сертифікацію.",
     "Fragen ({n})" : "Питання ({n})",
+    "Zertifikat gültig: {done} von {total}" : "Чинний сертифікат: {done} з {total}",
+    "Abschlussstand öffnen" : "Відкрити стан завершення",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

@@ -4488,5 +4488,7 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Quel compagnon d’apprentissage doit vous accompagner ? Vous le voyez immédiatement. Pour le conserver, cliquez sur « Enregistrer les paramètres ».",
     "Sichtbar wegen Zertifizierung." : "Visible en raison de la certification.",
     "Fragen ({n})" : "Questions ({n})",
+    "Zertifikat gültig: {done} von {total}" : "Certificat valide : {done} sur {total}",
+    "Abschlussstand öffnen" : "Ouvrir l’état d’achèvement",
 },
 "nplurals=2; plural=(n > 1);");

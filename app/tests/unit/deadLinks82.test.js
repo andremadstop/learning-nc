@@ -274,6 +274,19 @@ describe('CourseDetail: a link to a course area this person does not have (GitHu
 		detail = detailRef.value
 	}
 
+	it('an instructor coming from the course card lands on the completion status without a note', async () => {
+		// the card opens the course first and changes the address right after, before the answer
+		const answer = deferred()
+		api.courseQueue = [answer]
+		await mountAt('/courses/5')
+		await app.config.globalProperties.$router.push('/courses/5/summary')
+		await flush()
+		answer.resolve({ data: { ...api.course, is_instructor: true } })
+		await flush()
+		expect(detail.currentTab).toBe('summary')
+		expect(tabNote(host)).toBeNull()
+	})
+
 	it('a learner opening the instructors\' requests (ticket_created) is told why they see the feed', async () => {
 		await mountAt('/courses/5/requests')
 		expect(detail.currentTab).toBe('feed')

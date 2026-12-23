@@ -4641,6 +4641,8 @@
         "Einstellungen speichern": "حفظ الإعدادات",
         "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.": "أي رفيق تعلم تريد أن يرافقك؟ ستراه فورًا. للاحتفاظ به، انقر على «حفظ الإعدادات».",
         "Sichtbar wegen Zertifizierung.": "ظاهر بسبب إصدار الشهادات.",
-        "Fragen ({n})": "الأسئلة ({n})"
+        "Fragen ({n})": "الأسئلة ({n})",
+        "Zertifikat gültig: {done} von {total}": "شهادة سارية: {done} من {total}",
+        "Abschlussstand öffnen": "فتح حالة الإكمال"
     }
 }
