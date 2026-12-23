@@ -101,7 +101,8 @@ Made by [André Stiebitz](https://souverain-systems.de), who runs Stiebitz Souve
 - **Compliance reports** — organization-wide completion overview for audits and works agreements
 - **Mandatory training & recertification** — assign required courses, track certificate expiry, and automate recertification reminders
 - **Required content with read confirmation** — learners confirm each required document (again at every renewal if you want, and again when the file changes); the exam can wait until they have
-- **Coverage** — every enrolled learner with status (current, renewal open, overdue, never passed), required pools passed and documents confirmed
+- **Completion at a glance** — the course card shows instructors how many learners hold a valid certificate
+- **Coverage** — every enrolled learner with status (current, renewal open, expired, overdue, no certificate), required pools passed and documents confirmed
 - **Certificate design per course** — organisation name, a logo from the administrator's logo library, introduction text, stamp and signature; validity in days, months or years
 - **Tamper-proof audit trail** — every issuance, revocation, and completion is logged
 
@@ -255,8 +256,8 @@ Contributions are welcome! Whether it's bug reports, feature ideas, translations
 - [TESTING.md](TESTING.md) — the test pyramid, what CI runs and when, how to run each gate locally
 - [SECURITY.md](SECURITY.md) — how to report a vulnerability privately; please not as a public issue
 
-The interface ships in six languages — German (source), English, French, Russian, Arabic and
-Ukrainian. The codebase and documentation are in English.
+The interface ships in seven languages — German (source), English, French, Russian, Arabic,
+Ukrainian and Simplified Chinese. The codebase and documentation are in English.
 
 **None of the translations have been reviewed by a native speaker.** They were produced with
 machine assistance from the German source, and that includes English. Corrections are the most

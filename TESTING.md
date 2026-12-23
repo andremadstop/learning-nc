@@ -67,14 +67,14 @@ npm --prefix app run build                         # production bundle
 
 `gate-container.sh` runs a pinned `nextcloud:33` image (by digest) and installs PHP dependencies from the versioned `composer.lock`. PHPUnit runs with `--fail-on-skipped --fail-on-incomplete`, because a skipped test is a check that never ran. The last output line is always `GATE-RESULT phpstan=<ok|fail> phpunit=<ok|fail>`.
 
-The interface is translated into six languages (de, en, fr, ru, ar, uk). `check-i18n-parity.sh` runs seven checks:
+The interface is translated into seven languages (de, en, fr, ru, ar, uk, zh_CN). `check-i18n-parity.sh` runs seven checks:
 
 1. Every language has the same keys.
 2. `l10n/<lang>.js` matches `l10n/<lang>.json`.
 3. Placeholders and script are correct for each language.
 4. Every string the source code uses exists in the catalogue (source → catalogue).
 5. The VirtuProf catalogue (`src/l10n/virtuprof-strings.js`) is up to date.
-6. The consent texts are complete in all six languages and name the recipient.
+6. The consent texts are complete in all seven languages and name the recipient.
 7. No translation is simply the English text (`check-i18n-untranslated.py`), apart from product names, abbreviations and French cognates. The keys that were untranslated when this check came in are listed in `scripts/i18n-untranslated-baseline.json`; that list may only shrink.
 
 The first three compare the language files with each other. The fourth checks the source code against the catalogue: a string missing from every language looks consistent to the first three checks.

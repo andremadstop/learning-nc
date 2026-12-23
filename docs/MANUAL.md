@@ -351,7 +351,8 @@ is only as good as this field.
 Typing 200 questions through the form is not realistic. Three routes need neither server
 access nor an AI provider:
 
-- **Starter pools** — **Pools** tab → **Add starter pool** (instructors). Imports one of the bundled
+- **Starter pools** — **Pools** tab → **Add starter pool** (instructors; on a phone under
+  **More actions**, like **Generate questions** and **Import pools**). Imports one of the bundled
   English sample pools (CompTIA A+, Network+, Security+, Cisco CCNA, AWS Cloud
   Practitioner basics; 20–30 questions each) as a new pool you own. Useful for trying
   the app; not company content.
@@ -903,6 +904,11 @@ receive a certificate in it**, also not through the student view. Under
 **Participants → Completion & certificate** you see who passed without receiving a
 certificate, and whether certificates can be signed at all.
 
+The course card in **Courses** shows instructors the same at a glance: **Valid certificate:
+3 of 12** counts the learners who hold a valid certificate now. A click opens
+**Completion & certificate**, which lists who is still missing. The line appears only in
+courses with certification and at least one learner, and not in the student view.
+
 **Before this works, generate the issuer key once.** A Nextcloud administrator clicks
 **Generate signing key** in the warning banner under **Settings → Administration →
 Learning**, or runs:
@@ -1160,7 +1166,7 @@ Two independent language layers exist — this distinction matters:
 | Layer | What it covers | Where it lives |
 |-------|----------------|----------------|
 | **Interface language** | buttons, labels, menus | `app/l10n/<lang>.json` + `.js` |
-| **Content language** | optional parallel translations *of your questions* | database, `de`, `en`, `fr`, `ru`, `ar`, `uk` |
+| **Content language** | optional parallel translations *of your questions* | database, `de`, `en`, `fr`, `ru`, `ar`, `uk`, `zh` |
 
 **You can write questions in any language, including Ukrainian, right now.** The content
 language layer is only for maintaining *parallel translations* of the same question. A
@@ -1224,10 +1230,12 @@ python3 scripts/l10n_js_sync.py
    ```
 5. Generate and verify as above.
 
-The check runs five gates: every language has exactly the same key set as `de.json`; each
+The check runs seven gates. The first five: every language has exactly the same key set as `de.json`; each
 `.js` matches its `.json`; every value carries the same placeholders as its German source;
 every translatable literal in the source code actually exists in the catalogue; and the
-VirtuProf catalogue matches what `l10n/*.json` says it should be.
+VirtuProf catalogue matches what `l10n/*.json` says it should be. Gate 6 checks that the AI
+consent texts are complete in every language, gate 7 that no translation is simply the
+English text.
 
 Gate 4 exists because gates 1–3 compare the language files only against each other — a
 string missing from all of them passes all three and then renders in German everywhere.
