@@ -107,6 +107,12 @@ final class PracticeAttemptsNotCountedTest extends TestCase {
         }
     }
 
+    /** 79.6 % was rounded to 80 % and earned the badge for 80 %. */
+    public function testAResultJustBelowTheMarkEarnsNoBadge(): void {
+        $awarded = $this->awardedSessionBadges(['total_questions' => 49, 'correct_answers' => 39] + self::FAST_PERFECT_EXAM);
+        $this->assertNotContains('quick_thinker', $awarded);
+    }
+
     /** @return array<string, array{string}> */
     public static function practiceKinds(): array {
         return ['course practice exam' => ['practice'], 'pool practice run' => ['pool_practice']];

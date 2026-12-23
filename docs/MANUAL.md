@@ -508,9 +508,9 @@ free-text question (the first answer, or `answer`, is the model answer) and `pbq
 interactive one. For a choice question, several answers marked correct always make it
 multiple choice, even under `"type": "single"`; `"type": "multi"` stays multiple choice
 with a single correct answer too (an export writes it that way). Without a type, one
-correct answer makes it single choice. If the file names no correct answer at all, the
-first answer is set as correct and the import report shows a warning — check those
-questions.
+correct answer makes it single choice. A choice question that names no correct answer at all
+is skipped with the reason in the import report; the rest of the file is imported. Mark the
+answer in the file and import that question again.
 
 Valid types are `single`, `multi`, `open` and `pbq`, in any letter case; the old names
 `true_false` and `multiple` are read as `single` and `multi`. Any other type (also in `_meta.default_question_type`)
@@ -924,8 +924,19 @@ verification checks, in order: signature → issuer key status → claim binding
 → expiry. All of them must pass. No personal data beyond what is on the certificate is
 exposed on the verification page.
 
-Certificates can be revoked by the course owner; a revoked certificate verifies as
+Certificates can be revoked by the course's instructors; a revoked certificate verifies as
 withdrawn rather than valid.
+
+**A course with valid certificates cannot be deleted**, because nobody in the course could
+revoke them any more. The dialog says how many are valid and offers to archive the course.
+Revoked and expired certificates do not count. For a course that was deleted earlier, the
+server administrator revokes a certificate by the ID printed on it:
+
+```bash
+sudo -u www-data php occ learning:cert:revoke <certificate ID>
+```
+
+The revocation is written to the audit trail like any other, with `occ` as the actor.
 
 ---
 
@@ -1083,9 +1094,15 @@ All commands run as the web server user, from the Nextcloud root:
 | `learning:merge-course <src> <dst>` | merge one course into another |
 | `learning:import-vault <path>` | import a Markdown document tree for the AI tutor |
 | `learning:cert:init-issuer` | generate the certificate signing key (run once) |
+| `learning:cert:revoke <certificate ID>` | revoke a certificate, also when its course was deleted (3) |
+| `learning:snapshots:clean` | list deleted accounts that course summaries and course archives still name; `--apply` removes them |
 | `learning:audit:verify` | verify audit chain integrity |
 | `learning:notices:verify <id>` | check one notice against the audit chain and its stored document copies (4.1) |
 | `learning:uninstall` | remove all Learning data from the database |
+
+`learning:snapshots:clean` is only needed once, for accounts deleted before the version that
+removes them on its own. Read the list before you pass `--apply`: while an LDAP directory does
+not answer, its accounts can look deleted.
 
 `learning:uninstall` is a **dry run unless you pass `--execute`**. Run it without the flag
 first and read what it reports.
@@ -1277,7 +1294,7 @@ the reasons listed under the result. Common causes: the file contains several po
 **Import pools** in the **Pools** tab, see
 [Importing whole pools in the Pools tab](#importing-whole-pools-in-the-pools-tab)), a correct-answer number that counts from 1 under `answer`/`correct` (those count
 from 0; use `correct_number` for 1-based), or a marker that names no answer. Questions
-without any correct marker are imported with the first answer as correct and a warning.
+without any correct marker are skipped and listed.
 See [Importing CSV or JSON in the interface](#importing-csv-or-json-in-the-interface).
 
 **The assistant answers in the wrong language.** It follows the language you write in. If

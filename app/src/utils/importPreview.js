@@ -95,7 +95,7 @@ export const importMessages = {
 	openNeedsAnswer: (num) => t('learning', 'Item {num}: Open question needs at least 1 answer', { num }, undefined, RAW),
 	needTwoAnswers: (num) => t('learning', 'Item {num}: Need at least 2 answers', { num }, undefined, RAW),
 	truncatedAnswers: (num) => t('learning', 'Item {num}: Truncated to 8 answers', { num }, undefined, RAW),
-	defaultedFirst: (num) => t('learning', 'Item {num}: No correct answer marked — defaulted to first answer', { num }, undefined, RAW),
+	noCorrectMarked: (num) => t('learning', 'Item {num}: No correct answer marked — question skipped', { num }, undefined, RAW),
 	pbqMissingText: (num) => t('learning', 'PBQ #{num}: missing question_text', { num }, undefined, RAW),
 	pbqInvalidSubtype: (num, subtype) => t('learning', 'PBQ #{num}: invalid subtype \'{subtype}\'', { num, subtype }, undefined, RAW),
 	pbqConfigNotObject: (num) => t('learning', 'PBQ #{num}: pbq_config must be an object', { num }, undefined, RAW),
@@ -756,11 +756,10 @@ export function analyzeJsonImport(text) {
 			answers = answers.slice(0, MAX_ANSWERS)
 			warn(importMessages.truncatedAnswers(num))
 		}
-		let correct = answers.filter((a) => a.isCorrect).length
+		const correct = answers.filter((a) => a.isCorrect).length
 		if (correct === 0) {
-			answers[0].isCorrect = true
-			correct = 1
-			warn(importMessages.defaultedFirst(num))
+			fail(importMessages.noCorrectMarked(num))
+			return
 		}
 		// An explicit multi stays multi with one correct answer.
 		entry.kind = correct > 1 || item.type === 'multi' ? 'multi' : 'single'

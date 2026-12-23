@@ -134,8 +134,8 @@ class NoteGeneratorService {
             'tags' => ['#schwach', '#lernbot'],
         ];
 
-        // 9. Write via LernbotFileService (NOTE-04: overwrites if exists)
-        $this->fileService->writeNote($userId, self::SUBFOLDER, $filename, $bodyMarkdown, $meta);
+        // 9. Write via LernbotFileService (NOTE-04: replaces the note; one the learner changed is kept)
+        $this->fileService->writeNote($userId, self::SUBFOLDER, $filename, $bodyMarkdown, $meta, true);
 
         $path = '/Learning/' . self::SUBFOLDER . '/' . $filename;
 

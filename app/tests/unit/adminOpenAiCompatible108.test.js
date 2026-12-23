@@ -25,7 +25,7 @@ import axios from '@nextcloud/axios'
 import AdminSettings from '../../src/components/AdminSettings.vue'
 
 function createInstance() {
-	const instance = { ...AdminSettings.data(), $emit: vi.fn() }
+	const instance = { ...AdminSettings.data(), settingsLoaded: true, $emit: vi.fn() }
 	for (const [name, fn] of Object.entries(AdminSettings.methods)) {
 		instance[name] = fn.bind(instance)
 	}

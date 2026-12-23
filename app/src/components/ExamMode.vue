@@ -779,7 +779,8 @@ export default {
       if (!this.resultsData || !this.resultsData.total_questions) {
         return 0;
       }
-      return Math.round((this.resultsData.correct_answers / this.resultsData.total_questions) * this.examMaxScore);
+      // Rounded down, like the percentage: a score just below the mark must not read as reached.
+      return Math.floor(this.resultsData.correct_answers * this.examMaxScore / this.resultsData.total_questions);
     },
     passedExam() {
       // Practice exams: the server decides, against the threshold stored when the attempt started.
@@ -806,7 +807,7 @@ export default {
     // for the legacy 720/900 scale. Normally the server's judgement from the certification block —
     // also when the certificate check itself failed, since the course is known to certify. When
     // the block carries no judgement but the course certifies, the same rule is applied here
-    // (rounded like CertificationTrigger), so a certifying course never shows 720/900.
+    // (rounded down like ExamScore::percent() on the server), so a certifying course never shows 720/900.
     coursePassMark() {
       if (this.isPracticeResult || !this.resultsData) return null
       const c = this.certification
@@ -816,7 +817,7 @@ export default {
       const rule = this.certificationRule
       if (!rule) return null
       const total = Number(this.resultsData.total_questions) || 0
-      const score = total > 0 ? Math.round((Number(this.resultsData.correct_answers) || 0) * 100 / total) : 0
+      const score = total > 0 ? Math.floor((Number(this.resultsData.correct_answers) || 0) * 100 / total) : 0
       return { threshold: rule.passPercent, passed: total > 0 && score >= rule.passPercent }
     },
     coursePassMarkApplies() {

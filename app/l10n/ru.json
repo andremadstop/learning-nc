@@ -3130,14 +3130,14 @@
         "Item {num}: Open question needs at least 1 answer": "Элемент {num}: открытому вопросу нужен хотя бы 1 ответ",
         "Item {num}: Need at least 2 answers": "Элемент {num}: нужно не менее 2 ответов",
         "Item {num}: Truncated to 8 answers": "Элемент {num}: сокращено до 8 ответов",
-        "Item {num}: No correct answer marked — defaulted to first answer": "Элемент {num}: правильный ответ не отмечен — выбран первый ответ",
+        "Item {num}: No correct answer marked — question skipped": "Элемент {num}: правильный ответ не отмечен — вопрос пропущен",
         "PBQ #{num}: missing question_text": "PBQ #{num}: отсутствует question_text",
         "PBQ #{num}: invalid subtype '{subtype}'": "PBQ #{num}: недопустимый подтип '{subtype}'",
         "PBQ #{num}: pbq_config must be an object": "PBQ #{num}: pbq_config должен быть объектом",
         "Item %s: Answers must be a list": "Элемент %s: ответы должны быть списком",
         "Item %s: Missing question text": "Элемент %s: отсутствует текст вопроса",
         "Item %s: Need at least 2 answers": "Элемент %s: нужно не менее 2 ответов",
-        "Item %s: No correct answer marked — defaulted to first answer": "Элемент %s: правильный ответ не отмечен — выбран первый ответ",
+        "Item %s: No correct answer marked — question skipped": "Элемент %s: правильный ответ не отмечен — вопрос пропущен",
         "Item %s: Not a valid object": "Элемент %s: недопустимый объект",
         "Item %s: Open question needs at least 1 answer": "Элемент %s: открытому вопросу нужен хотя бы 1 ответ",
         "Item %s: Question text truncated to 5000 chars": "Элемент %s: текст вопроса сокращён до 5000 символов",
@@ -4584,6 +4584,14 @@
         "Noch keine Angaben": "Данных пока нет",
         "Weitere Aktionen": "Другие действия",
         "Lernprofil ansehen und bearbeiten": "Просмотреть и изменить ваш учебный профиль",
-        "Noch nicht gespeichert": "Ещё не сохранено"
+        "Noch nicht gespeichert": "Ещё не сохранено",
+        "Die Einstellungen konnten nicht geladen werden. Damit nichts überschrieben wird, kannst du sie gerade nicht ändern.": "Не удалось загрузить настройки. Чтобы ничего не перезаписать, сейчас их нельзя изменить.",
+        "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren.": "Без курса его преподаватели больше не смогут отозвать сертификат. Вместо этого курс можно архивировать.",
+        "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben.": "Без курса его преподаватели больше не смогут отозвать сертификат. Курс уже в архиве и может там остаться.",
+        "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._": [
+            "Этот курс нельзя удалить: %n выданный в нём сертификат ещё действителен.",
+            "Этот курс нельзя удалить: %n выданных в нём сертификата ещё действительны.",
+            "Этот курс нельзя удалить: %n выданных в нём сертификатов ещё действительны."
+        ]
     }
 }

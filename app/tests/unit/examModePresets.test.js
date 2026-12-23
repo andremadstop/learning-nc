@@ -168,11 +168,11 @@ describe('ExamMode result — course pass mark instead of 720/900', () => {
 		expect(vm.passedExam).toBe(false)
 	})
 
-	it('rounds like the server (CertificationTrigger): 149/200 = 74.5 % passes 75 %', () => {
+	it('rounds like the server (CertificationTrigger): 149/200 = 74.5 % does not pass 75 %', () => {
 		const vm = createInstance({ courseCertification: { passPercent: 75, countsForCertificate: true } })
-		vm.resultsData = { total_questions: 200, correct_answers: 149, score_percentage: 74.5 }
+		vm.resultsData = { total_questions: 200, correct_answers: 149, score_percentage: 74 }
 
-		expect(vm.passedExam).toBe(true)
+		expect(vm.passedExam).toBe(false)
 	})
 
 	it('prefers the server judgement when the block has one', () => {

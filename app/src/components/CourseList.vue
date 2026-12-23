@@ -272,8 +272,26 @@
 		<NcModal v-if="showDeleteModal" @close="showDeleteModal = false" @closing="showDeleteModal = false" size="small">
 			<div class="modal-content">
 				<h3>{{ t('learning', 'Delete Course') }}</h3>
-				<p>{{ t('learning', 'Are you sure you want to delete "{title}"? This action cannot be undone.', { title: deletingCourse ? deletingCourse.title : '' }) }}</p>
-				<div class="modal-actions">
+				<!-- The server refuses while certificates are valid: without the course its
+					instructors could no longer withdraw one. Archiving keeps the course and is offered instead. -->
+				<div v-if="deleteBlockedBy > 0" role="alert" data-test="delete-blocked">
+					<p>{{ n('learning', 'Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig.', 'Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig.', deleteBlockedBy) }}</p>
+					<p v-if="deletingCourse && deletingCourse.status === 'active'">{{ t('learning', 'Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren.') }}</p>
+					<p v-else>{{ t('learning', 'Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben.') }}</p>
+				</div>
+				<p v-else>{{ t('learning', 'Are you sure you want to delete "{title}"? This action cannot be undone.', { title: deletingCourse ? deletingCourse.title : '' }) }}</p>
+				<div v-if="deleteBlockedBy > 0" class="modal-actions">
+					<NcButton variant="tertiary" @click="showDeleteModal = false">
+						{{ t('learning', 'Close') }}
+					</NcButton>
+					<NcButton v-if="deletingCourse && deletingCourse.status === 'active'"
+						variant="primary"
+						data-test="delete-archive-instead"
+						@click="archiveInsteadOfDelete">
+						{{ t('learning', 'Archive') }}
+					</NcButton>
+				</div>
+				<div v-else class="modal-actions">
 					<NcButton variant="tertiary"
 						:disabled="saving"
 						@click="showDeleteModal = false">
@@ -399,6 +417,8 @@ export default {
 			showDeleteModal: false,
 			editingCourse: null,
 			deletingCourse: null,
+			// valid certificates that keep the course from being deleted (server answer 409)
+			deleteBlockedBy: 0,
 			// GitHub #99: the archive confirmation
 			archivingCourse: null,
 			archiveDontShowAgain: false,
@@ -721,7 +741,15 @@ export default {
 
 		confirmDeleteCourse(course) {
 			this.deletingCourse = course
+			this.deleteBlockedBy = 0
 			this.showDeleteModal = true
+		},
+
+		async archiveInsteadOfDelete() {
+			const course = this.deletingCourse
+			this.showDeleteModal = false
+			this.deletingCourse = null
+			await this.toggleStatus(course)
 		},
 
 		async deleteCourse() {
@@ -738,6 +766,10 @@ export default {
 				this.deletingCourse = null
 				await this.fetchCourses()
 			} catch (err) {
+				if (err?.response?.status === 409 && err.response.data?.error === 'valid_certificates') {
+					this.deleteBlockedBy = Number(err.response.data.certificates) || 1
+					return
+				}
 				console.error('Failed to delete course:', err)
 				this.error = t('learning', 'Failed to delete course.')
 			} finally {

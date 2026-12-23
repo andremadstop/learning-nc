@@ -327,6 +327,8 @@ final class FakeDbConnection implements IDBConnection {
     public int $commitCalls = 0;
     public int $rollBackCalls = 0;
     private bool $inTx = false;
+    /** thrown by every raw executeStatement() */
+    public ?\Throwable $statementFailure = null;
 
     public function __construct(array $queuedBuilders = [], array $rawResults = []) {
         $this->queuedBuilders = $queuedBuilders;
@@ -345,6 +347,9 @@ final class FakeDbConnection implements IDBConnection {
     }
 
     public function executeStatement(string $sql, array $params = []): int {
+        if ($this->statementFailure !== null) {
+            throw $this->statementFailure;
+        }
         $this->executedStatements[] = ['sql' => $sql, 'params' => $params];
         return 1;
     }

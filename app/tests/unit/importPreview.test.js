@@ -131,9 +131,11 @@ describe('importPreview: answers as strings / options, correct answer on the que
 		expect(r.items[0].answerCount).toBe(0)
 	})
 
-	it('a boolean on the question names no answer: the first answer is defaulted with a warning', () => {
-		const r = ok(run([{ text: 'Q?', options: ['a', 'b'], correct: true }]), 1)
-		expect(r.warnings).toEqual(['Item 1: No correct answer marked — defaulted to first answer'])
+	it('a boolean on the question names no answer: the question is skipped, no answer is guessed', () => {
+		const r = run([{ text: 'Q?', options: ['a', 'b'], correct: true }, { text: 'Fine', options: ['a', 'b'], answer: 1 }])
+		ok(r, 1)
+		expect(r.errors).toEqual(['Item 1: No correct answer marked — question skipped'])
+		expect(r.warnings).toEqual([])
 	})
 
 	it('an open question takes its model answer from "answer"', () => {

@@ -7,25 +7,16 @@ namespace OCA\Learning\Service;
  * File name slug of a pool's summary note in /Learning/Zusammenfassungen. NoteGeneratorService
  * writes the file under this name and LernplanService links to it, so both must use this one helper.
  *
- * A name of ASCII letters, digits and German umlauts keeps the slug it always had
- * ("VLAN Konfiguration" → "vlan-konfiguration", "Prüfung" → "pruefung"), so existing notes are
- * still found. Any other letter used to become '-', and every Cyrillic or Arabic pool name ended up
- * as "note.md", each summary overwriting the last (2026-11 audit #25). Such a name is now
- * transliterated where the server can, and always gets the pool id appended, so two pools never
- * share a file.
+ * The slug always ends with the pool id. Without it, "IT-Sicherheit" and "IT Sicherheit" shared
+ * "it-sicherheit.md" and the summary of one pool overwrote the other's. Notes written under the
+ * former name stay where they are: which pool one belongs to cannot be told from its name.
  */
 final class NoteSlug {
     private const UMLAUTS = ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss'];
 
     public static function forPool(string $name, int $poolId): string {
         $lower = str_replace(array_keys(self::UMLAUTS), array_values(self::UMLAUTS), mb_strtolower($name));
-
-        if (preg_match('/[^\x00-\x7F]/', $lower) !== 1) {
-            $slug = self::clean($lower);
-            return $slug !== '' ? $slug : 'note';
-        }
-
-        $slug = self::clean(self::transliterate($lower));
+        $slug = self::clean(preg_match('/[^\x00-\x7F]/', $lower) === 1 ? self::transliterate($lower) : $lower);
         return ($slug !== '' ? $slug : 'pool') . '-' . $poolId;
     }
 

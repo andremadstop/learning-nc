@@ -23,6 +23,31 @@ use PHPUnit\Framework\TestCase;
 #[AllowMockObjectsWithoutExpectations]
 class CourseSummaryNarrativeBadgesTest extends TestCase {
     public function testTheNarrativePromptNamesOnlyTheEarnedBadges(): void {
+        $prompt = $this->promptFor([
+            'badges' => [
+                ['badge_id' => 'first_steps', 'name' => 'Erste Schritte', 'earned' => true],
+                ['badge_id' => 'streak_7', 'name' => 'Wochenserie', 'earned' => true],
+                ['badge_id' => 'marathon', 'name' => 'Marathon', 'earned' => false],
+            ],
+        ]);
+        $this->assertStringContainsString('VERDIENTE BADGES: Erste Schritte, Wochenserie', $prompt);
+        $this->assertStringNotContainsString('Marathon', $prompt);
+    }
+
+    /** The prompt read a key 'topic' the trouble spots never had, so it always said 'Keine'. */
+    public function testTheNarrativePromptKnowsTheTroubleSpots(): void {
+        $prompt = $this->promptFor(['trouble_spots' => [
+            ['question_id' => 4711, 'attempts' => 5, 'accuracy' => 20.0],
+            ['question_id' => 4712, 'attempts' => 3, 'accuracy' => 33.3],
+        ]]);
+        $this->assertStringContainsString('SCHWACHSTELLEN: 2 Fragen', $prompt);
+        $this->assertStringContainsString('20% bei 5 Versuchen, 33.3% bei 3 Versuchen', $prompt);
+        $this->assertStringNotContainsString('4711', $prompt);
+        $this->assertStringContainsString('SCHWACHSTELLEN: Keine', $this->promptFor(['trouble_spots' => []]));
+    }
+
+    /** @param array<string, mixed> $summary */
+    private function promptFor(array $summary): string {
         $gemini = $this->createMock(GeminiService::class);
         $gemini->method('begin')->willReturn(new LlmSession(ConnectionStore::legacyGemini(true), 'alice', LlmPurpose::CourseNarrative, 0));
         $prompt = null;
@@ -43,17 +68,10 @@ class CourseSummaryNarrativeBadgesTest extends TestCase {
             ->onlyMethods(['getSnapshot', 'getStudentSummary'])
             ->getMock();
         $service->method('getSnapshot')->willReturn(null);
-        $service->method('getStudentSummary')->willReturn([
-            'badges' => [
-                ['badge_id' => 'first_steps', 'name' => 'Erste Schritte', 'earned' => true],
-                ['badge_id' => 'streak_7', 'name' => 'Wochenserie', 'earned' => true],
-                ['badge_id' => 'marathon', 'name' => 'Marathon', 'earned' => false],
-            ],
-        ]);
+        $service->method('getStudentSummary')->willReturn($summary);
 
         $this->assertSame('Narrative', $service->generateAndCacheNarrative(7, 'alice'));
         $this->assertIsString($prompt);
-        $this->assertStringContainsString('VERDIENTE BADGES: Erste Schritte, Wochenserie', $prompt);
-        $this->assertStringNotContainsString('Marathon', $prompt);
+        return $prompt;
     }
 }

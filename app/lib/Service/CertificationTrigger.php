@@ -73,7 +73,7 @@ class CertificationTrigger {
             // the course pass mark. Same default and rounding as the pass rule.
             $threshold = $course->getCertPassPercent() ?? 80;
             $total = (int)$session['total_questions'];
-            $examScore = $total > 0 ? (int) round((int)$session['correct_answers'] * 100 / $total) : 0;
+            $examScore = ExamScore::percent((int)$session['correct_answers'], $total);
             $attempt = [
                 'threshold' => $threshold,
                 'exam_score' => $examScore,

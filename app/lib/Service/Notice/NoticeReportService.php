@@ -92,32 +92,26 @@ class NoticeReportService {
         if ($status !== null && !in_array($status, self::FILTERS, true)) {
             throw new NoticeException('invalid_status');
         }
-        $empty = ['documents' => [], 'rows' => [], 'sync_error' => null, 'timezone' => NoticeDeadline::FALLBACK_TIMEZONE, 'published' => false, 'remind' => ['open' => 0, 'next_possible_at' => null, 'archived' => false]];
-        try {
-            $notice = $this->noticeOf($courseId);
-            $empty = [
-                'documents' => [],
-                'rows' => [],
-                'sync_error' => $notice->getSyncError(),
-                'timezone' => (string)$notice->getTimezone(),
-                'published' => $notice->getPublishedAt() !== null,
-                'remind' => ['open' => 0, 'next_possible_at' => $this->nextManualRemind($notice), 'archived' => false],
-            ];
-            $docs = $this->documents($courseId, $course);
-            $assignments = $this->assignmentMapper->findByCourse($courseId);
-            $states = $this->states($courseId, $notice, $docs, $assignments);
-        } catch (\OCP\DB\Exception $e) {
-            $this->logger->error('Notice report could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
-            return $empty;
-        }
+        // A failed read is an error, never an empty report: the empty one says "nobody assigned yet",
+        // and its export is an evidence file without a single person (controller: 500).
+        $notice = $this->noticeOf($courseId);
+        $docs = $this->documents($courseId, $course);
+        $assignments = $this->assignmentMapper->findByCourse($courseId);
+        $states = $this->states($courseId, $notice, $docs, $assignments);
+        $head = [
+            'sync_error' => $notice->getSyncError(),
+            'timezone' => (string)$notice->getTimezone(),
+            'published' => $notice->getPublishedAt() !== null,
+            'remind' => ['open' => 0, 'next_possible_at' => $this->nextManualRemind($notice), 'archived' => false],
+        ];
         // the reminder button counts everyone a reminder would reach now, whatever the filters
         // show: the recipients' own rule (remindTargets()), nobody for an archived notice
         if ($course->getStatus() === 'archived') {
-            $empty['remind']['archived'] = true;
+            $head['remind']['archived'] = true;
         } else {
             try {
                 $active = array_values(array_filter($assignments, static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null));
-                $empty['remind']['open'] = count($this->remindTargets($courseId, $active)['recipients']);
+                $head['remind']['open'] = count($this->remindTargets($courseId, $active)['recipients']);
             } catch (\Throwable $e) {
                 $this->logger->warning('Notice report: who a reminder would reach could not be read: {msg}', ['app' => 'learning', 'msg' => $e->getMessage(), 'course_id' => $courseId]);
             }
@@ -211,7 +205,7 @@ class NoticeReportService {
         return ['documents' => $documents, 'rows' => $rows, 'groups' => array_map(
             static fn (array $g): array => ['group_id' => $g['group_id'], 'display_name' => $g['display_name']],
             $groups,
-        )] + $empty;
+        )] + $head;
     }
 
     /**

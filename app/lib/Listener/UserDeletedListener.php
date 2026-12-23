@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Listener;
 
+use OCA\Learning\Service\CourseSnapshotEraser;
 use OCA\Learning\Service\Llm\LlmBudget;
 use OCA\Learning\Service\Llm\LlmBudgetStore;
 use OCP\DB\QueryBuilder\IQueryBuilder;
@@ -104,6 +105,8 @@ class UserDeletedListener implements IEventListener {
         $this->deleteByUserColumns('learning_notice_reminders', ['user_id'], $userId);
         $this->deleteByUserColumns('learning_notice_dues', ['user_id'], $userId);
         $this->deleteByUserColumns('learning_notice_assign', ['user_id'], $userId);
+        // The saved course summaries, and the person's entries in course archives.
+        (new CourseSnapshotEraser($this->db))->eraseUser($userId);
         // Nothing writes learning_analytics any more (audit #221), but old rows still name the user.
         $this->deleteByUserColumns('learning_analytics', ['user_id'], $userId);
         // A pool share and a team-lead scope are access rights keyed by the uid string.

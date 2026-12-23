@@ -826,11 +826,25 @@ class QuestionService {
 
                 $question = $this->questionMapper->createOrUpdate($question);
 
-                $this->answerMapper->deleteByQuestion($question->getId());
+                // read before the kept answers below get their new position
+                $oldPositions = array_map(static fn(Answer $a): ?int => $a->getPosition(), $oldAnswers);
+
+                // An answer whose text did not change keeps its row: a running attempt holds the
+                // answer ids it was started with, and the answer translations hang off them.
+                // Recreating every row turned a picked answer into "Answer not found" and dropped
+                // the translations, even when only the explanation was edited. A changed text gets
+                // a new row: its old translation and an old pick meant something else.
+                $kept = self::matchUnchangedAnswers($oldAnswers, $newTexts);
+                $keptIds = array_map(static fn(Answer $a): int => (int)$a->getId(), $kept);
+                foreach ($oldAnswers as $oldAnswer) {
+                    if (!in_array((int)$oldAnswer->getId(), $keptIds, true)) {
+                        $this->answerMapper->delete($oldAnswer);
+                    }
+                }
 
                 $savedAnswers = [];
-                foreach ($answers as $index => $answerData) {
-                    $answer = new Answer();
+                foreach (array_values($answers) as $index => $answerData) {
+                    $answer = $kept[$index] ?? new Answer();
                     $answer->setQuestionId($question->getId());
                     $answer->setText($answerData['text']);
                     $answer->setIsCorrect(filter_var($answerData['is_correct'] ?? false, FILTER_VALIDATE_BOOLEAN));
@@ -844,8 +858,7 @@ class QuestionService {
                     // this a voice "… is correct" played under whichever answer took its place.
                     $trackMap = [];
                     foreach ($positionMap as $oldIndex => $newIndex) {
-                        $oldPosition = $oldAnswers[$oldIndex]->getPosition();
-                        $trackMap[$oldPosition !== null ? (int)$oldPosition : $oldIndex] = $newIndex;
+                        $trackMap[$oldPositions[$oldIndex] ?? $oldIndex] = $newIndex;
                     }
                     $this->mediaStorage?->remapOptionTracks($question->getId(), $trackMap);
                 }
@@ -863,6 +876,37 @@ class QuestionService {
         } catch (DoesNotExistException | MultipleObjectsReturnedException $e) {
             throw new Exception($e->getMessage());
         }
+    }
+
+    /**
+     * The stored answers whose text the caller sent again: new index => stored answer. The same
+     * place wins over the same text elsewhere, and no stored answer is used twice.
+     *
+     * @param list<Answer> $stored
+     * @param list<string> $newTexts
+     * @return array<int, Answer>
+     */
+    private static function matchUnchangedAnswers(array $stored, array $newTexts): array {
+        $matched = [];
+        foreach ($newTexts as $index => $text) {
+            if (isset($stored[$index]) && (string)$stored[$index]->getText() === $text) {
+                $matched[$index] = $stored[$index];
+                unset($stored[$index]);
+            }
+        }
+        foreach ($newTexts as $index => $text) {
+            if (isset($matched[$index])) {
+                continue;
+            }
+            foreach ($stored as $key => $answer) {
+                if ((string)$answer->getText() === $text) {
+                    $matched[$index] = $answer;
+                    unset($stored[$key]);
+                    break;
+                }
+            }
+        }
+        return $matched;
     }
 
     private function normalizeReviewStatus(string $status): string {

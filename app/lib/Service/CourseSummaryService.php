@@ -81,7 +81,7 @@ class CourseSummaryService {
 
     /**
      * Returns the best exam score (0-100) for $userId in $courseId across all completed exam sessions.
-     * Score is computed as (int) round(correct_answers * 100 / total_questions) per session.
+     * Score per session: ExamScore::percent(), rounded down, so score >= pass mark is exact.
      * Best score is selected in a PHP loop (NOT SQL MAX with integer division, which truncates).
      * Returns null when no completed exam sessions exist.
      *
@@ -112,7 +112,7 @@ class CourseSummaryService {
         while ($row = $result->fetch()) {
             $total = (int)$row['total_questions'];
             if ($total > 0) {
-                $score = (int) round((int)$row['correct_answers'] * 100 / $total);
+                $score = ExamScore::percent((int)$row['correct_answers'], $total);
                 if ($bestScore === null || $score > $bestScore) {
                     $bestScore = $score;
                 }
@@ -128,7 +128,7 @@ class CourseSummaryService {
      *
      * Same counting rule and rounding as getExamScore(): mode='exam', exam_kind IS NULL (practice
      * exams never count, even though they store an anchor pool_id), the course the exam was started
-     * from, completed, score = round(correct * 100 / total). Pools without such an exam are absent
+     * from, completed, score = ExamScore::percent(). Pools without such an exam are absent
      * from the result. $completedAfter as in getExamScore().
      *
      * @param int[] $poolIds
@@ -160,7 +160,7 @@ class CourseSummaryService {
                 continue;
             }
             $poolId = (int)$row['pool_id'];
-            $score = (int) round((int)$row['correct_answers'] * 100 / $total);
+            $score = ExamScore::percent((int)$row['correct_answers'], $total);
             if (!isset($best[$poolId]) || $score > $best[$poolId]) {
                 $best[$poolId] = $score;
             }
@@ -322,7 +322,14 @@ class CourseSummaryService {
             . "\n- STRUKTUR: 1. Persoenliche Zusammenfassung. 2. Staerken. 3. Wachstumsbereiche. 4. Next-Step-Empfehlung."
             . "\nWICHTIG: Falls telos_consent false ist, ignoriere persoenliche Ziele.";
 
-        $troubleSpots = implode(', ', array_column($summary['trouble_spots'] ?? [], 'topic'));
+        // A trouble spot is a question id with attempts and accuracy; it has no topic. The figures go
+        // out, the question texts do not (data minimisation, as for the goals above).
+        $spots = $summary['trouble_spots'] ?? [];
+        $troubleSpots = $spots === [] ? 'Keine' : sprintf(
+            '%d Fragen, die wiederholt falsch beantwortet wurden (Trefferquoten: %s)',
+            count($spots),
+            implode(', ', array_map(static fn (array $s): string => $s['accuracy'] . '% bei ' . $s['attempts'] . ' Versuchen', array_slice($spots, 0, 10)))
+        );
         // audit #71: getUserBadges() has no 'badge_key' and lists unearned badges too, so the
         // prompt always said 'Keine' — only earned badges, by name
         $badges = implode(', ', array_column(
@@ -356,7 +363,7 @@ class CourseSummaryService {
                 '{{streak_max}}' => (string)($summary['streak']['longest_streak'] ?? 0),
                 '{{total_sessions}}' => (string)($summary['sessions']['total_sessions'] ?? 0),
                 '{{xp_total}}' => (string)($summary['xp']['total_xp'] ?? 0),
-                '{{trouble_spots}}' => $troubleSpots ?: 'Keine',
+                '{{trouble_spots}}' => $troubleSpots,
                 '{{badges_earned}}' => $badges ?: 'Keine',
                 '{{telos_consent}}' => 'false',
                 '{{telos_goals}}' => $telosGoals,

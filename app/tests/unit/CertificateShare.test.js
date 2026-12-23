@@ -43,7 +43,7 @@ const credential = {
 		achievement: {
 			name: 'Sicherheit & Compliance für Pflegekräfte',
 			description: 'Grundlagen',
-			criteria: { narrative: 'Passed with score >= 80% (lucky guesses excluded).' },
+			criteria: { narrative: 'Passed with score >= 80%.' },
 		},
 		result: [{ type: ['Result'], resultDescription: 'score:88; threshold:80' }],
 	},

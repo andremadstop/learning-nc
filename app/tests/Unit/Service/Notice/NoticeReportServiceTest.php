@@ -513,10 +513,11 @@ class NoticeReportServiceTest extends TestCase {
         $this->assertSame(0, $report['documents'][0]['counts']['open']);
     }
 
-    public function testAMissingTableGivesAnEmptyReportNotAnError(): void {
+    /** An empty report says "nobody assigned yet", also in the exported evidence file. */
+    public function testAFailedReadIsAnErrorNotAnEmptyReport(): void {
         $this->ledgerTableMissing = true;
-        $report = $this->service()->build(42, 'owner');
-        $this->assertSame([[], [], 'Europe/Berlin'], [$report['documents'], $report['rows'], $report['timezone']]);
+        $this->expectException(\OCP\DB\Exception::class);
+        $this->service()->build(42, 'owner');
     }
 
     public function testOnlyTheInstructorsSeeTheReport(): void {

@@ -207,7 +207,12 @@ class CsvExportLanguageTest extends TestCase {
         'sessions' => ['overall_accuracy' => 82.5, 'total_sessions' => 9],
         'mastery' => ['mastery_rate' => 40],
         'streak' => ['current_streak' => 4],
-        'badges' => ['first', 'second'],
+        // as BadgeService::getUserBadges() returns them: every badge there is, earned or not
+        'badges' => [
+            ['badge_id' => 'first', 'earned' => true],
+            ['badge_id' => 'second', 'earned' => true],
+            ['badge_id' => 'third', 'earned' => false],
+        ],
         'duels' => ['wins' => 2],
         'swarm' => ['approved_contributions' => 1],
     ];

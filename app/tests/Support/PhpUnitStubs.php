@@ -1335,6 +1335,11 @@ namespace OCP\Files {
             public function delete();
 
             public function getParent();
+
+            // LernbotFileService keeps an edited note under another name (NC 33 Node.php).
+            public function getPath();
+
+            public function move($targetPath);
         }
     }
     if (!interface_exists(Folder::class)) {

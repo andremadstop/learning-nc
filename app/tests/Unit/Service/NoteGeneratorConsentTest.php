@@ -121,6 +121,18 @@ class NoteGeneratorConsentTest extends TestCase {
         $this->assertSame(['begin:alice:lernplan', 'weak_topics'], $order);
     }
 
+    /** The model cannot guess the file names, so the prompt names them as they are written. */
+    public function testTheLernplanPromptNamesTheNoteFiles(): void {
+        $this->gemini->method('begin')->willReturn(self::session(LlmPurpose::Lernplan));
+        $this->profile->method('getWeakestTopics')->willReturn([['pool_id' => 12, 'pool_name' => 'IT-Sicherheit', 'error_rate' => 40.0]]);
+        $this->gemini->expects($this->once())->method('generateNote')
+            ->with($this->stringContains('[[Zusammenfassungen/it-sicherheit-12]]'))
+            ->willReturn('# Plan');
+
+        (new LernplanService($this->gemini, $this->createMock(LernbotFileService::class), $this->profile,
+            $this->createMock(IConfig::class), $this->createMock(LoggerInterface::class)))->generateWeeklyPlan('alice');
+    }
+
     public function testTheLernplanWithoutConsentReadsNothing(): void {
         $this->gemini->method('begin')->willThrowException(new LlmConsentException());
         $this->profile->expects($this->never())->method($this->anything());

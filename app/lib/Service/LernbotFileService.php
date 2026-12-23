@@ -122,6 +122,8 @@ class LernbotFileService {
      * @param string $filename      Filename without or with .md extension.
      * @param string $bodyMarkdown  The note body. Wiki-Links [[...]] and Tags #tag are preserved.
      * @param array  $meta          YAML frontmatter fields (see buildFrontmatter).
+     * @param bool   $keepEdited    A note the learner changed is kept under another name first
+     *                              (see keepEditedNote()); for notes the app writes on its own.
      * @throws \InvalidArgumentException  On invalid filename
      * @throws \OCP\Files\NotPermittedException
      */
@@ -130,7 +132,8 @@ class LernbotFileService {
         string $subfolder,
         string $filename,
         string $bodyMarkdown,
-        array $meta = []
+        array $meta = [],
+        bool $keepEdited = false
     ): void {
         $filename = $this->sanitizeFilename($filename);
 
@@ -152,6 +155,10 @@ class LernbotFileService {
         $meta['updated'] = date('Y-m-d\TH:i:sP');
 
         $fullContent = $this->buildFrontmatter($meta) . $bodyMarkdown;
+        if ($keepEdited) {
+            $fullContent = self::withFingerprint($fullContent);
+            $this->keepEditedNote($targetFolder, $filename);
+        }
 
         if ($targetFolder->nodeExists($filename)) {
             /** @var \OCP\Files\File $file */
@@ -231,6 +238,37 @@ class LernbotFileService {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    /** Marks the content as written by the app, so that a later change by the learner shows. */
+    private static function withFingerprint(string $content): string {
+        return (string)preg_replace('/\A---\n/', "---\nfingerprint: " . hash('sha256', $content) . "\n", $content, 1);
+    }
+
+    /** False also for a note without a fingerprint: whether it was changed cannot be told. */
+    private static function isUnchanged(string $content): bool {
+        return preg_match('/\A---\nfingerprint: ([0-9a-f]{64})\n/', $content, $m) === 1
+            && hash_equals($m[1], hash('sha256', "---\n" . substr($content, strlen($m[0]))));
+    }
+
+    /**
+     * Before the app writes its note again: one the learner added to is moved to
+     * "<name>-bearbeitet-<date>.md" instead of being overwritten.
+     */
+    private function keepEditedNote(Folder $folder, string $filename): void {
+        if (!$folder->nodeExists($filename)) {
+            return;
+        }
+        $file = $folder->get($filename);
+        if (!$file instanceof \OCP\Files\File || self::isUnchanged($file->getContent())) {
+            return;
+        }
+        $base = substr($filename, 0, -strlen('.md')) . '-bearbeitet-' . date('Y-m-d');
+        $name = $base . '.md';
+        for ($i = 2; $folder->nodeExists($name); $i++) {
+            $name = $base . '-' . $i . '.md';
+        }
+        $file->move($folder->getPath() . '/' . $name);
+    }
 
     /**
      * Enforce .md extension and reject path-traversal attempts.

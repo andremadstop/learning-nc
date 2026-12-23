@@ -3130,14 +3130,14 @@
         "Item {num}: Open question needs at least 1 answer": "Item {num}: Open question needs at least 1 answer",
         "Item {num}: Need at least 2 answers": "Item {num}: Need at least 2 answers",
         "Item {num}: Truncated to 8 answers": "Item {num}: Truncated to 8 answers",
-        "Item {num}: No correct answer marked — defaulted to first answer": "Item {num}: No correct answer marked — defaulted to first answer",
+        "Item {num}: No correct answer marked — question skipped": "Item {num}: No correct answer marked — question skipped",
         "PBQ #{num}: missing question_text": "PBQ #{num}: missing question_text",
         "PBQ #{num}: invalid subtype '{subtype}'": "PBQ #{num}: invalid subtype '{subtype}'",
         "PBQ #{num}: pbq_config must be an object": "PBQ #{num}: pbq_config must be an object",
         "Item %s: Answers must be a list": "Item %s: Answers must be a list",
         "Item %s: Missing question text": "Item %s: Missing question text",
         "Item %s: Need at least 2 answers": "Item %s: Need at least 2 answers",
-        "Item %s: No correct answer marked — defaulted to first answer": "Item %s: No correct answer marked — defaulted to first answer",
+        "Item %s: No correct answer marked — question skipped": "Item %s: No correct answer marked — question skipped",
         "Item %s: Not a valid object": "Item %s: Not a valid object",
         "Item %s: Open question needs at least 1 answer": "Item %s: Open question needs at least 1 answer",
         "Item %s: Question text truncated to 5000 chars": "Item %s: Question text truncated to 5000 chars",
@@ -4562,6 +4562,13 @@
         "Noch keine Angaben": "No details yet",
         "Weitere Aktionen": "More actions",
         "Lernprofil ansehen und bearbeiten": "View and edit learning profile",
-        "Noch nicht gespeichert": "Not saved yet"
+        "Noch nicht gespeichert": "Not saved yet",
+        "Die Einstellungen konnten nicht geladen werden. Damit nichts überschrieben wird, kannst du sie gerade nicht ändern.": "The settings could not be loaded. You cannot change them right now, so that nothing is overwritten.",
+        "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren.": "Without the course, its instructors could no longer withdraw a certificate. You can archive the course instead.",
+        "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben.": "Without the course, its instructors could no longer withdraw a certificate. The course is archived and can stay that way.",
+        "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._": [
+            "This course cannot be deleted: %n certificate from it is still valid.",
+            "This course cannot be deleted: %n certificates from it are still valid."
+        ]
     }
 }

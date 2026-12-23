@@ -8,7 +8,7 @@ use OCA\Learning\Db\CertificateMapper;
 use OCA\Learning\Service\AuditService;
 use OCA\Learning\Service\CertLayoutService;
 use OCA\Learning\Service\CertificateArtifact;
-use OCA\Learning\Service\ComplianceEventTypes;
+use OCA\Learning\Service\CertificateRevocationService;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\ForbiddenException;
 use OCP\AppFramework\Controller;
@@ -214,45 +214,9 @@ class CertificateController extends Controller {
             return new JSONResponse(['error' => 'Not found'], Http::STATUS_NOT_FOUND);
         }
 
-        $cert->setRevoked(true);
-        // Capture before the guard sets revokedAt — used to fire the compliance event only once.
-        $isFirstRevoke = $cert->getRevokedAt() === null;
-        // Idempotent: keep the FIRST revocation time on a repeat revoke.
-        if ($cert->getRevokedAt() === null) {
-            $cert->setRevokedAt($this->timeFactory->getTime());
-        }
-        // R2-2: free the UNIQUE idempotency slot so a re-issue stays possible.
-        $cert->setActiveIdemKey(null);
-
-        // FIX-2 (atomicity, fail-closed): the revoke mutation and its CERT_REVOKED compliance-audit
-        // append commit or roll back TOGETHER. If the audit append throws (ComplianceAuditException),
-        // the whole transaction rolls back so the tombstone is NOT persisted without a chained audit
-        // event, and the error propagates — NC turns an uncaught controller exception into HTTP 500
-        // (fail-closed). logComplianceEvent's own CAS transaction nests here via a savepoint.
-        $this->db->beginTransaction();
-        try {
-            $this->certificateMapper->update($cert);
-            // AUDIT-03 compliance event — only on first revoke (repeat calls are idempotent;
-            // a duplicate chain entry for the same cert would be misleading).
-            if ($isFirstRevoke) {
-                $this->auditService->logComplianceEvent(
-                    ComplianceEventTypes::CERT_REVOKED,
-                    $this->userId ?? '',
-                    ['course_id' => $cert->getCourseId(), 'verification_id' => $verificationId]
-                );
-            }
-            $this->db->commit();
-        } catch (\Throwable $e) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
-            }
-            throw $e; // audit failure or other — roll back so no un-audited tombstone survives
-        }
-
-        // GitHub #84: the learner is told, once, after the revoke is committed (best effort).
-        if ($isFirstRevoke && $this->cycles !== null) {
-            $this->cycles->notifyRevoked($cert);
-        }
+        // An audit failure propagates and becomes HTTP 500: the revoke was rolled back (fail-closed).
+        (new CertificateRevocationService($this->certificateMapper, $this->auditService, $this->db, $this->timeFactory, $this->cycles))
+            ->revoke($cert, $this->userId);
 
         return new JSONResponse(['revoked' => true, 'verification_id' => $verificationId]);
     }

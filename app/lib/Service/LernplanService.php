@@ -177,6 +177,12 @@ class LernplanService {
      */
     private function buildPlanSystemPrompt(array $weakTopics, string $languageName): string {
         $poolNames = implode(', ', array_map(fn($t) => '"' . $t['pool_name'] . '"', $weakTopics));
+        // The file names of the notes, as NoteGeneratorService writes them: they cannot be guessed.
+        $noteLinks = implode(', ', array_map(
+            fn($t) => '[[' . self::SUBFOLDER_SUMMARIES . '/' . NoteSlug::forPool((string)$t['pool_name'], (int)($t['pool_id'] ?? 0)) . ']]',
+            $weakTopics
+        ));
+        $noteRule = $noteLinks === '' ? '' : "\n- Optional: Wiki-Link auf die Zusammenfassung eines Themas, genau so geschrieben: " . $noteLinks;
 
         return <<<PROMPT
 Du bist ein Lern-Assistent. Erstelle einen 7-Tage Lernplan basierend auf den schwächsten Themen des Lernenden.
@@ -201,8 +207,7 @@ Regeln:
 - Samstag: Wiederholung des schwächsten Themas
 - Sonntag: Selbsttest / Wiederholung aller Themen
 - Jede Aufgabe enthält einen Wiki-Link auf den Pool: [[Pool-Name]]
-- Aufgaben sind konkret und umsetzbar (z.B. "10 Leitner-Karten wiederholen", "5 Fragen üben")
-- Optional: Wiki-Link auf vorhandene Zusammenfassung: [[Zusammenfassungen/Pool-Slug]]
+- Aufgaben sind konkret und umsetzbar (z.B. "10 Leitner-Karten wiederholen", "5 Fragen üben"){$noteRule}
 
 ## Tipps für diese Woche
 

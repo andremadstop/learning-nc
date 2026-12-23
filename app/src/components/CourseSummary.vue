@@ -39,7 +39,7 @@
 				<div class="zeugnis-state">
 					<span v-if="hasPassed" class="zeugnis-label zeugnis-passed">✓ {{ t('learning', 'Bestanden') }}</span>
 					<span v-else-if="renewalOpen" class="zeugnis-label zeugnis-renewal-open">{{ t('learning', 'Erneuerung offen') }}</span>
-					<span v-else class="zeugnis-label zeugnis-not-passed">{{ t('learning', 'Noch nicht bestanden') }}</span>
+					<span v-else-if="!hasValidCertificate" class="zeugnis-label zeugnis-not-passed">{{ t('learning', 'Noch nicht bestanden') }}</span>
 					<span v-if="hasPassed && passedAtFormatted" class="zeugnis-meta">{{ t('learning', 'Bestanden am') }}: {{ passedAtFormatted }}</span>
 				</div>
 
@@ -447,6 +447,11 @@ export default {
 		// Student has met the pass criteria.
 		hasPassed() {
 			return this.passStatus?.passed ?? false
+		},
+		// A certificate stays valid when the pass rule changes later; "not passed yet" above it would
+		// contradict it.
+		hasValidCertificate() {
+			return Boolean(this.certificate) && !this.certificate.revoked && !this.certificate.expired
 		},
 		// Localized pass date string; null when not yet passed.
 		passedAtFormatted() {

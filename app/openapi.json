@@ -13122,6 +13122,7 @@
             },
             "delete": {
                 "operationId": "course-destroy",
+                "summary": "Deletes the course (creator only).",
                 "tags": [
                     "course"
                 ],
@@ -13137,7 +13138,7 @@
                     {
                         "name": "courseId",
                         "in": "path",
-                        "description": "",
+                        "description": "the course",
                         "required": true,
                         "schema": {
                             "type": "integer",
@@ -13156,6 +13157,71 @@
                     }
                 ],
                 "responses": {
+                    "204": {
+                        "description": "Deleted"
+                    },
+                    "403": {
+                        "description": "Not the creator of the course",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "error"
+                                    ],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such course",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "error"
+                                    ],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The course has valid certificates (certificates = how many); it can be archived instead",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "error",
+                                        "certificates"
+                                    ],
+                                    "properties": {
+                                        "error": {
+                                            "type": "string",
+                                            "enum": [
+                                                "valid_certificates"
+                                            ]
+                                        },
+                                        "certificates": {
+                                            "type": "integer",
+                                            "format": "int64"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
                     "401": {
                         "description": "Current user is not logged in",
                         "content": {

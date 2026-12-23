@@ -1495,11 +1495,8 @@ class TrainingService {
                 'is_correct' => $qb->createNamedParameter($isCorrect, \PDO::PARAM_BOOL),
                 'answered_at' => $qb->createNamedParameter(time())
             ]);
-            $qb->executeStatement();
+            $this->storeAnswer($qb, $sessionId, $isCorrect);
 
-            if ($isCorrect) {
-                $this->incrementSessionCorrectAnswers($sessionId);
-            }
             $xpEarned = ($isCorrect && !$suppressAnswers) ? $this->awardPerQuestionXp($userId, $mode) : 0;
 
             if ($suppressAnswers) {
@@ -1565,7 +1562,7 @@ class TrainingService {
                 'is_correct' => $qb->createNamedParameter($pbqIsCorrect, \PDO::PARAM_BOOL),
                 'answered_at' => $qb->createNamedParameter(time()),
             ]);
-            $qb->executeStatement();
+            $this->storeAnswer($qb, $sessionId, $pbqIsCorrect);
 
             if ($suppressAnswers) {
                 return [
@@ -1576,9 +1573,6 @@ class TrainingService {
                 ];
             }
 
-            if ($pbqIsCorrect) {
-                $this->incrementSessionCorrectAnswers($sessionId);
-            }
             $xpEarned = $pbqIsCorrect ? $this->awardPerQuestionXp($userId, $mode) : 0;
 
             return [
@@ -1627,11 +1621,8 @@ class TrainingService {
                    'is_correct' => $qb->createNamedParameter($isCorrect, \PDO::PARAM_BOOL),
                    'answered_at' => $qb->createNamedParameter(time())
                ]);
-            $qb->executeStatement();
+            $this->storeAnswer($qb, $sessionId, $isCorrect);
 
-            if ($isCorrect) {
-                $this->incrementSessionCorrectAnswers($sessionId);
-            }
             $xpEarned = ($isCorrect && !$suppressAnswers) ? $this->awardPerQuestionXp($userId, $mode) : 0;
 
             // SECURITY: Suppress correct answers if active exam on same pool
@@ -1689,11 +1680,8 @@ class TrainingService {
                'is_correct' => $qb->createNamedParameter($isCorrect, \PDO::PARAM_BOOL),
                'answered_at' => $qb->createNamedParameter(time())
            ]);
-        $qb->executeStatement();
+        $this->storeAnswer($qb, $sessionId, $isCorrect);
 
-        if ($isCorrect) {
-            $this->incrementSessionCorrectAnswers($sessionId);
-        }
         $xpEarned = ($isCorrect && !$suppressAnswers) ? $this->awardPerQuestionXp($userId, $mode) : 0;
 
         // SECURITY: Suppress correct answers if active exam on same pool
@@ -1864,10 +1852,9 @@ class TrainingService {
                     'is_correct' => $qb->createNamedParameter($isCorrect, \PDO::PARAM_BOOL),
                     'answered_at' => $qb->createNamedParameter(time())
                 ]);
-                $qb->executeStatement();
+                $this->storeAnswer($qb, $sessionId, $isCorrect);
 
                 if ($isCorrect) {
-                    $this->incrementSessionCorrectAnswers($sessionId);
                     $batchXpEarned += $xpPerCorrect;
                 }
 
@@ -1928,10 +1915,9 @@ class TrainingService {
                     'is_correct' => $qb->createNamedParameter($pbqIsCorrect, \PDO::PARAM_BOOL),
                     'answered_at' => $qb->createNamedParameter(time()),
                 ]);
-                $qb->executeStatement();
+                $this->storeAnswer($qb, $sessionId, $pbqIsCorrect);
 
                 if ($pbqIsCorrect) {
-                    $this->incrementSessionCorrectAnswers($sessionId);
                     if ($awardImmediateXp) {
                         $batchXpEarned += $xpPerCorrect;
                     }
@@ -1995,10 +1981,9 @@ class TrainingService {
                        'is_correct' => $qb->createNamedParameter($isCorrect, \PDO::PARAM_BOOL),
                        'answered_at' => $qb->createNamedParameter(time())
                    ]);
-                $qb->executeStatement();
+                $this->storeAnswer($qb, $sessionId, $isCorrect);
 
                 if ($isCorrect) {
-                    $this->incrementSessionCorrectAnswers($sessionId);
                     $batchXpEarned += $xpPerCorrect;
                 }
 
@@ -2062,10 +2047,9 @@ class TrainingService {
                    'is_correct' => $qb->createNamedParameter($isCorrect, \PDO::PARAM_BOOL),
                    'answered_at' => $qb->createNamedParameter(time())
                ]);
-            $qb->executeStatement();
+            $this->storeAnswer($qb, $sessionId, $isCorrect);
 
             if ($isCorrect) {
-                $this->incrementSessionCorrectAnswers($sessionId);
                 $batchXpEarned += $xpPerCorrect;
             }
 
@@ -2331,10 +2315,7 @@ class TrainingService {
                 'completed_at' => (int)$session['completed_at'],
             ];
             $response = $this->withExamReview($response, $session, $userId, $contentLanguage);
-            $totalQ = (int)$session['total_questions'];
-            $response['score_percentage'] = $totalQ > 0
-                ? round((int)$session['correct_answers'] / $totalQ * 100)
-                : 0;
+            $response['score_percentage'] = self::scorePercentage($session);
             $response['timed_out'] = $timedOut;
             $response['exam_deadline_at'] = $deadlineAt;
             $response['attempt_no'] = isset($session['attempt_no']) ? (int)$session['attempt_no'] : null;
@@ -2368,9 +2349,7 @@ class TrainingService {
             'total_questions' => (int)$session['total_questions'],
             'correct_answers' => (int)$session['correct_answers'],
             'completed_at' => (int)$session['completed_at'],
-            'score_percentage' => (int)$session['total_questions'] > 0
-                ? round((int)$session['correct_answers'] / (int)$session['total_questions'] * 100)
-                : 0
+            'score_percentage' => self::scorePercentage($session)
         ];
         $response['timed_out'] = $timedOut;
         $response['exam_deadline_at'] = $deadlineAt;
@@ -2550,6 +2529,23 @@ class TrainingService {
         }
     }
 
+    /**
+     * The percentage shown on the result screen. An exam's is rounded down like the one its
+     * verdict uses (ExamScore); training has no pass mark and is rounded to the nearest.
+     *
+     * @param array<string, mixed> $session
+     */
+    private static function scorePercentage(array $session): float {
+        $total = (int)$session['total_questions'];
+        $correct = (int)$session['correct_answers'];
+        if ($total <= 0) {
+            return 0.0;
+        }
+        return ($session['mode'] ?? 'training') === 'exam'
+            ? (float)ExamScore::percent($correct, $total)
+            : round($correct / $total * 100);
+    }
+
     private function getExistingCompletionResult(int $sessionId, string $userId, ?string $lang = null): array {
         $session = $this->verifySessionOwnership($sessionId, $userId);
         $timeoutInfo = $this->closeExpiredExamSessionIfNeeded($session, $userId, 'complete_existing');
@@ -2562,9 +2558,7 @@ class TrainingService {
             'total_questions' => (int)$session['total_questions'],
             'correct_answers' => (int)$session['correct_answers'],
             'completed_at' => $session['completed_at'] !== null ? (int)$session['completed_at'] : null,
-            'score_percentage' => (int)$session['total_questions'] > 0
-                ? round((int)$session['correct_answers'] / (int)$session['total_questions'] * 100)
-                : 0,
+            'score_percentage' => self::scorePercentage($session),
             'timed_out' => $timeoutInfo['timed_out'],
             'exam_deadline_at' => $deadlineAt,
             'attempt_no' => isset($session['attempt_no']) ? (int)$session['attempt_no'] : null,
@@ -2824,6 +2818,27 @@ class TrainingService {
         }
 
         return $this->translationService->translateReviewEntries($review, $lang);
+    }
+
+    /**
+     * Stores one answer row and counts it when it is correct, both or neither. A counter update that
+     * failed after the row was stored left a correct answer without its point for good: the retry
+     * skips a question that already has an answer.
+     *
+     * @param IQueryBuilder $insert the prepared INSERT into learning_user_answers
+     */
+    private function storeAnswer($insert, int $sessionId, bool $isCorrect): void {
+        $this->db->beginTransaction();
+        try {
+            $insert->executeStatement();
+            if ($isCorrect) {
+                $this->incrementSessionCorrectAnswers($sessionId);
+            }
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
     }
 
     /**

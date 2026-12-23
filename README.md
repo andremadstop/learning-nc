@@ -131,7 +131,7 @@ Made by [André Stiebitz](https://souverain-systems.de), who runs Stiebitz Souve
 - **Trouble-spot cheat sheet** — export your weakest topics for targeted exam prep
 
 ### AI Features (optional)
-The admin connects either Google Gemini (API key) or a local Ollama server. Without a connection, the app is fully functional — AI features are simply off. Each user must explicitly consent to the recipient the admin configured before any data is sent; the consent is asked again when the consent text or the recipient changes, and can be withdrawn at any time in the personal settings.
+The admin connects Google Gemini (API key), a local Ollama server, or an OpenAI-compatible service at an address of their choice. Without a connection, the app is fully functional — AI features are simply off. Each user must explicitly consent to the recipient the admin configured before any data is sent; the consent is asked again when the consent text or the recipient changes, and can be withdrawn at any time in the personal settings.
 
 - **VirtuProf** — AI learning assistant with RAG-powered answers and source citations
 - **Question Generator** — create flashcards from pasted text
@@ -178,7 +178,9 @@ The admin settings page shows a reminder until the key exists. Rotate later with
 
 ## Privacy & Data Protection
 
-**No data leaves your server** unless AI features are explicitly enabled by an admin AND the user has given consent.
+- **Stored on your server:** courses, questions, answers, progress and certificates.
+- **AI features:** data goes to the AI recipient the admin configured, and only after the admin has enabled AI **and** the user has given consent.
+- **External videos:** a YouTube or Vimeo video in a course is loaded by the learner's browser directly from that service, only after the learner has agreed. This is independent of AI.
 
 ### When AI is enabled (optional)
 
@@ -198,13 +200,13 @@ The admin settings page shows a reminder until the key exists. Rotate later with
 The full list the learner sees (in seven languages) is `app/data/ai-consent.json`; the privacy page (`/privacy`) shows the same list with the recipient in force.
 
 ### Admin controls
-- Global AI switch and recipient (Google Gemini or a local Ollama server) in the admin settings
+- Global AI switch and recipient (Google Gemini, a local Ollama server or an OpenAI-compatible service) in the admin settings
 - Per-user consent, bound to the consent text version **and** the recipient: a changed recipient or a revised text asks again; withdrawal applies to every request that starts afterwards
 - Rate limiting: 10 requests/min and 100/day per user, plus a daily limit for the whole instance (default 5000, `ai_global_daily_limit`)
 - Audit log of AI requests: time, purpose, recipient, model and token counts — never the content
 - Personal data export includes the stored consent and the server-side chat memory (recent messages and replies, summaries of older chats); deleting an account removes them
 
-When AI is enabled, data is processed by the recipient the admin configured. For Google Gemini (USA) review Google's [Data Processing Addendum](https://cloud.google.com/terms/data-processing-addendum); a local Ollama server keeps the data on your own infrastructure.
+When AI is enabled, data is processed by the recipient the admin configured. For Google Gemini (USA) review Google's [Data Processing Addendum](https://cloud.google.com/terms/data-processing-addendum); for an OpenAI-compatible service, review the terms of whoever runs it; a local Ollama server keeps the data on your own infrastructure.
 
 ### Cert lifecycle & compliance (v5.2.0)
 

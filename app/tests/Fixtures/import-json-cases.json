@@ -6,7 +6,7 @@
     "Counting rules, identical in both runners:",
     "- importable = number of questions the import writes (the server's 'imported').",
     "- errors = number of entries in 'errors'; a top-level shape error (400 with 'error' only, nothing written) counts as importable 0, errors 1.",
-    "- warnings (e.g. 'No correct answer marked - defaulted to first answer', truncation) are NOT errors and are not counted.",
+    "- warnings (e.g. truncation) are NOT errors and are not counted.",
     "- error texts are never compared: they are translated.",
     "- expect.questions lists the imported questions in file order. text, type and answers are always compared;",
     "  answers is the full list in order, correct = whether that answer is marked correct. PBQ questions have answers [].",
@@ -187,11 +187,9 @@
       ]}
     },
     {
-      "name": "no correct answer marked defaults to the first (warning, not error)",
+      "name": "no correct answer marked skips the question (error, never a guessed answer)",
       "input": [{"text": "Unmarked", "answers": ["x", "y"]}],
-      "expect": {"importable": 1, "errors": 0, "questions": [
-        {"text": "Unmarked", "type": "single", "answers": [{"text": "x", "correct": true}, {"text": "y", "correct": false}]}
-      ]}
+      "expect": {"importable": 0, "errors": 1, "questions": []}
     },
     {
       "name": "non-scalar values and too few answers are errors per item",

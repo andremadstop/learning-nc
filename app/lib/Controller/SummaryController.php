@@ -180,7 +180,7 @@ class SummaryController extends Controller {
             [$header[4], static fn (string $uid, array $s) => $s['mastery']['mastery_rate'] ?? 0, false],
             [$header[5], static fn (string $uid, array $s) => $s['sessions']['total_sessions'] ?? 0, false],
             [$header[6], static fn (string $uid, array $s) => $s['streak']['current_streak'] ?? 0, true],
-            [$header[7], static fn (string $uid, array $s) => count($s['badges'] ?? []), true],
+            [$header[7], static fn (string $uid, array $s) => count(array_filter($s['badges'] ?? [], static fn ($b): bool => is_array($b) && ($b['earned'] ?? false) === true)), true],
             [$header[8], static fn (string $uid, array $s) => $s['duels']['wins'] ?? 0, true],
             [$header[9], static fn (string $uid, array $s) => $s['swarm']['approved_contributions'] ?? 0, true],
         ];

@@ -11,6 +11,13 @@
       <span>{{ t('learning', 'Loading...') }}</span>
     </div>
 
+    <!-- The form is filled from the server. After a failed load it holds start values, and saving
+         would write those over the stored settings, so there is no form to save then. -->
+    <NcNoteCard v-else-if="!settingsLoaded" type="error" data-test="settings-load-error">
+      <p>{{ t('learning', 'Die Einstellungen konnten nicht geladen werden. Damit nichts überschrieben wird, kannst du sie gerade nicht ändern.') }}</p>
+      <NcButton variant="secondary" @click="load">{{ t('learning', 'Erneut versuchen') }}</NcButton>
+    </NcNoteCard>
+
     <div v-else class="settings-form">
       <NcNoteCard v-if="!certIssuerReady" type="warning" class="cert-setup-note">
         {{ t('learning', 'Certificates are not active yet. To issue signed completion certificates, the issuer signing key has to be generated once.') }}
@@ -594,6 +601,8 @@ export default {
       instructorsError: '',
       // GitHub #35: null = not reported by the server; false shows the pdftotext hint
       pdfTextExtractionAvailable: null,
+      // the form shows what is stored; until then nothing may be saved
+      settingsLoaded: false,
       certIssuerInitializing: false,
       certIssuerError: '',
       certIssuerJustCreated: false,
@@ -738,6 +747,7 @@ export default {
     },
     async load() {
       this.loading = true
+      this.settingsLoaded = false
       this.error = ''
       try {
         // GitHub #60: the instructor list loads on its own; failing, it costs the picker, not the page
@@ -780,8 +790,9 @@ export default {
         this.auditAnchorEnabled = data.audit_anchor_enabled ?? false
         this.auditAnchorStatus = data.audit_anchor_status ?? 'none'
         this.auditIsOverdue = data.audit_is_overdue ?? false
+        this.settingsLoaded = true
       } catch (e) {
-        this.error = t('learning', 'Failed to load settings')
+        console.error('Failed to load the admin settings:', e)
       } finally {
         this.loading = false
       }
@@ -820,6 +831,7 @@ export default {
       }
     },
     async save() {
+      if (!this.settingsLoaded) return
       this.saving = true
       this.error = ''
       this.saved = false

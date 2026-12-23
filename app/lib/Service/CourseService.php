@@ -169,7 +169,8 @@ class CourseService {
         CurriculumScopeMapper $curriculumScopeMapper,
         FeedService $feedService,
         ?PassCriteriaService $passCriteria = null,
-        ?AssignmentService $assignmentService = null
+        ?AssignmentService $assignmentService = null,
+        private readonly ?\OCA\Learning\Db\CertificateMapper $certificateMapper = null
     ) {
         $this->courseMapper = $courseMapper;
         $this->coursePoolMapper = $coursePoolMapper;
@@ -1533,12 +1534,22 @@ class CourseService {
 
     /**
      * Delete course (creator only), with its course-scoped rows, in one transaction.
+     *
+     * Refused while certificates of the course are valid: only its instructors can withdraw one
+     * (CertificateController::revoke()), so a certificate that turns out to be wrong later could
+     * not be withdrawn any more. Such a course can be archived.
+     *
+     * @throws CourseHasCertificatesException
      */
     public function delete(int $courseId, string $userId): void {
         $course = $this->courseMapper->findById($courseId);
 
         if ($course->getInstructorId() !== $userId) {
             throw new \Exception('Only the course creator can delete it');
+        }
+        $certificates = $this->certificateMapper?->countValidByCourse($courseId, time()) ?? 0;
+        if ($certificates > 0) {
+            throw new CourseHasCertificatesException($certificates);
         }
 
         $this->db->beginTransaction();

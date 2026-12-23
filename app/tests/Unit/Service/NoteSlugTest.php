@@ -27,10 +27,14 @@ class NoteSlugTest extends TestCase {
         $this->assertMatchesRegularExpression('/^[a-z0-9-]+$/', NoteSlug::forPool('الشبكات', 3));
     }
 
-    public function testLatinAndUmlautNamesKeepTheirExistingSlug(): void {
-        $this->assertSame('vlan-konfiguration', NoteSlug::forPool('VLAN Konfiguration', 5));
-        $this->assertSame('pruefung-grosse-uebung', NoteSlug::forPool('Prüfung: Große Übung', 5));
-        $this->assertSame('note', NoteSlug::forPool('!!!', 5));
+    public function testLatinAndUmlautNamesStayReadable(): void {
+        $this->assertSame('vlan-konfiguration-5', NoteSlug::forPool('VLAN Konfiguration', 5));
+        $this->assertSame('pruefung-grosse-uebung-5', NoteSlug::forPool('Prüfung: Große Übung', 5));
+        $this->assertSame('pool-5', NoteSlug::forPool('!!!', 5));
+    }
+
+    public function testNamesThatDifferOnlyInPunctuationDoNotShareAFile(): void {
+        $this->assertNotSame(NoteSlug::forPool('IT-Sicherheit', 1), NoteSlug::forPool('IT Sicherheit', 2));
     }
 
     public function testOtherLatinAccentsNoLongerCollideWithThePlainSpelling(): void {

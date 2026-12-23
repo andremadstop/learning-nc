@@ -101,8 +101,7 @@ class ImportJsonFixturesTest extends TestCase {
         ], JSON_THROW_ON_ERROR));
 
         $data = $r->getData();
-        $this->assertSame(['[tr] Item 1: Missing question text', '[tr] Item 3: Correct answer "zzz" matches no answer — numbers count from 0 (0 = first answer, or use correct_number to count from 1), letters from A, or give the exact answer text'], $data['errors']);
-        $this->assertSame(['[tr] Item 2: No correct answer marked — defaulted to first answer'], $data['warnings']);
+        $this->assertSame(['[tr] Item 1: Missing question text', '[tr] Item 2: No correct answer marked — question skipped', '[tr] Item 3: Correct answer "zzz" matches no answer — numbers count from 0 (0 = first answer, or use correct_number to count from 1), letters from A, or give the exact answer text'], $data['errors']);
     }
 
     public function testShapeAndAccessErrorsGoThroughTheTranslator(): void {

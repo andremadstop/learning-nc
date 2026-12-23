@@ -161,6 +161,29 @@ final class TrainingAnswerGuardsTest extends TestCase {
         $this->service($db)->submitBatch(500, [['questionId' => 10, 'answerId' => 11]], 'alice');
 
         $this->assertTrue($this->incrementedScore($db));
+        $this->assertSame([1, 1, 0], [$db->beginTransactionCalls, $db->commitCalls, $db->rollBackCalls]);
+    }
+
+    /** A stored answer without its point stayed so for good: the retry skips an answered question. */
+    public function testAnAnswerWhosePointCannotBeCountedIsNotStored(): void {
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch($this->session('exam'))),
+            new FakeQueryBuilder(FakeResult::fromFetch(['id' => 10])),
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetch(['question_type' => 'single'])),
+            new FakeQueryBuilder(FakeResult::fromFetch(['is_correct' => true])),
+            new FakeQueryBuilder(FakeResult::fromFetchAll([['id' => 11, 'text' => 'A']]), 1),
+            new FakeQueryBuilder(new FakeResult(), 1),
+        ]);
+        $db->statementFailure = new \RuntimeException('lock timeout');
+
+        try {
+            $this->service($db)->submitBatch(500, [['questionId' => 10, 'answerId' => 11]], 'alice');
+            $this->fail('the failure was swallowed');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('lock timeout', $e->getMessage());
+        }
+        $this->assertSame([1, 0, 1], [$db->beginTransactionCalls, $db->commitCalls, $db->rollBackCalls]);
     }
 
     /**

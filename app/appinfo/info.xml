@@ -4,13 +4,13 @@
     <id>learning</id>
     <name>Learning</name>
     <summary>Self-hosted flashcards with FSRS scheduling, IT simulators, AI tutor &amp; instructor analytics</summary>
-    <description><![CDATA[**Learning** is a self-hosted learning platform for Nextcloud. Your questions, progress, and student data never leave your server.
+    <description><![CDATA[**Learning** is a self-hosted learning platform for Nextcloud. Your questions, progress, and student data are stored on your server.
 
 Built for IT certification bootcamps (Cisco, AWS and others) but works for any subject. Instructors create courses, track student progress, and identify at-risk learners. Students drill with scientifically-backed spaced repetition and hands-on simulations.
 
 ## Why Learning?
 
-- **Your data stays on your server** — no cloud dependency, full GDPR compliance
+- **Your data is stored on your server** — no cloud dependency; an AI provider receives data only if the admin sets one up and the user has consented
 - **FSRS adaptive scheduling** — cards are prioritized by memory strength, not rigid intervals
 - **9 interactive IT simulators** — CLI terminals, firewall builders, DNS resolvers, subnet calculators, network topology placement
 - **AI tutor (optional)** — answers questions by citing your uploaded course materials
@@ -46,7 +46,9 @@ Built for IT certification bootcamps (Cisco, AWS and others) but works for any s
 
 ## AI Features (optional)
 
-Optional: the admin connects Google Gemini (API key) or a local Ollama server. Without a connection, the app is fully functional — AI features are simply off. Each user must explicitly consent to the configured recipient before any data is sent; the consent is asked again if the recipient or the consent text changes, and can be withdrawn at any time.
+Optional: the admin connects Google Gemini (API key), a local Ollama server, or an OpenAI-compatible service of their choice. Without a connection, the app is fully functional — AI features are simply off. Each user must explicitly consent to the configured recipient before any data is sent; the consent is asked again if the recipient or the consent text changes, and can be withdrawn at any time.
+
+Independent of AI: a YouTube or Vimeo video in a course is loaded by the learner's browser directly from that service, after the learner has agreed.
 
 - **VirtuProf** — AI learning assistant with RAG-powered answers and source citations
 - **Question Generator** — create flashcards from pasted text
@@ -67,7 +69,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
 ## Requirements
 
 - Nextcloud 33–35
-- PHP 8.1+
+- PHP 8.2+
 - PostgreSQL 13+ or MySQL 8+
 
 **Looking for pilot partners!** If you run Nextcloud at a school, university, or training provider — we'd love your feedback. Open an issue with a bit of context and we're happy to walk you through it.
@@ -94,7 +96,7 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
         <duplication>false</duplication>
         <thirdPartyLibraries>
             <library>
-                <name>Google Gemini API (optional, alternative: local Ollama server)</name>
+                <name>Google Gemini API (optional; alternatives: local Ollama server, OpenAI-compatible service)</name>
                 <version>2.5 Flash</version>
                 <licenseOrTerms>https://cloud.google.com/terms/service-terms</licenseOrTerms>
             </library>
@@ -158,6 +160,8 @@ Optional: the admin connects Google Gemini (API key) or a local Ollama server. W
         <command>OCA\Learning\Command\ArchiveCourseCommand</command>
         <command>OCA\Learning\Command\MergeCourseCommand</command>
         <command>OCA\Learning\Command\InitIssuerCommand</command>
+        <command>OCA\Learning\Command\RevokeCertificateCommand</command>
+        <command>OCA\Learning\Command\CleanSnapshotsCommand</command>
         <command>OCA\Learning\Command\ImportUsersCommand</command>
         <command>OCA\Learning\Command\AuditVerifyCommand</command>
         <command>OCA\Learning\Command\NoticeVerifyCommand</command>

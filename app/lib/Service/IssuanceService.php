@@ -387,7 +387,7 @@ class IssuanceService {
                 'description' => (string)($course->getDescription() ?? ''),
                 'criteria' => [
                     'narrative' => sprintf(
-                        'Passed with score >= %d%% (lucky guesses excluded).',
+                        'Passed with score >= %d%%.',
                         $threshold
                     ),
                 ],

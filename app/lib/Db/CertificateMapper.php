@@ -190,6 +190,27 @@ class CertificateMapper extends QBMapper {
     }
 
     /**
+     * How many certificates of the course still verify as valid at $now: not withdrawn, not expired,
+     * not erased by the retention job. Superseded ones count, they verify until they expire.
+     */
+    public function countValidByCourse(int $courseId, int $now): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->createFunction('COUNT(*)'))
+           ->from($this->getTableName())
+           ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+           ->andWhere($qb->expr()->eq('revoked', $qb->createNamedParameter(false, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_BOOL)))
+           ->andWhere($qb->expr()->isNull('anonymized_at'))
+           ->andWhere($qb->expr()->orX(
+               $qb->expr()->isNull('expires_at'),
+               $qb->expr()->gt('expires_at', $qb->createNamedParameter($now, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT))
+           ));
+        $result = $qb->executeQuery();
+        $count = (int)$result->fetchOne();
+        $result->closeCursor();
+        return $count;
+    }
+
+    /**
      * The non-revoked certificates of a course, restricted to the given user IDs. No expiry filter:
      * the group report classifies every certificate itself (audit #222 removed the unused cutoff).
      *

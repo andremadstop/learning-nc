@@ -132,12 +132,12 @@ class CourseSummaryServiceTest extends TestCase {
         $builder = new FakeQueryBuilder(new FakeResult(fetchQueue: [
             ['pool_id' => '3', 'correct_answers' => '7', 'total_questions' => '10'],  // 70
             ['pool_id' => '3', 'correct_answers' => '17', 'total_questions' => '20'], // 85 (best for 3)
-            ['pool_id' => '4', 'correct_answers' => '2', 'total_questions' => '3'],   // 66.7 -> 67
+            ['pool_id' => '4', 'correct_answers' => '2', 'total_questions' => '3'],   // 66.7 -> 66
             ['pool_id' => '4', 'correct_answers' => '0', 'total_questions' => '0'],   // ignored
         ]));
         $service = $this->makeService(new FakeDbConnection([$builder]));
 
-        $this->assertSame([3 => 85, 4 => 67], $service->getBestExamScoresByPool(self::USER, self::COURSE_ID, [3, 4]));
+        $this->assertSame([3 => 85, 4 => 66], $service->getBestExamScoresByPool(self::USER, self::COURSE_ID, [3, 4]));
     }
 
     public function testBestExamScoresByPoolWithoutPoolsRunsNoQuery(): void {

@@ -1197,10 +1197,9 @@ class ImportController extends Controller {
                 // Only reached when the file names no correct answer at all: a named one is
                 // either marked by now or the item was refused above / in normalizeJsonItem().
                 if ($correctCount === 0) {
-                    // Best-effort: mark first answer as correct + warn
-                    $item['answers'][0]['is_correct'] = true;
-                    $correctCount = 1;
-                    $warnings[] = $this->l10n->t('Item %s: No correct answer marked — defaulted to first answer', [$num]);
+                    // The order of the answers says nothing about the solution, so none is guessed.
+                    $errors[] = $this->l10n->t('Item %s: No correct answer marked — question skipped', [$num]);
+                    continue;
                 }
 
                 // An explicit multi stays multi with one correct answer (an export writes it so).

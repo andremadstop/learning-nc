@@ -9,7 +9,32 @@ All notable changes to this project will be documented in this file.
   learners hold a valid certificate ("Valid certificate: 3 of 12"). A click opens the completion
   status, which lists who is still missing.
 
+### Changed
+- **A course with valid certificates can no longer be deleted, only archived.** Without the course,
+  nobody could revoke a certificate any more. For courses deleted earlier, the server administrator
+  revokes one with `occ learning:cert:revoke <certificate ID>`.
+- **The JSON import skips choice questions without a marked correct answer** and lists them. It used
+  to make the first answer the correct one.
+- An AI summary of a pool has the pool number in its file name. Existing notes stay where they are.
+
 ### Fixed
+- **A result just below the pass mark no longer counts as passed.** Exam results are rounded down:
+  79.6 % is 79 %, not 80 %. Certificates already issued stay valid.
+- An answer and its point are stored together; a failed write can no longer leave one without the other.
+- Correcting a question keeps the unchanged answers, so earlier results and translations still match.
+- The notice report shows an error when it cannot be read. It used to look like an empty report, also
+  in the CSV and PDF export.
+- When the admin settings cannot be loaded, they can no longer be saved. Default values could overwrite
+  what was stored.
+- Two pools with similar names no longer overwrite each other's AI summary, and a summary you edited is
+  kept as a separate file when a new one is written.
+- Deleting an account also removes its saved course summaries and its entries in course archives. For
+  accounts deleted earlier: `occ learning:snapshots:clean` lists them, `--apply` removes them.
+- Certificates no longer claim that lucky guesses were excluded.
+- The AI review of a course receives the learner's real weak spots; it was always told there were none.
+- The class summary CSV counts earned badges only, not all badges there are.
+- README and store page name the OpenAI-compatible AI service and external videos, and PHP 8.2 as the
+  minimum.
 - Course rules now link straight to each visible section. The tool list folds up and shows how many tools are active.
 - In personal settings, the learning profile folds up to bring AI consent and calendar sync closer. Links to the profile open it for editing.
 - On phones, “Create pool” stays in view. Starter pools, question generation and import are under “More actions”.

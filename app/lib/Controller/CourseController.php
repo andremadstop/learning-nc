@@ -296,6 +296,17 @@ class CourseController extends Controller {
         }
     }
 
+    /**
+     * Deletes the course (creator only).
+     *
+     * @param int $courseId the course
+     * @return DataResponse<Http::STATUS_NO_CONTENT, list<empty>, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_NOT_FOUND, array{error: string}, array{}>|DataResponse<Http::STATUS_CONFLICT, array{error: 'valid_certificates', certificates: int}, array{}>
+     *
+     * 204: Deleted
+     * 403: Not the creator of the course
+     * 404: No such course
+     * 409: The course has valid certificates (certificates = how many); it can be archived instead
+     */
     #[NoAdminRequired]
     #[UserRateLimit(limit: 30, period: 60)]
     public function destroy(int $courseId): DataResponse {
@@ -304,6 +315,8 @@ class CourseController extends Controller {
             return new DataResponse([], Http::STATUS_NO_CONTENT);
         } catch (\OCP\AppFramework\Db\DoesNotExistException $e) {
             return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
+        } catch (\OCA\Learning\Service\CourseHasCertificatesException $e) {
+            return new DataResponse(['error' => 'valid_certificates', 'certificates' => $e->certificates()], Http::STATUS_CONFLICT);
         } catch (\Exception $e) {
             return new DataResponse(['error' => 'Failed to delete course'], Http::STATUS_FORBIDDEN);
         }
