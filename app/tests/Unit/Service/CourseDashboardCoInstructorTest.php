@@ -63,9 +63,10 @@ class CourseDashboardCoInstructorTest extends TestCase {
             }
             return $out;
         });
-        $this->courseMemberMapper->method('countStudentsByCourse')->willReturnCallback(
-            fn (int $id): int => count(array_filter($this->members[$id] ?? [], fn (CourseMember $m): bool => $m->getRole() === 'student'))
-        );
+        $off = $this->createMock(\OCP\IUser::class);
+        $off->method('getUID')->willReturn('off');
+        $users = $this->createMock(IUserManager::class);
+        $users->method('getDisabledUsers')->willReturn([$off]);
         $this->coursePoolMapper->method('findByCourse')->willReturnCallback(
             fn (int $id): array => $id === 7 ? [new CoursePool(), new CoursePool()] : []
         );
@@ -77,7 +78,7 @@ class CourseDashboardCoInstructorTest extends TestCase {
             $roleService,
             $this->createMock(IDBConnection::class),
             $this->createMock(IGroupManager::class),
-            $this->createMock(IUserManager::class),
+            $users,
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),
             $this->createMock(StreakService::class),
@@ -102,6 +103,17 @@ class CourseDashboardCoInstructorTest extends TestCase {
         $m->setUserId($uid);
         $m->setRole($role);
         $this->members[$courseId][] = $m;
+    }
+
+    public function testDisabledAccountsAreNotInTheStudentFigures(): void {
+        $this->course(7, 'trainer', 100);
+        foreach (['learner1', 'off'] as $uid) {
+            $this->member(7, $uid, 'student');
+        }
+
+        $result = $this->service->getDashboard('trainer');
+        $this->assertSame([1, 1], [$result['courses'][0]['student_count'], $result['courses'][0]['disabled_count']]);
+        $this->assertSame(1, $result['unique_student_count']);
     }
 
     public function testCoInstructorSeesTheCourseItsPoolsAndStudents(): void {

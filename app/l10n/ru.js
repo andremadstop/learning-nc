@@ -4394,6 +4394,7 @@ OC.L10N.register(
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "Не удалось удалить историю чата. Попробуй позже.",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "Выкл.: никто не видит ассистента, даже те, кто включил его сам. Вместе с ним пропадают ИИ-чат (Erklärbot), «Объяснить через VirtuProf», прямые вызовы на дуэль (коды дуэлей работают) и сообщения о технических проблемах вместе с ответами. Вопросы к преподавателям курса по-прежнему задаются через курс.",
     "Konto deaktiviert" : "Учётная запись отключена",
+    "davon {disabled} mit deaktiviertem Konto" : "из них с отключённой учётной записью: {disabled}",
     "{disabled} mit deaktiviertem Konto" : "с отключённой учётной записью: {disabled}",
     "Kontostatus" : "Состояние учётной записи",
     "In der Liga spielen nur Lernende gegeneinander, die Kursleitung spielt nicht mit. Lernende sehen den vollen Namen anderer nur, wenn das Klassenbuch eingeschaltet und deren Profil dort sichtbar ist, sonst die Initialen. Die Kursleitung sieht alle Namen." : "В лиге друг против друга играют только учащиеся, преподаватели не участвуют. Учащиеся видят полное имя других, только если классный журнал включён и профиль этого человека в нём виден, иначе — инициалы. Преподаватели видят все имена.",

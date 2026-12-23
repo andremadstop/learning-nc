@@ -871,6 +871,15 @@ You get:
 
 The instructor dashboard aggregates this across your courses.
 
+**Disabled Nextcloud accounts** stay enrolled, for example when they came in through a group, but
+are not in the figures of the course card, the instructor dashboard and the class profile, as in the
+report of a notice. The course card and the member list name their number apart ("with a disabled
+account"). The member list, progress table, coverage list and team lead report list them last, with
+their status and certificate; the coverage list has a filter for them. The coverage and class summary
+CSV mark them in the last column, **Account status**. They are left out of the at-risk list, and a
+team lead cannot send them a reminder. Once the account is
+enabled again they are back in the numbers. The list of issued certificates stays complete.
+
 > **Privacy note.** This is individual-level performance data about employees. In
 > Germany and much of the EU that makes it co-determination relevant — involve your works
 > council before a rollout, not after. The data never leaves your server, which helps the

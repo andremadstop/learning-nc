@@ -34,7 +34,7 @@ export function buildCertReportQuery(filters = {}) {
  * Lückencheck B2: the coverage statuses, in the order the filter lists them. Mirrors
  * CertificateReportService::COVERAGE_STATUSES (the server ignores anything else).
  */
-export const COVERAGE_STATUSES = ['current', 'renewal_open', 'expired', 'overdue', 'never_passed']
+export const COVERAGE_STATUSES = ['current', 'renewal_open', 'expired', 'overdue', 'never_passed', 'disabled']
 
 /**
  * Query string of the coverage report: only a known status filters, '' lists everyone.

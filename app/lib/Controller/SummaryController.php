@@ -183,6 +183,7 @@ class SummaryController extends Controller {
             [$header[7], static fn (string $uid, array $s) => count(array_filter($s['badges'] ?? [], static fn ($b): bool => is_array($b) && ($b['earned'] ?? false) === true)), true],
             [$header[8], static fn (string $uid, array $s) => $s['duels']['wins'] ?? 0, true],
             [$header[9], static fn (string $uid, array $s) => $s['swarm']['approved_contributions'] ?? 0, true],
+            [$header[10], fn (string $uid, array $s): string => $this->csvL10n->accountStatus(($s['account_disabled'] ?? false) === true), false],
         ];
         $kept = [];
         foreach ($columns as [$title, $value, $gamification]) {

@@ -2831,8 +2831,10 @@ export default {
 	display: inline-flex;
 	align-items: center;
 	min-height: 24px;
+	/* underlined: the accent colour is each person's own setting and can be grey */
 	color: var(--color-primary-element);
 	font-weight: 600;
+	text-decoration: underline;
 }
 
 .modal-content {

@@ -60,7 +60,13 @@ class CsvExportL10n {
             $this->t('Pflicht-Pools gesamt'),
             $this->t('Pflichtinhalte bestätigt'),
             $this->t('Pflichtinhalte gesamt'),
+            $this->t('Kontostatus'),
         ];
+    }
+
+    /** The column "Account status" of the course exports: filled for a disabled account only. */
+    public function accountStatus(bool $disabled): string {
+        return $disabled ? $this->t('Konto deaktiviert') : '';
     }
 
     /** One coverage status code (CertificateReportService::COVERAGE_STATUSES) as a label. */
@@ -220,6 +226,7 @@ class CsvExportL10n {
             $this->t('Abzeichen'),
             $this->t('Gewonnene Duelle'),
             $this->t('Schwarm-Beiträge'),
+            $this->t('Kontostatus'),
         ];
     }
 }

@@ -92,4 +92,12 @@ describe('CourseList: valid certificates on the card', () => {
 		await render({ userRole: 'student', studentViewActive: true })
 		expect(button()).toBeNull()
 	})
+
+	it('names members with a disabled account apart, only when there are any', async () => {
+		api.courses = { own: [{ ...course, disabled_count: 2 }, { ...course, id: 5, disabled_count: 0 }], enrolled: [] }
+		await render()
+		const metas = [...host.querySelectorAll('.course-meta')].map((el) => el.textContent.replace(/\s+/g, ' '))
+		expect(metas[0]).toContain('5 members · 2 mit deaktiviertem Konto')
+		expect(metas[1]).not.toContain('deaktiviert')
+	})
 })

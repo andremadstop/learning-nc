@@ -44,15 +44,4 @@ class CourseMemberMapper extends QBMapper {
         return $this->findEntity($qb);
     }
 
-    public function countStudentsByCourse(int $courseId): int {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select($qb->createFunction('COUNT(*)'))
-            ->from($this->getTableName())
-            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId)))
-            ->andWhere($qb->expr()->eq('role', $qb->createNamedParameter('student')));
-        $result = $qb->executeQuery();
-        $count = (int)$result->fetchOne();
-        $result->closeCursor();
-        return $count;
-    }
 }

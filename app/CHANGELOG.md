@@ -13,6 +13,10 @@ All notable changes to this project will be documented in this file.
 - **A course with valid certificates can no longer be deleted, only archived.** Without the course,
   nobody could revoke a certificate any more. For courses deleted earlier, the server administrator
   revokes one with `occ learning:cert:revoke <certificate ID>`.
+- **Disabled accounts are counted apart in courses too,** as in the report of a notice.
+  The figures of the course card, dashboard and class profile leave them out. The member list, progress
+  table, coverage list and team lead report list them last, with their status; the at-risk list leaves
+  them out. The coverage and class summary CSV get a last column "Account status".
 - **The JSON import skips choice questions without a marked correct answer** and lists them. It used
   to make the first answer the correct one.
 - An AI summary of a pool has the pool number in its file name. Existing notes stay where they are.
@@ -24,6 +28,7 @@ All notable changes to this project will be documented in this file.
 - Correcting a question keeps the unchanged answers, so earlier results and translations still match.
 - The notice report shows an error when it cannot be read. It used to look like an empty report, also
   in the CSV and PDF export.
+- "Open document" is underlined, so it reads as a link whatever accent colour a person has chosen.
 - When the admin settings cannot be loaded, they can no longer be saved. Default values could overwrite
   what was stored.
 - Two pools with similar names no longer overwrite each other's AI summary, and a summary you edited is

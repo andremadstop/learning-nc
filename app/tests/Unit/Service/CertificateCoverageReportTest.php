@@ -320,7 +320,7 @@ class CertificateCoverageReportTest extends TestCase {
         $this->assertCount(3, $result['rows']);
         foreach ($result['rows'] as $row) {
             $this->assertSame(
-                ['member_ref', 'display_name', 'status', 'last_certificate_at', 'expires_at', 'required_pools_passed', 'required_pools_total', 'required_content_confirmed', 'required_content_total'],
+                ['member_ref', 'display_name', 'status', 'account_disabled', 'last_certificate_at', 'expires_at', 'required_pools_passed', 'required_pools_total', 'required_content_confirmed', 'required_content_total'],
                 array_keys($row)
             );
             $this->assertSame('Teilnehmer:in', $row['display_name']);

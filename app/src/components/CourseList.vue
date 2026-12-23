@@ -68,6 +68,7 @@
 							</span>
 							<span class="meta-item">
 								{{ t('learning', '{n} members', { n: course.member_count || 0 }) }}
+								<template v-if="course.disabled_count > 0">· {{ t('learning', '{disabled} mit deaktiviertem Konto', { disabled: course.disabled_count }) }}</template>
 							</span>
 							<button v-if="showsCertificates(course)"
 								type="button"

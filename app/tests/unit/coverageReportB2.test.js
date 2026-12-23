@@ -33,7 +33,8 @@ describe('coverage report helpers (B2)', () => {
 
 	it('labels every status in the component', () => {
 		const vue = readFileSync(resolve(__dirname, '../../src/components/CourseTabTeilnehmer.vue'), 'utf8')
-		for (const status of COVERAGE_STATUSES) {
+		expect(vue).toContain("case 'disabled': return t('learning', 'Konto deaktiviert')")
+		for (const status of COVERAGE_STATUSES.filter((s) => s !== 'disabled')) {
 			expect(vue).toMatch(new RegExp(`case '${status}': return t\\('learning', '[^']+ \\(Abdeckungsstatus\\)'\\)`))
 		}
 	})

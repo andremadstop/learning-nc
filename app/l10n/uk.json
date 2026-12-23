@@ -4458,6 +4458,7 @@
         "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut.": "Не вдалося видалити історію чату. Спробуй пізніше.",
         "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs.": "Вимк.: ніхто не бачить асистента, навіть ті, хто ввімкнув його сам. Разом із ним зникають ШІ-чат (Erklärbot), «Пояснити через VirtuProf», прямі виклики на дуель (коди дуелей працюють) і повідомлення про технічні проблеми разом із відповідями. Запитання до викладачів курсу й надалі ставляться через курс.",
         "Konto deaktiviert": "Обліковий запис вимкнено",
+        "davon {disabled} mit deaktiviertem Konto": "з них з вимкненим обліковим записом: {disabled}",
         "{disabled} mit deaktiviertem Konto": "з вимкненим обліковим записом: {disabled}",
         "Kontostatus": "Стан облікового запису",
         "In der Liga spielen nur Lernende gegeneinander, die Kursleitung spielt nicht mit. Lernende sehen den vollen Namen anderer nur, wenn das Klassenbuch eingeschaltet und deren Profil dort sichtbar ist, sonst die Initialen. Die Kursleitung sieht alle Namen.": "У лізі один проти одного грають лише учні, викладачі участі не беруть. Учні бачать повне ім’я інших, лише якщо класний журнал увімкнено і профіль цієї людини в ньому видимий, інакше — ініціали. Викладачі бачать усі імена.",

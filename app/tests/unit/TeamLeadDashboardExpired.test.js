@@ -74,4 +74,13 @@ describe('TeamLeadDashboard expired / valid certificates', () => {
 		])
 		expect(expiring.map((r) => r.name)).toEqual(['Soon'])
 	})
+
+	it('marks a disabled account and offers no reminder to it', async () => {
+		await mountWithRows([
+			{ display_name: 'Here', member_ref: 'h', status: 'overdue', account_disabled: false, due_date: null, expires_at: null, expiring: false },
+			{ display_name: 'Off', member_ref: 'o', status: 'overdue', account_disabled: true, due_date: null, expires_at: null, expiring: false },
+		])
+		expect(panels().missing.map((r) => r.hasRemind)).toEqual([true, false])
+		expect(host.querySelectorAll('[data-test="teamlead-disabled"]').length).toBe(1)
+	})
 })

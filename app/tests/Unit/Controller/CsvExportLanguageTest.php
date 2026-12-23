@@ -65,6 +65,8 @@ class CsvExportLanguageTest extends TestCase {
         'Pflicht-Pools gesamt' => 'Required pools total',
         'Pflichtinhalte bestätigt' => 'Required content confirmed',
         'Pflichtinhalte gesamt' => 'Required content total',
+        'Kontostatus' => 'Account status',
+        'Konto deaktiviert' => 'Account disabled',
         'Aktuell (Abdeckungsstatus)' => 'Current',
         'Nie bestanden (Abdeckungsstatus)' => 'Never passed',
         'Abgelaufen, in Kulanzzeit (Abdeckungsstatus)' => 'Expired, in grace period',
@@ -114,7 +116,7 @@ class CsvExportLanguageTest extends TestCase {
         $report->expects($this->once())->method('getCoverageReport')->with(7, 'teacher', 'expired')->willReturn(['rows' => [
             ['member_ref' => 'r1', 'display_name' => 'Anna', 'status' => 'current', 'last_certificate_at' => 1700000000, 'expires_at' => null, 'required_pools_passed' => 2, 'required_pools_total' => 2, 'required_content_confirmed' => 3, 'required_content_total' => 3],
             ['member_ref' => 'r2', 'display_name' => 'Ben', 'status' => 'never_passed', 'last_certificate_at' => null, 'expires_at' => null, 'required_pools_passed' => 1, 'required_pools_total' => 2, 'required_content_confirmed' => 1, 'required_content_total' => 3],
-            ['member_ref' => 'r3', 'display_name' => 'Cleo', 'status' => 'expired', 'last_certificate_at' => 1600000000, 'expires_at' => 1650000000, 'required_pools_passed' => 0, 'required_pools_total' => 0, 'required_content_confirmed' => 0, 'required_content_total' => 0],
+            ['member_ref' => 'r3', 'display_name' => 'Cleo', 'status' => 'expired', 'account_disabled' => true, 'last_certificate_at' => 1600000000, 'expires_at' => 1650000000, 'required_pools_passed' => 0, 'required_pools_total' => 0, 'required_content_confirmed' => 0, 'required_content_total' => 0],
         ]]);
         $request = $this->createMock(IRequest::class);
         $request->method('getParam')->willReturnCallback(static fn (string $key) => $key === 'status' ? 'expired' : null);
@@ -124,10 +126,10 @@ class CsvExportLanguageTest extends TestCase {
         $response = $controller->exportCoverageCsv(7);
         $rows = $this->rows($response->render());
 
-        $this->assertSame(['Name', 'Status', 'Last certificate', 'Valid until', 'Required pools passed by the current rule', 'Required pools total', 'Required content confirmed', 'Required content total'], $rows[0]);
-        $this->assertSame(['Anna', 'Current', '2023-11-14', '', '2', '2', '3', '3'], $rows[1]);
-        $this->assertSame(['Ben', 'Never passed', '', '', '1', '2', '1', '3'], $rows[2]);
-        $this->assertSame(['Cleo', 'Expired, in grace period', '2020-09-13', '2022-04-15', '', '', '', ''], $rows[3]);
+        $this->assertSame(['Name', 'Status', 'Last certificate', 'Valid until', 'Required pools passed by the current rule', 'Required pools total', 'Required content confirmed', 'Required content total', 'Account status'], $rows[0]);
+        $this->assertSame(['Anna', 'Current', '2023-11-14', '', '2', '2', '3', '3', ''], $rows[1]);
+        $this->assertSame(['Ben', 'Never passed', '', '', '1', '2', '1', '3', ''], $rows[2]);
+        $this->assertSame(['Cleo', 'Expired, in grace period', '2020-09-13', '2022-04-15', '', '', '', '', 'Account disabled'], $rows[3]);
         $this->assertStringContainsString('charset=utf-8', $response->getHeaders()['Content-Type']);
     }
 
@@ -224,15 +226,15 @@ class CsvExportLanguageTest extends TestCase {
     public function testWithoutGamificationTheClassSummaryHasOnlyTheLearningColumns(): void {
         $rows = $this->rows($this->classSummary(false, ['anna' => self::FULL_STUDENT])->exportCsv(7)->render());
 
-        $this->assertSame(['User ID', 'Accuracy (%)', 'Mastery (%)', 'Sessions'], $rows[0]);
-        $this->assertSame(['anna', '82.5', '40', '9'], $rows[1]);
+        $this->assertSame(['User ID', 'Accuracy (%)', 'Mastery (%)', 'Sessions', 'Account status'], $rows[0]);
+        $this->assertSame(['anna', '82.5', '40', '9', ''], $rows[1]);
     }
 
     public function testWithGamificationTheClassSummaryKeepsEveryColumn(): void {
-        $rows = $this->rows($this->classSummary(true, ['anna' => self::FULL_STUDENT])->exportCsv(7)->render());
+        $rows = $this->rows($this->classSummary(true, ['anna' => self::FULL_STUDENT + ['account_disabled' => true]])->exportCsv(7)->render());
 
-        $this->assertSame(['User ID', 'XP', 'Level', 'Accuracy (%)', 'Mastery (%)', 'Sessions', 'Streak', 'Badges', 'Duels won', 'Swarm Contributions'], $rows[0]);
-        $this->assertSame(['anna', '120', '3', '82.5', '40', '9', '4', '2', '2', '1'], $rows[1]);
+        $this->assertSame(['User ID', 'XP', 'Level', 'Accuracy (%)', 'Mastery (%)', 'Sessions', 'Streak', 'Badges', 'Duels won', 'Swarm Contributions', 'Account status'], $rows[0]);
+        $this->assertSame(['anna', '120', '3', '82.5', '40', '9', '4', '2', '2', '1', 'Account disabled'], $rows[1]);
     }
 
     public function testEveryRowIsAsWideAsTheHeaderInBothModes(): void {
