@@ -41,7 +41,7 @@ Open **Administration settings → Learning**.
 8. Click **Save**.
 9. Optional: **Certificate logos.** If the certificate should show a different logo than Nextcloud's own (for example your full logo, while Nextcloud only shows a small icon), enter a name under **Add a logo**, click **Upload logo …** and pick a PNG, JPEG or WebP file (at most 1 MB and 3000 × 3000 pixels; SVG is not accepted, because the logo also appears on the public verification page). Each logo shows how many courses use it. Instructors choose it per course (step 5).
 
-![Administration settings → Learning → Certificate logos: one logo "Northwind emblem", used by 1 course, and the form to add another](img/mandatory-training-admin-logos.png)
+![Administration settings → Learning → Certificate logos: one logo "Northwind emblem", used by 1 course, and the form to add another; below it the certificate backgrounds](img/mandatory-training-admin-logos.png)
 
 Outside the Learning page:
 
@@ -96,7 +96,7 @@ Two more things make a confirmation count no longer:
 
 **Required videos** (your own video files or YouTube/Vimeo) are added under **Add video** on the same page. Learners must watch them; there is no confirmation button.
 
-![Learning materials as the instructor: the Required column with two documents ticked and "Ask everyone to confirm again" beside them, below it the switches "Exam only after all required content is completed" and "Confirm required documents again at every renewal"](img/mandatory-training-instructor-materials.png)
+![Learning materials as the instructor: the Required column with two documents ticked and "Ask everyone to confirm again" beside them, below it the switches "Exam only after all required content is completed", "Confirm required documents again at every renewal" and "Confirm required documents only after opening them"](img/mandatory-training-instructor-materials.png)
 
 Leave **Topics** alone. It is a filter by chapter and not needed here.
 
@@ -151,7 +151,7 @@ The questions are drawn at random from the pool on every attempt, so each attemp
 
 Certificates already issued keep their design; changes apply to certificates issued after you save.
 
-![Certificate design: logo "Northwind emblem" chosen from the library, organisation name "Northwind Safety Ltd", "Show organisation name" on, and the element switches](img/mandatory-training-certificate-design.png)
+![Certificate design: logo "Northwind emblem" chosen from the library, organisation name "Northwind Safety Ltd", "Show organisation name" on, and the background "Night grid" at full strength](img/mandatory-training-certificate-design.png)
 
 ---
 
@@ -215,7 +215,7 @@ A learner opens **Courses** and then your course. They see **Learning space**, *
 4. After the exam, the result screen says **Passed** or **Not passed**. If the last required pool was just passed, it shows **Certificate issued** and **Open certificate**. If pools are still missing, it says "Pool passed — still required: …". Learners also see the retake rules (attempts per pool in this course in 24 hours, minimum gap between two attempts).
 5. **Completion & certificate:** shows Passed, the validity and when renewal opens, **View certificate**, and "What you need for the certificate" with every required pool and its best result. Click **View certificate**, then **Print**, to save it as a PDF (the print fills the page, A4 landscape by default).
 
-   ![Completion & certificate after passing: Passed, Certificate issued, valid until 16 Nov 2027, renewal opens on 17 Oct 2027, View certificate](img/mandatory-training-completion.png)
+   ![Completion & certificate after passing: Passed, Certificate issued, valid until 23 Dec 2027, renewal opens on 23 Nov 2027, View certificate](img/mandatory-training-completion.png)
 
 
    ![The certificate: logo and organisation name, course title, "Awarded to", course elements, result, minimum score, issue and expiry date, QR code and certificate ID](../../screenshots/16-certificate.png)

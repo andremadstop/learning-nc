@@ -148,12 +148,27 @@ async function passExam(page) {
 	if (banner !== 'Passed') throw new Error(`exam result is "${banner}"`)
 }
 
+/** Confirms the required documents: each one unlocks once "Open document" was used (GitHub #86). */
 async function confirmRequired(page, onlyFirst = false) {
-	const buttons = page.locator('[data-test="required-content-learner"] > li').getByRole('button', { name: 'Confirm I have read this' })
-	const n = await buttons.count()
+	const items = page.locator('[data-test="required-content-learner"] > li')
+		.filter({ has: page.getByRole('button', { name: 'Confirm I have read this' }) })
+	const n = await items.count()
 	if (!n) throw new Error('no "Confirm I have read this" button')
 	for (let i = 0; i < (onlyFirst ? 1 : n); i++) {
-		await buttons.first().click()
+		const item = items.first() // a confirmed document leaves the filter
+		const link = item.locator('a[data-test^="document-open-"]').first()
+		// A Markdown document opens in Learning's reader (GitHub #110), anything else in a new tab.
+		if (/\.(md|markdown)$/i.test((await item.locator('.video-item__title').first().textContent()).trim())) {
+			await link.click()
+			const reader = page.locator('[data-test="material-reader-body"]')
+			await reader.waitFor()
+			await page.getByRole('button', { name: 'Close' }).last().click()
+			await reader.waitFor({ state: 'hidden' })
+		} else {
+			const [tab] = await Promise.all([page.context().waitForEvent('page', { timeout: 15000 }), link.click()])
+			await tab.close()
+		}
+		await item.getByRole('button', { name: 'Confirm I have read this' }).click()
 		await page.waitForTimeout(900)
 	}
 }
@@ -178,7 +193,8 @@ test('administrator: the organisation logo in the certificate logo library', asy
 	if (!added?.added) throw new Error('logo upload: ' + JSON.stringify(added))
 	await call('instructor', 'PUT', `/courses/${seed.courseId}/cert-layout/logo`, { logoId: added.added })
 	// The persona seed's placeholder logo (bars) is no longer used: out of the library.
-	await call('admin', 'DELETE', `/settings/admin/cert-logos/${seed.certificate.logoId}`)
+	// The server wants the revision of the list the logo is deleted from (GitHub #102).
+	await call('admin', 'DELETE', `/settings/admin/cert-logos/${seed.certificate.logoId}?revision=${encodeURIComponent(added.revision)}`)
 
 	const { context, page } = await login(browser, 'admin')
 	await page.goto(`${BASE}/index.php/settings/admin/learning`)
