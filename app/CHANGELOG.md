@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [5.25.0] - 2026-12-23 — Fairer exam results, disabled accounts, a clearer start
+
+> **Administrators:** no migration. Exam results are now rounded down, so a result just below the pass
+> mark no longer passes; certificates already issued stay valid. Disabled accounts are counted apart
+> and get no automatic reminders.
+
 ### Added
 - **The course card shows who is done.** For courses with certification, instructors see how many
   learners hold a valid certificate ("Valid certificate: 3 of 12"). A click opens the completion
@@ -23,6 +29,42 @@ All notable changes to this project will be documented in this file.
 - **The JSON import skips choice questions without a marked correct answer** and lists them. It used
   to make the first answer the correct one.
 - An AI summary of a pool has the pool number in its file name. Existing notes stay where they are.
+- **Instructors no longer take part in the league** and do not count towards the minimum of four
+  participants. Earlier matches against them stay readable but no longer count in the table.
+- The league tab explains who plays and who sees which names.
+- **Pass mark: what a change means.** A note at the minimum score says that issued certificates
+  stay valid, that earlier exams are judged by the new value, and that lowering it can give
+  learners a certificate from an earlier exam. The coverage list and its CSV now call the column
+  "Required pools passed by the current rule".
+- **Adventure campaigns: only playable ones to choose.** The course settings listed 24 campaigns,
+  but learners could only play four. The list, the recommendation and the preselection of new
+  courses now contain playable campaigns only, and a warning appears when none of the saved
+  campaigns can be played.
+- The training result shows how the XP add up: for correct answers, for finishing, and the sum.
+- A training round in which every question was skipped no longer brings XP. XP already earned
+  stay.
+- The "Practitioner" badge says what counts: three co-op adventures played together to the end.
+- **The JSON export says what it leaves out.** Images and audio are not part of a pool's JSON
+  export. After **Export JSON** the page now says how many images and audio tracks are missing,
+  the file carries the numbers (`_meta.omitted_images`, `_meta.omitted_audio`), and every import
+  names them in a warning; **Import pools** does so before anything is saved. Older files import
+  as before.
+- **Import pools warns about a second pool of the same name.** The preview says when you already
+  own a pool with that name; you can still import. Warnings are now shown above the table instead
+  of only collapsed inside it.
+- The menu of a notice names the action "Close (archive)".
+- Pool cards show the time of creation as well as the date, so pools imported on the same day can
+  be told apart.
+- **Coverage report: "No certificate" instead of "Never passed".** The status says whether there
+  is a valid certificate, also for someone who passed before certificates were switched on.
+- The hint for the reminder days of a notice names the default from the admin settings instead
+  of always "3 days before".
+- **Report of a notice: disabled accounts are counted apart.** Someone assigned (for example
+  through a group) whose Nextcloud account is disabled stays assigned, but no longer counts as
+  open or overdue. This also applies to someone who had already confirmed: they leave the main
+  numbers, and their row keeps the confirmation. The summary names them separately, the list shows them last with a note, and
+  there is a filter for them; the same in the CSV (new last column "Account status") and the PDF.
+  Once the account is enabled again, the person is back in the numbers with the original due date.
 
 ### Fixed
 - **A result just below the pass mark no longer counts as passed.** Exam results are rounded down:
@@ -158,44 +200,6 @@ All notable changes to this project will be documented in this file.
 - Practice exams are called "Practice exam" in the list of recent sessions, no longer "Exam".
 - The review of an exam no longer shows an empty "Model answer:" for a skipped open question.
 - "&" in a course title showed as "&amp;" in the pool list.
-
-### Changed
-- **Instructors no longer take part in the league** and do not count towards the minimum of four
-  participants. Earlier matches against them stay readable but no longer count in the table.
-- The league tab explains who plays and who sees which names.
-- **Pass mark: what a change means.** A note at the minimum score says that issued certificates
-  stay valid, that earlier exams are judged by the new value, and that lowering it can give
-  learners a certificate from an earlier exam. The coverage list and its CSV now call the column
-  "Required pools passed by the current rule".
-- **Adventure campaigns: only playable ones to choose.** The course settings listed 24 campaigns,
-  but learners could only play four. The list, the recommendation and the preselection of new
-  courses now contain playable campaigns only, and a warning appears when none of the saved
-  campaigns can be played.
-- The training result shows how the XP add up: for correct answers, for finishing, and the sum.
-- A training round in which every question was skipped no longer brings XP. XP already earned
-  stay.
-- The "Practitioner" badge says what counts: three co-op adventures played together to the end.
-- **The JSON export says what it leaves out.** Images and audio are not part of a pool's JSON
-  export. After **Export JSON** the page now says how many images and audio tracks are missing,
-  the file carries the numbers (`_meta.omitted_images`, `_meta.omitted_audio`), and every import
-  names them in a warning; **Import pools** does so before anything is saved. Older files import
-  as before.
-- **Import pools warns about a second pool of the same name.** The preview says when you already
-  own a pool with that name; you can still import. Warnings are now shown above the table instead
-  of only collapsed inside it.
-- The menu of a notice names the action "Close (archive)".
-- Pool cards show the time of creation as well as the date, so pools imported on the same day can
-  be told apart.
-- **Coverage report: "No certificate" instead of "Never passed".** The status says whether there
-  is a valid certificate, also for someone who passed before certificates were switched on.
-- The hint for the reminder days of a notice names the default from the admin settings instead
-  of always "3 days before".
-- **Report of a notice: disabled accounts are counted apart.** Someone assigned (for example
-  through a group) whose Nextcloud account is disabled stays assigned, but no longer counts as
-  open or overdue. This also applies to someone who had already confirmed: they leave the main
-  numbers, and their row keeps the confirmation. The summary names them separately, the list shows them last with a note, and
-  there is a filter for them; the same in the CSV (new last column "Account status") and the PDF.
-  Once the account is enabled again, the person is back in the numbers with the original due date.
 
 ## [5.24.0] - 2026-12-18 — Admin switches, phones, formatted questions
 
