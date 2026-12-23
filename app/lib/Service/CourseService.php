@@ -1071,11 +1071,13 @@ class CourseService {
                 $memberCounts[(int)$row['course_id']] = (int)$row['cnt'];
             }
             $result->closeCursor();
+            $disabledCounts = $this->disabledMemberCounts($courseIds);
 
             foreach ($own as $course) {
                 $data = $course->jsonSerialize();
                 $data['pool_count'] = $poolCounts[$course->getId()] ?? 0;
-                $data['member_count'] = $memberCounts[$course->getId()] ?? 0;
+                $data['disabled_count'] = $disabledCounts[$course->getId()] ?? 0;
+                $data['member_count'] = ($memberCounts[$course->getId()] ?? 0) - $data['disabled_count'];
                 $ownData[] = $data;
             }
         }
@@ -1087,10 +1089,35 @@ class CourseService {
     }
 
     /**
+     * Members with a disabled account per course: member_count leaves them out.
+     *
+     * @param list<int> $courseIds
+     * @return array<int, int>
+     */
+    private function disabledMemberCounts(array $courseIds): array {
+        $counts = [];
+        $disabled = array_map('strval', array_keys(DisabledAccounts::all($this->userManager)));
+        foreach (array_chunk($disabled, 999) as $userIds) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('course_id', $qb->createFunction('COUNT(*) as cnt'))
+                ->from('learning_course_members')
+                ->where($qb->expr()->in('course_id', $qb->createNamedParameter($courseIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT_ARRAY)))
+                ->andWhere($qb->expr()->in('user_id', $qb->createNamedParameter($userIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+                ->groupBy('course_id');
+            $result = $qb->executeQuery();
+            while ($row = $result->fetch()) {
+                $counts[(int)$row['course_id']] = ($counts[(int)$row['course_id']] ?? 0) + (int)$row['cnt'];
+            }
+            $result->closeCursor();
+        }
+        return $counts;
+    }
+
+    /**
      * For the instructor's course card: how many learners of a certifying course hold a valid
      * certificate. Counted like the coverage report (CertificateReportService::getCoverageReport():
      * role student, never the owner; the newest certificate that is not revoked counts while it has
-     * not expired), but in two queries for the whole list and without reading any certificate's
+     * not expired; nobody with a disabled account), but in two queries for the whole list and without reading any certificate's
      * content. Best effort: without the figures the card shows none.
      *
      * @param list<array<string, mixed>> $courses
@@ -1111,6 +1138,7 @@ class CourseService {
             $valid = [];
             $now = time();
             $userIds = [];
+            $disabled = DisabledAccounts::all($this->userManager);
             foreach (array_chunk(array_keys($owners), 999) as $ids) {
                 $qb = $this->db->getQueryBuilder();
                 $qb->select('course_id', 'user_id')
@@ -1119,7 +1147,7 @@ class CourseService {
                     ->andWhere($qb->expr()->eq('role', $qb->createNamedParameter('student')));
                 $result = $qb->executeQuery();
                 while ($row = $result->fetch()) {
-                    if ((string)$row['user_id'] !== $owners[(int)$row['course_id']]) {
+                    if ((string)$row['user_id'] !== $owners[(int)$row['course_id']] && !isset($disabled[$row['user_id']])) {
                         $learners[(int)$row['course_id']][(string)$row['user_id']] = true;
                         $userIds[(string)$row['user_id']] = true;
                     }
@@ -1285,9 +1313,9 @@ class CourseService {
 
         // Only instructors see member list
         if ($isInstructor) {
-            $result['members'] = array_map(fn($m) => $m->jsonSerialize(),
-                $this->courseMemberMapper->findByCourse($courseId));
-            $result['member_count'] = count($result['members']);
+            $result['members'] = $this->memberRows($courseId);
+            $result['disabled_count'] = count(array_filter($result['members'], static fn (array $m): bool => $m['account_disabled']));
+            $result['member_count'] = count($result['members']) - $result['disabled_count'];
         }
 
         return $result;
@@ -1683,12 +1711,26 @@ class CourseService {
             throw new \Exception('No permission');
         }
 
-        return array_values(array_map(function ($m): array {
-            $row = $m->jsonSerialize();
-            $uid = (string)$m->getUserId();
-            $row['display_name'] = $this->getDisplayName($uid);
+        return array_map(function (array $row): array {
+            $row['display_name'] = $this->getDisplayName((string)$row['user_id']);
             return $row;
-        }, $this->courseMemberMapper->findByCourse($courseId)));
+        }, $this->memberRows($courseId));
+    }
+
+    /**
+     * The members with account_disabled, people with a disabled account last.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function memberRows(int $courseId): array {
+        $rows = array_values(array_map(static fn ($m): array => $m->jsonSerialize(), $this->courseMemberMapper->findByCourse($courseId)));
+        $disabled = DisabledAccounts::among($this->userManager, array_map(static fn (array $row): string => (string)$row['user_id'], $rows));
+        foreach ($rows as &$row) {
+            $row['account_disabled'] = isset($disabled[$row['user_id']]);
+        }
+        unset($row);
+        usort($rows, static fn (array $a, array $b): int => $a['account_disabled'] <=> $b['account_disabled']);
+        return $rows;
     }
 
     /**
@@ -2078,6 +2120,7 @@ class CourseService {
         foreach ($studentMembers as $m) {
             $enrolledAtMap[$m->getUserId()] = $m->getEnrolledAt();
         }
+        $disabled = $isInstructor ? DisabledAccounts::among($this->userManager, $studentIds) : [];
 
         if (empty($studentIds)) {
             return [
@@ -2101,6 +2144,7 @@ class CourseService {
                 $students[] = [
                     'user_id' => $sid,
                     'display_name' => $this->getDisplayName($sid),
+                    'account_disabled' => isset($disabled[$sid]),
                     'enrolled_at' => $enrolledAtMap[$sid] ?? null,
                     'total_xp' => $stats ? $stats['total_xp'] : 0,
                     'current_level' => $stats ? $stats['current_level'] : 1,
@@ -2118,6 +2162,7 @@ class CourseService {
                 'students' => $students,
                 'meta' => array_merge([
                     'total' => $total,
+                    'disabled' => count($disabled),
                     'limit' => $limit,
                     'offset' => $offset,
                     'sort_key' => $sortKey,
@@ -2170,6 +2215,7 @@ class CourseService {
             $students[] = [
                 'user_id' => $sid,
                 'display_name' => $this->getDisplayName($sid),
+                'account_disabled' => isset($disabled[$sid]),
                 'enrolled_at' => $enrolledAtMap[$sid] ?? null,
                 'total_xp' => $stats ? $stats['total_xp'] : 0,
                 'current_level' => $stats ? $stats['current_level'] : 1,
@@ -2194,6 +2240,7 @@ class CourseService {
             'students' => $students,
             'meta' => array_merge([
                 'total' => $total,
+                'disabled' => count($disabled),
                 'limit' => $limit,
                 'offset' => $offset,
                 'sort_key' => $sortKey,
@@ -2274,12 +2321,16 @@ class CourseService {
     }
 
     /**
-     * Sort course progress students by supported columns.
+     * Sort course progress students by supported columns; whatever the order, people with a
+     * disabled account come last.
      */
     private function sortCourseProgressStudents(array $students, string $sortKey, string $sortDir): array {
         $isAsc = $sortDir === 'asc';
 
         usort($students, function (array $a, array $b) use ($sortKey, $isAsc): int {
+            if (($a['account_disabled'] ?? false) !== ($b['account_disabled'] ?? false)) {
+                return ($a['account_disabled'] ?? false) ? 1 : -1;
+            }
             switch ($sortKey) {
                 case 'user_id':
                     // UX: "Student" column sorts by visible display name first.
@@ -2371,20 +2422,29 @@ class CourseService {
         $courses = $this->findInstructedCourses($userId);
         $result = [];
         $students = [];
+        $disabled = DisabledAccounts::all($this->userManager);
 
         foreach ($courses as $course) {
             $courseId = $course->getId();
             $poolCount = count($this->coursePoolMapper->findByCourse($courseId));
-            $memberCount = $this->courseMemberMapper->countStudentsByCourse($courseId);
+            $memberCount = 0;
+            $disabledCount = 0;
             foreach ($this->courseMemberMapper->findByCourse($courseId) as $member) {
-                if ($member->getRole() === 'student') {
-                    $students[$member->getUserId()] = true;
+                if ($member->getRole() !== 'student') {
+                    continue;
                 }
+                if (isset($disabled[$member->getUserId()])) {
+                    $disabledCount++;
+                    continue;
+                }
+                $memberCount++;
+                $students[$member->getUserId()] = true;
             }
 
             $data = $course->jsonSerialize();
             $data['pool_count'] = $poolCount;
             $data['student_count'] = $memberCount;
+            $data['disabled_count'] = $disabledCount;
             $result[] = $data;
         }
 
@@ -2845,6 +2905,9 @@ class CourseService {
         $members = $this->courseMemberMapper->findByCourse($courseId);
         $studentMembers = array_filter($members, fn($m) => $m->getRole() === 'student');
         $studentIds = array_map(fn($m) => $m->getUserId(), $studentMembers);
+        // The list says whom to approach; with a disabled account nobody can catch up.
+        $disabled = DisabledAccounts::among($this->userManager, $studentIds);
+        $studentIds = array_values(array_filter($studentIds, static fn ($sid): bool => !isset($disabled[$sid])));
 
         if (empty($studentIds)) {
             return ['at_risk' => []];
@@ -2856,7 +2919,7 @@ class CourseService {
         // GitHub #68: critical cards and the box-1 share are Leitner signals; a course without
         // Leitner never produces them, and its learners are judged by their exams instead.
         if (!$this->isLeitnerEnabledFor($course)) {
-            return $this->getAtRiskWithoutLeitner($courseId, array_values($studentIds), $poolIds);
+            return $this->getAtRiskWithoutLeitner($courseId, $studentIds, $poolIds);
         }
 
         // Batch data
@@ -4041,15 +4104,16 @@ class CourseService {
             $r->closeCursor();
         }
 
-        // Query 2: Total members (students)
-        $qb2 = $this->db->getQueryBuilder();
-        $qb2->select($qb2->createFunction('COUNT(*) AS cnt'))
-            ->from('learning_course_members')
-            ->where($qb2->expr()->eq('course_id', $qb2->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
-            ->andWhere($qb2->expr()->eq('role', $qb2->createNamedParameter('student')));
-        $r2 = $qb2->executeQuery();
-        $totalMembers = (int)$r2->fetchOne();
-        $r2->closeCursor();
+        // Total members (students), without disabled accounts: they are not "inactive" either
+        $studentIds = [];
+        foreach ($this->courseMemberMapper->findByCourse($courseId) as $member) {
+            if ($member->getRole() === 'student') {
+                $studentIds[] = (string)$member->getUserId();
+            }
+        }
+        $disabled = DisabledAccounts::among($this->userManager, $studentIds);
+        $studentIds = array_values(array_filter($studentIds, static fn (string $sid): bool => !isset($disabled[$sid])));
+        $totalMembers = count($studentIds);
 
         // Query 3: New answers in last 7 days
         $newAnswers = 0;
@@ -4101,9 +4165,7 @@ class CourseService {
         // Warnings: members with no sessions in last 14 days
         $warnings = [];
         if ($totalMembers > 0) {
-            $allMembers = $this->courseMemberMapper->findByCourse($courseId);
-            $studentIds = array_map(fn($m) => $m->getUserId(), array_filter($allMembers, fn($m) => $m->getRole() === 'student'));
-            if (!empty($studentIds) && !empty($poolIds)) {
+            if (!empty($poolIds)) {
                 $qbW = $this->db->getQueryBuilder();
                 $qbW->selectDistinct('user_id')
                     ->from('learning_sessions')

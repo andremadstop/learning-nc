@@ -14813,7 +14813,7 @@
         "/index.php/apps/learning/api/courses/{courseId}/cert-coverage": {
             "get": {
                 "operationId": "certificate_report-coverage-report",
-                "summary": "Coverage report (Lückencheck B2): every enrolled learner with a coverage status, the last certificate, its expiry and the required pools passed. Optional ?status= keeps one status.",
+                "summary": "Coverage report (Lückencheck B2): every enrolled learner with a coverage status, the last certificate, its expiry and the required pools passed. Optional ?status= keeps one status. People with a disabled account come last (account_disabled) and only pass ?status=disabled.",
                 "tags": [
                     "certificate_report"
                 ],

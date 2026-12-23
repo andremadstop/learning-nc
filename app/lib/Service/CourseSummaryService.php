@@ -35,7 +35,8 @@ class CourseSummaryService {
         StreakService $streakService,
         RagChunkMapper $ragChunkMapper,
         GeminiService $geminiService,
-        ?XpService $xpService = null
+        ?XpService $xpService = null,
+        private readonly ?\OCP\IUserManager $userManager = null
     ) {
         $this->db = $db;
         $this->courseMemberMapper = $courseMemberMapper;
@@ -195,25 +196,35 @@ class CourseSummaryService {
     }
 
     /**
-     * Get class summary for an instructor.
+     * Get class summary for an instructor. People with a disabled account come last and are left
+     * out of the count and the averages.
      *
      * @return array{students: array, class_stats: array}
      */
     public function getClassSummary(int $courseId): array {
         $members = $this->courseMemberMapper->findByCourse($courseId);
-        $students = array_filter($members, fn($m) => $m->getRole() === 'student');
-        $studentIds = array_map(fn($m) => $m->getUserId(), $students);
-        $poolIds = $this->getCoursePoolIds($courseId);
+        $studentIds = [];
+        foreach ($members as $member) {
+            if ($member->getRole() === 'student') {
+                $studentIds[] = (string)$member->getUserId();
+            }
+        }
+        $disabled = $this->userManager !== null ? DisabledAccounts::among($this->userManager, $studentIds) : [];
+        usort($studentIds, static fn (string $a, string $b): int => isset($disabled[$a]) <=> isset($disabled[$b]));
 
         $summaries = [];
         $totalXp = 0;
         $totalAccuracy = 0;
         $totalMastered = 0;
-        $count = count($studentIds);
+        $count = count($studentIds) - count($disabled);
 
         foreach ($studentIds as $sid) {
             $summary = $this->getStudentSummary($courseId, $sid);
+            $summary['account_disabled'] = isset($disabled[$sid]);
             $summaries[$sid] = $summary;
+            if ($summary['account_disabled']) {
+                continue;
+            }
             $totalXp += $summary['xp']['total_xp'] ?? 0;
             $totalAccuracy += $summary['sessions']['overall_accuracy'] ?? 0;
             $totalMastered += $summary['mastery']['total_mastered'] ?? 0;
@@ -223,6 +234,7 @@ class CourseSummaryService {
             'students' => $summaries,
             'class_stats' => [
                 'student_count' => $count,
+                'disabled_count' => count($disabled),
                 'avg_xp' => $count > 0 ? (int)round($totalXp / $count) : 0,
                 'avg_accuracy' => $count > 0 ? round($totalAccuracy / $count, 1) : 0,
                 'avg_mastered' => $count > 0 ? (int)round($totalMastered / $count) : 0,

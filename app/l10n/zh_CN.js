@@ -4394,6 +4394,7 @@ OC.L10N.register(
     "Der Chatverlauf konnte nicht gelöscht werden. Bitte versuche es später erneut." : "无法删除聊天记录，请稍后再试。",
     "Aus: Niemand sieht den Assistenten, auch wer ihn selbst eingeschaltet hat. Damit entfallen der KI-Chat (Erklärbot), „Mit VirtuProf erklären“, direkte Duell-Herausforderungen (Duell-Codes gehen weiter) und die Meldung technischer Probleme samt Antworten. Fragen an die Kursleitung gehen weiter über den Kurs." : "关闭：任何人都看不到助手，即使是自己开启了它的用户。同时也会移除 AI 聊天（Erklärbot）、“通过 VirtuProf 讲解”、直接对决挑战（对决码仍可使用）以及技术问题报告及其回复。向课程讲师提问仍可通过课程进行。",
     "Konto deaktiviert" : "账户已停用",
+    "davon {disabled} mit deaktiviertem Konto" : "其中 {disabled} 人的账户已停用",
     "{disabled} mit deaktiviertem Konto" : "账户已停用 {disabled}",
     "Kontostatus" : "账户状态",
     "In der Liga spielen nur Lernende gegeneinander, die Kursleitung spielt nicht mit. Lernende sehen den vollen Namen anderer nur, wenn das Klassenbuch eingeschaltet und deren Profil dort sichtbar ist, sonst die Initialen. Die Kursleitung sieht alle Namen." : "联赛中只有学员相互对战，讲师不参加。只有在班级名册已启用且对方的资料在其中可见时，学员才能看到对方的全名，否则只显示首字母。讲师可以看到所有姓名。",

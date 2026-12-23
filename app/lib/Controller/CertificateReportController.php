@@ -160,6 +160,7 @@ class CertificateReportController extends Controller {
     /**
      * Coverage report (Lückencheck B2): every enrolled learner with a coverage status, the last
      * certificate, its expiry and the required pools passed. Optional ?status= keeps one status.
+     * People with a disabled account come last (account_disabled) and only pass ?status=disabled.
      */
     #[NoAdminRequired]
     public function coverageReport(int $courseId): DataResponse {
@@ -216,6 +217,7 @@ class CertificateReportController extends Controller {
                 $hasPools ? (string)(int)$r['required_pools_total'] : '',
                 $hasContent ? (string)(int)$r['required_content_confirmed'] : '',
                 $hasContent ? (string)(int)$r['required_content_total'] : '',
+                $this->csvL10n->accountStatus(($r['account_disabled'] ?? false) === true),
             ]);
         }
 

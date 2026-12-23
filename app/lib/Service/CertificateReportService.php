@@ -31,9 +31,10 @@ class CertificateReportService {
 
     /**
      * Coverage statuses (Lückencheck B2), one per enrolled learner. Also the allow-list of the
-     * status filter; anything else is ignored.
+     * status filter; anything else is ignored. 'disabled' is a filter only: people with a disabled
+     * account keep their status in the row, but are left out of every other filter.
      */
-    public const COVERAGE_STATUSES = ['current', 'renewal_open', 'expired', 'overdue', 'never_passed'];
+    public const COVERAGE_STATUSES = ['current', 'renewal_open', 'expired', 'overdue', 'never_passed', 'disabled'];
 
     private CourseService $courseService;
     private CertificateMapper $certificateMapper;
@@ -89,7 +90,8 @@ class CertificateReportService {
      * cert read, or state read. Denial tests lock this with never()-expectations on all
      * data sources (RBAC-02 / assert-first invariant).
      *
-     * Row shape: {member_ref, display_name, status, passed_at, expires_at, due_date, expiring}
+     * Row shape: {member_ref, display_name, status, account_disabled, passed_at, expires_at, due_date, expiring}
+     * People with a disabled account come last.
      * member_ref is an opaque handle (never a raw uid/email); the reminder POST echoes it back.
      * Status: 'passed' | 'expired' | 'overdue' | 'missing'
      * Display names (both cert-derived and IGroupManager-derived) are guarded by looksLikeEmail.
@@ -104,7 +106,7 @@ class CertificateReportService {
      * @param string   $groupId      the NC group the lead is authorised to view
      * @param string   $leadUserId   the requesting team lead
      * @param int|null $expiringDays optional expiry window (days) for the 'expiring' flag; null = no row flagged
-     * @return array<int, array{member_ref: string, display_name: string, status: string, passed_at: int|null, expires_at: int|null, due_date: int|null, expiring: bool}>
+     * @return array<int, array{member_ref: string, display_name: string, status: string, account_disabled: bool, passed_at: int|null, expires_at: int|null, due_date: int|null, expiring: bool}>
      * @throws ForbiddenException if groupId is empty, or caller holds no oversight for the group/course
      */
     public function getGroupReport(int $courseId, string $groupId, string $leadUserId, ?int $expiringDays): array {
@@ -132,6 +134,7 @@ class CertificateReportService {
             }
         }
 
+        $disabled = DisabledAccounts::among($this->userManager, $members);
         $rows = [];
         foreach ($members as $memberUid) {
             if (isset($certsByUserId[$memberUid])) {
@@ -146,6 +149,7 @@ class CertificateReportService {
                     'member_ref'   => $this->memberRef($memberUid),
                     'display_name' => $displayName,
                     'status'       => $status,
+                    'account_disabled' => isset($disabled[$memberUid]),
                     'passed_at'    => $cert->getIssuedAt(),
                     'expires_at'   => $expiresAt,
                     'due_date'     => $states[$memberUid]['due_date'] ?? null,
@@ -165,6 +169,7 @@ class CertificateReportService {
                     'member_ref'   => $this->memberRef($memberUid),
                     'display_name' => $displayName,
                     'status'       => $status,
+                    'account_disabled' => isset($disabled[$memberUid]),
                     'passed_at'    => null,
                     'expires_at'   => null,
                     'due_date'     => $state['due_date'] ?? null,
@@ -172,6 +177,7 @@ class CertificateReportService {
                 ];
             }
         }
+        usort($rows, static fn(array $a, array $b): int => $a['account_disabled'] <=> $b['account_disabled']);
         return $rows;
     }
 
@@ -261,7 +267,7 @@ class CertificateReportService {
      * GitHub #35 (B4): required_content_confirmed / required_content_total = how many of the course's
      * required contents (documents confirmed as read, videos watched) the learner has completed.
      *
-     * @return array{rows: list<array{member_ref: string, display_name: string, status: string, last_certificate_at: int|null, expires_at: int|null, required_pools_passed: int, required_pools_total: int, required_content_confirmed: int, required_content_total: int}>}
+     * @return array{rows: list<array{member_ref: string, display_name: string, status: string, account_disabled: bool, last_certificate_at: int|null, expires_at: int|null, required_pools_passed: int, required_pools_total: int, required_content_confirmed: int, required_content_total: int}>}
      * @throws \OCP\AppFramework\Db\DoesNotExistException course not found (→ 404)
      * @throws ForbiddenException                         caller is not an instructor of the course (→ 403)
      */
@@ -288,10 +294,11 @@ class CertificateReportService {
 
         // Status first, then the pool progress only for the rows that pass the filter:
         // requiredPoolProgress() reads per learner, so a filtered view must not pay for everyone.
+        $disabled = DisabledAccounts::among($this->userManager, $learnerIds);
         $statusByUserId = [];
         foreach ($learnerIds as $uid) {
             $rowStatus = $this->coverageStatus($certsByUserId[$uid] ?? null, $states[$uid] ?? null, $now);
-            if ($filter === null || $rowStatus === $filter) {
+            if ($filter === null || (isset($disabled[$uid]) ? 'disabled' : $rowStatus) === $filter) {
                 $statusByUserId[$uid] = $rowStatus;
             }
         }
@@ -317,6 +324,7 @@ class CertificateReportService {
                 'member_ref' => $this->memberRef($uid),
                 'display_name' => $displayName,
                 'status' => $rowStatus,
+                'account_disabled' => isset($disabled[$uid]),
                 'last_certificate_at' => $cert !== null ? (int)$cert->getIssuedAt() : null,
                 'expires_at' => $cert !== null && $cert->getExpiresAt() !== null ? (int)$cert->getExpiresAt() : null,
                 'required_pools_passed' => (int)($pools[$uid]['passed'] ?? 0),
@@ -325,7 +333,7 @@ class CertificateReportService {
                 'required_content_total' => $contentTotal,
             ];
         }
-        usort($rows, static fn(array $a, array $b): int => strnatcasecmp($a['display_name'], $b['display_name']));
+        usort($rows, static fn(array $a, array $b): int => $a['account_disabled'] <=> $b['account_disabled'] ?: strnatcasecmp($a['display_name'], $b['display_name']));
         return ['rows' => $rows];
     }
 
@@ -414,6 +422,11 @@ class CertificateReportService {
             throw new ForbiddenException(
                 "Not authorised for group '$groupId' in course $courseId"
             );
+        }
+
+        // Nobody can read a reminder to a disabled account; the report offers no button for it.
+        if (DisabledAccounts::among($this->userManager, [$targetUserId]) !== []) {
+            throw new ForbiddenException('The account is disabled');
         }
 
         // Both guards passed — dispatch mandatory compliance reminder (no opt-out gate).

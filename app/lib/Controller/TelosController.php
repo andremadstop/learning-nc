@@ -373,7 +373,7 @@ class TelosController extends Controller {
             $members = $this->courseService->getMembers($courseId, $this->userId);
             $userIds = array_values(array_column(array_filter(
                 $members,
-                static fn(array $member): bool => ($member['role'] ?? '') === 'student'
+                static fn(array $member): bool => ($member['role'] ?? '') === 'student' && ($member['account_disabled'] ?? false) !== true
             ), 'user_id'));
 
             $aggregate = $this->telosService->aggregateForCourse($userIds);

@@ -769,6 +769,27 @@ class CertificateReportServiceTest extends TestCase {
         $service->remindMember(42, 'dept-a', $ref('charlie'), 'bob');
     }
 
+    public function testNoReminderGoesToADisabledAccount(): void {
+        $charlie = $this->createMock(\OCP\IUser::class);
+        $charlie->method('getUID')->willReturn('charlie');
+        $users = $this->createMock(\OCP\IUserManager::class);
+        $users->method('getDisabledUsers')->willReturn([$charlie]);
+        $reminders = $this->createMock(ReminderService::class);
+        $reminders->expects($this->never())->method('sendComplianceReminder');
+        $assignments = $this->createMock(AssignmentService::class);
+        $assignments->method('expandGroup')->willReturn(['alice', 'charlie']);
+        $roles = $this->createMock(RoleService::class);
+        $roles->method('isTeamLeadForGroup')->willReturn(true);
+        $service = new CertificateReportService(
+            $this->makeCourseService($this->makeCourse('alice'), null), $this->createMock(CertificateMapper::class), $this->makeTime(),
+            $roles, $assignments, $reminders, $this->createMock(IGroupManager::class),
+            $this->createMock(\OCA\Learning\Service\PassCriteriaService::class), $this->createMock(\OCA\Learning\Db\CourseMemberMapper::class), $users
+        );
+
+        $this->expectException(ForbiddenException::class);
+        $service->remindMember(42, 'dept-a', substr(hash('sha256', 'learning:group_member_ref:v1:charlie'), 0, 24), 'bob');
+    }
+
     // -------------------------------------------------------------------------
     // Audit 2026-11 (H1/H7): classification must not depend on the expiry window
     // -------------------------------------------------------------------------
@@ -827,6 +848,27 @@ class CertificateReportServiceTest extends TestCase {
             $this->assertArrayHasKey($uid, $out, "row for $uid");
         }
         return $out;
+    }
+
+    /** A disabled account keeps its status, but is marked and comes last (as in the report of a notice). */
+    public function testGroupReportListsDisabledAccountsLast(): void {
+        $gone = $this->createMock(\OCP\IUser::class);
+        $gone->method('getUID')->willReturn('gone');
+        $users = $this->createMock(\OCP\IUserManager::class);
+        $users->method('getDisabledUsers')->willReturn([$gone]);
+        $assignments = $this->createMock(AssignmentService::class);
+        $assignments->method('expandGroup')->willReturn(['gone', 'here']);
+        $roles = $this->createMock(RoleService::class);
+        $roles->method('isTeamLeadForGroup')->willReturn(true);
+        $service = new CertificateReportService(
+            $this->makeCourseService($this->makeCourse('alice'), null), $this->createMock(CertificateMapper::class), $this->makeTime(),
+            $roles, $assignments, $this->createMock(ReminderService::class), $this->createMock(IGroupManager::class),
+            $this->createMock(\OCA\Learning\Service\PassCriteriaService::class), $this->createMock(\OCA\Learning\Db\CourseMemberMapper::class), $users
+        );
+
+        $rows = $service->getGroupReport(10, 'team-x', 'alice', null);
+        $this->assertSame([false, true], array_column($rows, 'account_disabled'));
+        $this->assertSame(['missing', 'missing'], array_column($rows, 'status'));
     }
 
     public function testGroupReportValidCertificateOutsideExpiryWindowStaysPassed(): void {

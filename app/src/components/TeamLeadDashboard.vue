@@ -56,12 +56,14 @@
 									:class="'teamlead-dashboard__status-badge--' + row.status">
 									{{ statusLabel(row.status) }}
 								</span>
+								<span v-if="row.account_disabled" class="teamlead-dashboard__disabled" data-test="teamlead-disabled">{{ t('learning', 'Konto deaktiviert') }}</span>
 							</td>
 							<td class="teamlead-dashboard__cell teamlead-dashboard__cell--date">
 								{{ formatReportDate(row.due_date) }}
 							</td>
 							<td class="teamlead-dashboard__cell">
-								<button
+								<!-- no reminder to a disabled account: nobody can read it -->
+								<button v-if="!row.account_disabled"
 									class="teamlead-dashboard__remind-btn"
 									:disabled="reminderStates[row.member_ref] === 'sending' || reminderStates[row.member_ref] === 'sent'"
 									@click="sendReminder(row)">
@@ -97,7 +99,10 @@
 					</thead>
 					<tbody>
 						<tr v-for="row in upcomingExpirations" :key="'exp-' + row.member_ref" class="teamlead-dashboard__row">
-							<td class="teamlead-dashboard__cell">{{ row.display_name }}</td>
+							<td class="teamlead-dashboard__cell">
+								{{ row.display_name }}
+								<span v-if="row.account_disabled" class="teamlead-dashboard__disabled">{{ t('learning', 'Konto deaktiviert') }}</span>
+							</td>
 							<td class="teamlead-dashboard__cell teamlead-dashboard__cell--date">{{ formatReportDate(row.expires_at) }}</td>
 						</tr>
 					</tbody>
@@ -361,6 +366,12 @@ export default {
 	border-radius: 10px;
 	font-size: 0.8em;
 	font-weight: 600;
+}
+
+.teamlead-dashboard__disabled {
+	display: block;
+	color: var(--color-text-maxcontrast);
+	font-size: 0.85em;
 }
 
 .teamlead-dashboard__status-badge--overdue {

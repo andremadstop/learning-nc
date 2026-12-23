@@ -31,7 +31,7 @@
 				<h4 v-if="isNotice" data-test="notice-co-instructors-heading">
 					{{ t('learning', 'Co-Lehrkräfte ({n})', { n: listedMembers.length }) }}
 				</h4>
-				<h4 v-else>{{ t('learning', 'Members ({n})', { n: courseMembers.length }) }}</h4>
+				<h4 v-else>{{ t('learning', 'Members ({n})', { n: courseMembers.length - disabledMembers }) }}<span v-if="disabledMembers > 0" class="account-disabled-count" data-test="members-disabled"> · {{ disabledCountText(disabledMembers) }}</span></h4>
 			</div>
 			<p v-if="isNotice" class="notice-co-instructors-hint">
 				{{ t('learning', 'Co-Lehrkräfte verwalten diesen Aushang mit dir: Dokumente, Zuweisung und Bericht.') }}
@@ -55,6 +55,7 @@
 							the learner; the uid as secondary text when it differs (LDAP/SSO GUIDs). -->
 						<span class="member-name" data-test="member-name"><bdi>{{ memberName(member) }}</bdi></span>
 						<span v-if="memberName(member) !== member.user_id" class="member-uid" data-test="member-uid"><bdi>{{ member.user_id }}</bdi></span>
+						<span v-if="member.account_disabled" class="account-disabled" data-test="member-disabled">{{ t('learning', 'Konto deaktiviert') }}</span>
 						<span v-if="!isNotice" class="member-role-badge" :class="member.role">
 							{{ member.role }}
 						</span>
@@ -230,7 +231,10 @@
 						<tr v-for="row in sortedProgressData" :key="row.user_id"
 							class="clickable-row"
 							@click="$emit('selectStudent', { userId: row.user_id, courseId: courseId })">
-							<td class="student-col">{{ row.display_name || row.user_id }}</td>
+							<td class="student-col">
+								{{ row.display_name || row.user_id }}
+								<span v-if="row.account_disabled" class="account-disabled account-disabled--line" data-test="progress-disabled">{{ t('learning', 'Konto deaktiviert') }}</span>
+							</td>
 							<template v-if="gamificationEnabled">
 								<td class="stat-col">
 									<span class="level-pill" :class="levelClass(row.current_level)">
@@ -287,6 +291,7 @@
 							end: progressPageEnd,
 							total: progressMeta.total,
 						}) }}
+						<span v-if="progressMeta.disabled > 0" data-test="progress-disabled-count">({{ t('learning', 'davon {disabled} mit deaktiviertem Konto', { disabled: progressMeta.disabled }) }})</span>
 					</div>
 					<div class="progress-pagination-actions">
 						<NcButton variant="tertiary" :disabled="!canPagePrev || progressLoading" @click="pageProgressPrev">
@@ -642,7 +647,10 @@
 							</thead>
 							<tbody>
 								<tr v-for="row in coverageRows" :key="row.member_ref">
-									<td>{{ row.display_name }}</td>
+									<td>
+										{{ row.display_name }}
+										<span v-if="row.account_disabled" class="account-disabled account-disabled--line" data-test="coverage-disabled">{{ t('learning', 'Konto deaktiviert') }}</span>
+									</td>
 									<td>
 										<span class="cert-coverage-status" :class="'cert-coverage-status--' + row.status">
 											{{ coverageStatusLabel(row.status) }}
@@ -849,6 +857,10 @@ export default {
 			return this.isNotice
 				? this.courseMembers.filter((member) => member.role === 'instructor')
 				: this.courseMembers
+		},
+		/** Members with a disabled account: listed last and counted apart, as in the report of a notice. */
+		disabledMembers() {
+			return this.courseMembers.filter((member) => member.account_disabled).length
 		},
 		// GitHub #35 (B4): the column only for a course with required content, IT courses keep the table.
 		coverageHasRequiredContent() {
@@ -1242,6 +1254,7 @@ export default {
 					this.progressData = data.students
 					this.progressMeta = {
 						total: Number(data.meta?.total || data.students.length || 0),
+						disabled: Number(data.meta?.disabled || 0),
 						limit: Number(data.meta?.limit || this.progressPageSize),
 						offset: Number(data.meta?.offset || 0),
 						// GitHub #68: which figures the rows carry, and whether the course certifies.
@@ -1315,8 +1328,12 @@ export default {
 				this.$emit('error', t('learning', 'Compliance-Bericht konnte nicht geladen werden.'))
 			}
 		},
+		disabledCountText(count) {
+			return t('learning', '{disabled} mit deaktiviertem Konto', { disabled: count })
+		},
 		coverageStatusLabel(status) {
 			switch (status) {
+			case 'disabled': return t('learning', 'Konto deaktiviert')
 			case 'current': return t('learning', 'Aktuell (Abdeckungsstatus)')
 			case 'renewal_open': return t('learning', 'Erneuerung offen (Abdeckungsstatus)')
 			case 'expired': return t('learning', 'Abgelaufen, in Kulanzzeit (Abdeckungsstatus)')
@@ -1653,6 +1670,8 @@ export default {
 .member-name { font-weight: 600; color: var(--color-main-text); }
 
 .member-uid { color: var(--color-text-maxcontrast); font-size: 0.85em; }
+.account-disabled, .account-disabled-count { color: var(--color-text-maxcontrast); font-size: 0.85em; font-weight: normal; }
+.account-disabled--line { display: block; }
 
 .member-role-badge {
 	display: inline-block;
