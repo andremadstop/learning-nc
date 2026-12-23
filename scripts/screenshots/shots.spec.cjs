@@ -209,7 +209,7 @@ test('instructor: course profile, materials, course rules, pool import', async (
 	await shoot(page, 'instructor-materials')
 
 	await openMegaTab(page, 'Administration')
-	await scrollTo(page, page.getByText('Certification', { exact: true }), 16)
+	await scrollTo(page, page.getByRole('heading', { name: 'Certification', exact: true }), 16)
 	await shoot(page, 'course-rules')
 	await scrollTo(page, page.locator('[data-test="cert-layout-org"]'), 16)
 	await shoot(page, 'certificate-design')

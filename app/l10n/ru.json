@@ -4575,6 +4575,13 @@
         "Einstellungen speichern": "Сохранить настройки",
         "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.": "Какой помощник в обучении будет вас сопровождать? Вы увидите его сразу. Чтобы он остался, нажмите «Сохранить настройки».",
         "Sichtbar wegen Zertifizierung.": "Видно из-за сертификации.",
-        "Fragen ({n})": "Вопросы ({n})"
+        "Fragen ({n})": "Вопросы ({n})",
+        "Prüfungsumfang": "Объём экзамена",
+        "Werkzeuge auswählen": "Выбрать инструменты",
+        "Angaben vorhanden": "Данные указаны",
+        "Noch keine Angaben": "Данных пока нет",
+        "Weitere Aktionen": "Другие действия",
+        "Lernprofil ansehen und bearbeiten": "Просмотреть и изменить ваш учебный профиль",
+        "Noch nicht gespeichert": "Ещё не сохранено"
     }
 }

@@ -4488,5 +4488,12 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "أي رفيق تعلم تريد أن يرافقك؟ ستراه فورًا. للاحتفاظ به، انقر على «حفظ الإعدادات».",
     "Sichtbar wegen Zertifizierung." : "ظاهر بسبب إصدار الشهادات.",
     "Fragen ({n})" : "الأسئلة ({n})",
+    "Prüfungsumfang" : "نطاق الاختبار",
+    "Werkzeuge auswählen" : "اختيار الأدوات",
+    "Angaben vorhanden" : "تم إدخال بيانات",
+    "Noch keine Angaben" : "لا توجد بيانات بعد",
+    "Weitere Aktionen" : "إجراءات أخرى",
+    "Lernprofil ansehen und bearbeiten" : "عرض ملف التعلّم وتعديله",
+    "Noch nicht gespeichert" : "لم يتم الحفظ بعد",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

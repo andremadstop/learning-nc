@@ -210,6 +210,82 @@ describe('CourseTabVerwaltung rendered (GitHub #35)', () => {
 		expect(host.querySelector('[data-test="adventure-campaigns"]')).toBeTruthy()
 	})
 
+	describe('course rule jumps and tool selection', () => {
+		it('links only to visible headings, including after switches change', async () => {
+			await mountTab({ modeConfig: { tools: false, exam: false }, courseExtra: { cert_enabled: true } })
+			const jumps = () => [...host.querySelectorAll('.rule-jumps a')].map(link => link.hash)
+			expect(jumps()).toContain('#rule-sprint')
+			expect(jumps()).not.toContain('#rule-campaigns')
+			await toggle(modeCheckbox('Leitner'), false)
+			await toggle(modeCheckbox('Abenteuer'), true)
+			expect(jumps()).not.toContain('#rule-sprint')
+			expect(jumps()).toContain('#rule-campaigns')
+			expect(jumps()).toEqual([...host.querySelectorAll('.mode-config-section :is(h3, h4)[tabindex="-1"]')].map(h => '#' + h.id))
+			for (const link of host.querySelectorAll('.rule-jumps a')) {
+				const target = host.querySelector(link.hash)
+				target.scrollIntoView = vi.fn()
+				link.click()
+				expect(document.activeElement).toBe(target)
+				expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+			}
+			expect(host.querySelector('[data-test="tools-master"]').checked).toBe(false)
+			expect(host.querySelector('[data-test="cert-exam-mode-off"]').closest('details')).toBeNull()
+			expect(axios.put).not.toHaveBeenCalled()
+		})
+
+		it('opens the picker before focusing, counts drafts and saves them even when folded', async () => {
+			await mountTab()
+			const picker = host.querySelector('.tool-picker')
+			const summary = picker.querySelector('summary')
+			const heading = host.querySelector('#rule-tools')
+			const section = heading.parentElement
+			expect(picker.open).toBe(false)
+			expect(summary.textContent).toContain('8 aktiv')
+			expect(section.querySelector('button')).toBeNull()
+			heading.scrollIntoView = vi.fn()
+			const opened = vi.fn(() => picker.open)
+			heading.addEventListener('focus', opened)
+			host.querySelector('a[href="#rule-tools"]').click()
+			await nextTick()
+			expect(document.activeElement).toBe(heading)
+			expect(opened).toHaveReturnedWith(true)
+			expect(heading.scrollIntoView).toHaveBeenCalled()
+			expect(buttonByText('Save tools').disabled).toBe(false)
+			await toggle(modeCheckbox('Training'), false)
+			await toggle(picker.querySelector('input'), false)
+			summary.click()
+			await nextTick()
+			expect(picker.open).toBe(false)
+			expect(summary.textContent).toContain('7 aktiv')
+			expect(axios.put).not.toHaveBeenCalled()
+			const save = buttonByText('Save tools')
+			expect(save.closest('details')).toBeNull()
+			save.click()
+			await flush()
+			expect(axios.put.mock.calls).toEqual([
+				['/apps/learning/api/courses/5/mode-config', { modeConfig: SAVED_MODE_CONFIG }],
+				['/apps/learning/api/courses/5/tools', { enabledTools: ['dns', 'firewall', 'portscan', 'routing', 'nat', 'wireshark', 'authflow'] }],
+			])
+			expect(section.querySelector('button')).toBeNull()
+			expect(modeCheckbox('Training').checked).toBe(false)
+		})
+
+		it('excludes globally disabled tools and keeps the all-allowed selection as null', async () => {
+			axios.get.mockResolvedValueOnce({ data: { enabled_tools: ['subnet', 'dns'] } })
+				.mockResolvedValueOnce({ data: { enabled_tools: ['subnet', 'nat'] } })
+			await mountTab()
+			const picker = host.querySelector('.tool-picker')
+			expect(picker.querySelector('summary').textContent).toContain('1 aktiv')
+			picker.querySelector('summary').click()
+			expect(picker.querySelectorAll('input:disabled')).toHaveLength(6)
+			await toggle(picker.querySelectorAll('input')[1], true)
+			expect(picker.querySelector('summary').textContent).toContain('2 aktiv')
+			buttonByText('Save tools').click()
+			await flush()
+			expect(axios.put).toHaveBeenLastCalledWith('/apps/learning/api/courses/5/tools', { enabledTools: null })
+		})
+	})
+
 	it('hides the per-tool list while the tools master switch is off', async () => {
 		await mountTab()
 		expect(host.querySelector('[data-test="tool-list"]')).toBeTruthy()

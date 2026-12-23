@@ -16,7 +16,19 @@
 
 		<!-- Mode Config -->
 		<div v-if="currentSubTab === 'mode-config'" class="tab-content mode-config-section">
-			<h3>{{ t('learning', 'Kursregeln — Lernmodi') }}</h3>
+			<nav class="rule-jumps" :aria-label="t('learning', 'Kursregeln')">
+				<a href="#rule-modes" @click.prevent="jumpToRule">{{ t('learning', 'Lernmodi') }}</a>
+				<a href="#rule-tools" @click.prevent="jumpToRule">{{ t('learning', 'Werkzeuge') }}</a>
+				<a v-if="leitnerModeOn" href="#rule-sprint" @click.prevent="jumpToRule">{{ t('learning', 'Sprint') }}</a>
+				<a href="#rule-talk" @click.prevent="jumpToRule">{{ t('learning', 'Talk-Raum') }}</a>
+				<a href="#exam-date-heading" @click.prevent="jumpToRule">{{ t('learning', 'Prüfungstermin') }}</a>
+				<a href="#rule-maintenance" @click.prevent="jumpToRule">{{ t('learning', 'Wartungsmodus') }}</a>
+				<a v-if="abenteuerModeOn" href="#rule-campaigns" @click.prevent="jumpToRule">{{ t('learning', 'Kampagnen') }}</a>
+				<a href="#rule-cert" @click.prevent="jumpToRule">{{ t('learning', 'Zertifizierung') }}</a>
+				<a href="#rule-scope" @click.prevent="jumpToRule">{{ t('learning', 'Prüfungsumfang') }}</a>
+				<a href="#rule-practice" @click.prevent="jumpToRule">{{ t('learning', 'Probeprüfung') }}</a>
+			</nav>
+			<h3 id="rule-modes" tabindex="-1">{{ t('learning', 'Kursregeln — Lernmodi') }}</h3>
 			<p class="mode-config-hint">{{ t('learning', 'Deaktivierte Modi werden Studierenden nicht angezeigt.') }}</p>
 			<p class="mode-config-hint" data-test="gamification-note">{{ t('learning', 'Gamification (XP, Abzeichen, Serien, Missionen) schaltet die Server-Administration für alle Kurse ein oder aus. Diese Modi bleiben auch ohne Gamification nutzbar, es gibt dann nur keine XP und Abzeichen dafür.') }}</p>
 			<div class="mode-toggles">
@@ -65,7 +77,7 @@
 			<NcNoteCard v-if="modeConfigSaved" type="success" class="mode-config-saved">{{ t('learning', 'Saved.') }}</NcNoteCard>
 
 			<div class="tool-config-section">
-				<h3>{{ t('learning', 'Kursregeln — Werkzeuge') }}</h3>
+				<h3 id="rule-tools" tabindex="-1">{{ t('learning', 'Kursregeln — Werkzeuge') }}</h3>
 				<label class="mode-toggle-label tools-master-toggle">
 					<input
 						type="checkbox"
@@ -76,31 +88,38 @@
 					{{ t('learning', 'Simulator-Werkzeuge in diesem Kurs anzeigen') }}
 				</label>
 				<p id="tools-master-desc" class="mode-config-hint">{{ t('learning', 'Ausgeschaltet sehen die Lernenden keinen Werkzeuge-Bereich und keine Werkzeug-Hinweise im Lernraum. Deine Auswahl der einzelnen Werkzeuge bleibt gespeichert.') }}</p>
-				<template v-if="toolsSwitchedOn">
-				<p class="mode-config-hint">{{ t('learning', 'Hier kannst du die acht Simulatoren pro Kurs einschränken. Global deaktivierte Werkzeuge bleiben gesperrt.') }}</p>
-				<div v-if="loadingToolConfig" class="loading-hint">{{ t('learning', 'Loading...') }}</div>
-				<div v-else class="mode-toggles" data-test="tool-list">
-					<div v-for="tool in toolConfigKeys" :key="tool.key" class="mode-toggle-row">
-						<label class="mode-toggle-label">
-							<input
-								type="checkbox"
-								:checked="toolConfigLocal[tool.key] !== false"
-								:disabled="!isAdminToolEnabled(tool.key)"
-								@change="toggleCourseTool(tool.key, $event.target.checked)" />
-							{{ tool.label }}
-						</label>
-						<small v-if="!isAdminToolEnabled(tool.key)" class="mode-config-note">{{ t('learning', 'Global deaktiviert') }}</small>
+				<details v-if="toolsSwitchedOn" ref="toolPicker" class="game-modes tool-picker"
+					:open="toolPickerOpen" @toggle="toolPickerOpen = $event.target.open">
+					<summary class="game-modes__summary">
+						<span class="game-modes__heading">
+							<span>{{ t('learning', 'Werkzeuge auswählen') }}</span>
+							<span class="game-modes__count">{{ loadingToolConfig ? t('learning', 'Loading...') : t('learning', '{n} aktiv', { n: activeToolCount }) }}</span>
+						</span>
+					</summary>
+					<p class="mode-config-hint">{{ t('learning', 'Hier kannst du die acht Simulatoren pro Kurs einschränken. Global deaktivierte Werkzeuge bleiben gesperrt.') }}</p>
+					<div v-if="loadingToolConfig" class="loading-hint">{{ t('learning', 'Loading...') }}</div>
+					<div v-else class="mode-toggles" data-test="tool-list">
+						<div v-for="tool in toolConfigKeys" :key="tool.key" class="mode-toggle-row">
+							<label class="mode-toggle-label">
+								<input
+									type="checkbox"
+									:checked="toolConfigLocal[tool.key] !== false"
+									:disabled="!isAdminToolEnabled(tool.key)"
+									@change="toggleCourseTool(tool.key, $event.target.checked)" />
+								{{ tool.label }}
+							</label>
+							<small v-if="!isAdminToolEnabled(tool.key)" class="mode-config-note">{{ t('learning', 'Global deaktiviert') }}</small>
+						</div>
 					</div>
-				</div>
-				</template>
-				<NcButton variant="primary" :disabled="savingToolConfig || loadingToolConfig" @click="saveToolConfig">
+				</details>
+				<NcButton v-if="showToolSave" variant="primary" :disabled="savingToolConfig || loadingToolConfig" @click="saveToolConfig">
 					{{ savingToolConfig ? t('learning', 'Saving...') : t('learning', 'Save tools') }}
 				</NcButton>
 				<NcNoteCard v-if="toolConfigSaved" type="success" class="mode-config-saved">{{ t('learning', 'Saved.') }}</NcNoteCard>
 			</div>
 
 			<div v-if="leitnerModeOn" class="sprint-config tool-config-section" data-test="leitner-sprint">
-				<h3>{{ t('learning', 'Leitner Sprint-Modus') }}</h3>
+				<h3 id="rule-sprint" tabindex="-1">{{ t('learning', 'Leitner Sprint-Modus') }}</h3>
 				<p class="mode-config-hint">{{ t('learning', 'Sprint-Intervalle verkürzen die Wiederholungszeiten (4h/12h/1d/2d statt 1d/3d/7d/14d). Ideal für Intensivkurse.') }}</p>
 				<label class="mode-toggle-label">
 					<input type="checkbox" v-model="leitnerSprint" @change="saveLeitnerSprint" />
@@ -109,7 +128,7 @@
 			</div>
 
 			<div class="talk-config tool-config-section">
-				<h3>{{ t('learning', 'Talk-Raum') }}</h3>
+				<h3 id="rule-talk" tabindex="-1">{{ t('learning', 'Talk-Raum') }}</h3>
 				<p class="mode-config-hint">{{ t('learning', 'Token des NC Talk-Raums eintragen (z.B. abc123xyz aus der Talk-URL).') }}</p>
 				<div class="talk-token-row">
 					<input type="text" v-model="talkRoomToken" :placeholder="t('learning', 'Talk-Token')" maxlength="255" class="talk-token-input" />
@@ -121,7 +140,7 @@
 			</div>
 
 			<div class="exam-date-config tool-config-section">
-				<h3 id="exam-date-heading">{{ t('learning', 'Prüfungstermin') }}</h3>
+				<h3 id="exam-date-heading" tabindex="-1">{{ t('learning', 'Prüfungstermin') }}</h3>
 				<p class="mode-config-hint">{{ t('learning', 'Nur für den Countdown und die Erinnerungen der Lernenden. Der Termin öffnet oder schließt keine Prüfung.') }}</p>
 				<div class="exam-date-row">
 					<input v-model="examDateLocal" type="datetime-local" class="exam-date-input" aria-labelledby="exam-date-heading" />
@@ -136,7 +155,7 @@
 			</div>
 
 			<div class="maintenance-config tool-config-section">
-				<h3>{{ t('learning', 'Maintenance Mode') }}</h3>
+				<h3 id="rule-maintenance" tabindex="-1">{{ t('learning', 'Maintenance Mode') }}</h3>
 				<p class="mode-config-hint" data-test="maintenance-hint">{{ t('learning', 'Eingeschaltet zeigt das Lern-Dashboard jedes Mitglieds eine Karte „Wartungsmodus“, sobald Leitner-Karten fällig sind. Die Zahl darauf zählt die fälligen Karten aus allen Kursen im Wartungsmodus zusammen. Ihr Knopf startet eine kurze Wiederholung mit höchstens 10 dieser Karten, die mit dem höchsten Vergessensrisiko zuerst. In der normalen Wiederholungs-Warteschlange stehen die Karten dieses Kurses auch ohne den Modus. Ein Kursende wird nicht geprüft: Schalte den Modus ein, wenn der Kurs vorbei ist.') }}</p>
 				<label class="mode-toggle-label">
 					<input type="checkbox" v-model="maintenanceMode" @change="saveMaintenanceMode" />
@@ -146,7 +165,7 @@
 			</div>
 
 			<div v-if="abenteuerModeOn" class="campaign-config tool-config-section" data-test="adventure-campaigns">
-				<h3>{{ t('learning', 'Abenteuer-Kampagnen') }}</h3>
+				<h3 id="rule-campaigns" tabindex="-1">{{ t('learning', 'Abenteuer-Kampagnen') }}</h3>
 				<p class="mode-config-hint">{{ t('learning', 'Wähle, welche Kampagnen Lernende im Abenteuer sehen. Zur Auswahl stehen nur spielbare Kampagnen. Keine Auswahl = alle spielbaren.') }}</p>
 				<NcNoteCard v-if="noStoredCampaignPlayable" type="warning" data-test="campaigns-none-playable">
 					{{ t('learning', 'Von den gespeicherten Kampagnen ist keine spielbar. Lernende sehen im Abenteuer deshalb gerade keine Kampagne. Wähle neu aus und speichere; ohne Auswahl werden alle spielbaren angezeigt.') }}
@@ -176,7 +195,7 @@
 
 			<!-- Zertifizierung (Phase 154) -->
 			<div class="cert-config tool-config-section">
-				<h3>{{ t('learning', 'Zertifizierung') }}</h3>
+				<h3 id="rule-cert" tabindex="-1">{{ t('learning', 'Zertifizierung') }}</h3>
 				<NcCheckboxRadioSwitch :model-value="certEnabled" @update:model-value="certEnabled = !!$event">
 					{{ t('learning', 'Zertifizierung aktivieren') }}
 				</NcCheckboxRadioSwitch>
@@ -290,7 +309,7 @@
 				<!-- GitHub #47: course default of the exam scope. Outside the certification switch:
 					it applies to every exam in the course, certified or not. -->
 				<div class="cert-config-field exam-scope-default" data-test="exam-scope-default">
-					<h4>{{ t('learning', 'Prüfungsumfang (Vorgabe für alle Pools)') }}</h4>
+					<h4 id="rule-scope" tabindex="-1">{{ t('learning', 'Prüfungsumfang (Vorgabe für alle Pools)') }}</h4>
 					<p class="mode-config-hint">{{ t('learning', 'Gilt für jede Prüfung in diesem Kurs, deren Pool in den Pool-Regeln keinen eigenen Wert hat. Die Fragen werden bei jedem Versuch zufällig aus dem Pool gezogen. Leere Felder: Die Prüfung richtet sich wie bisher nach der Poolgröße.') }}</p>
 					<label for="exam-scope-questions">{{ t('learning', 'Fragen pro Prüfung') }}</label>
 					<input
@@ -360,7 +379,7 @@
 
 			<!-- Probeprüfung (Codeberg #9) -->
 			<div class="practice-config tool-config-section">
-				<h3>{{ t('learning', 'Probeprüfung') }}</h3>
+				<h3 id="rule-practice" tabindex="-1">{{ t('learning', 'Probeprüfung') }}</h3>
 				<p class="mode-config-hint">{{ t('learning', 'Lernende starten die Probeprüfung selbst. Die Fragen werden bei jedem Versuch neu zufällig aus den Pools des Kurses gezogen. Zusätzlich bietet jeder Pool im Prüfungsmodus einen Probedurchlauf mit denselben Einstellungen, nur aus diesem Pool. Beides zählt nicht für das Zertifikat.') }}</p>
 				<NcCheckboxRadioSwitch :model-value="practiceEnabled" @update:model-value="practiceEnabled = !!$event">
 					{{ t('learning', 'Probeprüfung anbieten') }}
@@ -735,6 +754,7 @@ export default {
 			modeConfigSaved: false,
 			adminEnabledTools: [...ALL_TOOL_IDS],
 			toolConfigLocal: {},
+			toolPickerOpen: false,
 			loadingToolConfig: false,
 			savingToolConfig: false,
 			toolConfigSaved: false,
@@ -851,6 +871,15 @@ export default {
 		toolsSwitchedOn() {
 			return this.modeConfigLocal.tools !== false
 		},
+		activeToolCount() {
+			return this.toolConfigKeys.filter(({ key }) => this.isAdminToolEnabled(key) && this.toolConfigLocal[key] !== false).length
+		},
+		showToolSave() {
+			// A closed list can still have a draft. With the master off only that switch is saved.
+			if (this.savingToolConfig || this.toolsSwitchedOn !== (this.savedModeConfig.tools !== false)) return true
+			return this.toolsSwitchedOn && (this.toolPickerOpen
+				|| (!this.loadingToolConfig && fieldState(this, ['toolConfigLocal']) !== this._serverState?.tools))
+		},
 		linkedinOn() {
 			return this.savedModeConfig?.linkedin !== false
 		},
@@ -897,6 +926,7 @@ export default {
 				// only replaces what has no unsaved change.
 				if (c.id !== this._formCourseId) {
 					this._formCourseId = c.id
+					this.toolPickerOpen = false
 					this._serverState = {}
 					this.savedModeConfig = {}
 					this.modeConfigLocal = {}
@@ -915,6 +945,14 @@ export default {
 	methods: {
 		moveTablistFocus,
 		t,
+
+		jumpToRule(event) {
+			const target = this.$el.querySelector(event.currentTarget.hash)
+			if (!target) return
+			if (target.id === 'rule-tools' && this.$refs.toolPicker) this.$refs.toolPicker.open = true
+			target.focus({ preventScroll: true })
+			target.scrollIntoView({ block: 'start' })
+		},
 
 		defaultSubTab() {
 			return 'mode-config'
@@ -1531,12 +1569,19 @@ export default {
 }
 
 /* Mode Config */
-.mode-config-section { padding: 16px 0; }
+.mode-config-section { padding: 16px 0; overflow-wrap: anywhere; }
+.rule-jumps { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-block-end: 16px; }
+.rule-jumps a { padding-block: 4px; color: var(--color-main-text); text-decoration: underline; text-underline-offset: 3px; }
+.mode-config-section [tabindex="-1"] { scroll-margin-block-start: 16px; }
+.rule-jumps a:focus-visible, .mode-config-section [tabindex="-1"]:focus-visible {
+	outline: 2px solid var(--color-primary-element);
+	outline-offset: 2px;
+}
 .mode-config-hint { color: var(--color-text-maxcontrast); margin-bottom: 16px; font-size: 0.9em; }
 .mode-toggles { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
 .mode-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mode-toggle-row--described { flex-direction: column; align-items: flex-start; gap: 2px; }
-.mode-description { padding-left: 28px; line-height: 1.4; }
+.mode-description { padding-inline-start: 28px; line-height: 1.4; }
 .mode-description__state { color: var(--color-main-text); }
 .tools-master-toggle { margin-bottom: 8px; }
 .mode-toggle-label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 1em; }
@@ -1546,7 +1591,9 @@ export default {
 .game-modes { margin: -8px 0 20px; border: 1px solid var(--color-border); border-radius: var(--border-radius-large, 8px); padding: 8px 12px; }
 /* list-item keeps the native disclosure triangle (it mirrors in RTL by itself); flex would drop it */
 .game-modes__summary { display: list-item; cursor: pointer; font-weight: 600; }
-.game-modes__heading { display: inline-flex; align-items: center; gap: 8px; }
+.game-modes__heading { display: inline-flex; flex-wrap: wrap; max-inline-size: calc(100% - 1.5em); align-items: center; gap: 4px 8px; }
+.tool-picker[open] > summary { margin-block-end: 12px; }
+.tool-picker .mode-toggle-row { flex-wrap: wrap; }
 .game-modes__count { color: var(--color-text-maxcontrast); font-weight: 400; font-size: 0.9em; }
 .game-modes__list { margin: 12px 0 4px; }
 .game-modes__active {

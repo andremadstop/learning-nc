@@ -1843,7 +1843,7 @@ export default {
         this.mainView = 'settings';
         // GitHub #40: "Lernprofil öffnen" names the learning profile; it is part of the personal
         // settings, which an instructor or admin reaches through "Meine Einstellungen".
-        if (route.query?.section === LEARNING_PROFILE_SECTION) {
+        if (route.query?.section === LEARNING_PROFILE_SECTION || route.hash === '#' + LEARNING_PROFILE_SECTION) {
           this.settingsSubTab = 'personal';
         }
         return;

@@ -5,6 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Course rules now link straight to each visible section. The tool list folds up and shows how many tools are active.
+- In personal settings, the learning profile folds up to bring AI consent and calendar sync closer. Links to the profile open it for editing.
+- On phones, “Create pool” stays in view. Starter pools, question generation and import are under “More actions”.
 - **The exam starts at its question.** Clock, attempt and progress share one line, and a started exam
   scrolls to them; on a desktop the first question was below the screen while the time was running.
 - **An exam result says what it is a result of.** It names the pool and, in a course with several

@@ -3,20 +3,27 @@
     <div class="pool-list-header">
       <h3>{{ t('learning', 'Fragenpools') }}</h3>
       <div v-if="userRole === 'instructor'" class="pool-list-header__actions">
-        <NcButton type="button" variant="secondary" @click="openStarterDialog">
-          {{ t('learning', 'Starter-Pool hinzufügen') }}
-        </NcButton>
-        <!-- GitHub #70: the generator writes questions with AI; with AI off it only said that no
-             provider is set up. Its CSV/JSON tab is the same as "Pools importieren" and Manage. -->
-        <NcButton v-if="aiAvailable" type="button" variant="secondary" class="pool-list-generate" @click="showPoolGenerator = true">
-          {{ t('learning', 'Fragen generieren') }}
-        </NcButton>
-        <NcButton type="button" variant="secondary" class="pool-list-import-pools" @click="openPoolImport">
-          {{ t('learning', 'Pools importieren') }}
-        </NcButton>
+        <template v-if="!compactActions">
+          <NcButton type="button" variant="secondary" @click="openStarterDialog">
+            {{ t('learning', 'Starter-Pool hinzufügen') }}
+          </NcButton>
+          <!-- GitHub #70: the generator writes questions with AI; with AI off it only said that no
+               provider is set up. Its CSV/JSON tab is the same as "Pools importieren" and Manage. -->
+          <NcButton v-if="aiAvailable" type="button" variant="secondary" class="pool-list-generate" @click="showPoolGenerator = true">
+            {{ t('learning', 'Fragen generieren') }}
+          </NcButton>
+          <NcButton type="button" variant="secondary" class="pool-list-import-pools" @click="openPoolImport">
+            {{ t('learning', 'Pools importieren') }}
+          </NcButton>
+        </template>
         <NcButton type="button" variant="primary" @click="showCreateDialog">
           {{ t('learning', '+ Pool erstellen') }}
         </NcButton>
+        <NcActions v-if="compactActions" :menu-name="t('learning', 'Weitere Aktionen')">
+          <NcActionButton close-after-click @click="openStarterDialog">{{ t('learning', 'Starter-Pool hinzufügen') }}</NcActionButton>
+          <NcActionButton v-if="aiAvailable" close-after-click @click="showPoolGenerator = true">{{ t('learning', 'Fragen generieren') }}</NcActionButton>
+          <NcActionButton close-after-click @click="openPoolImport">{{ t('learning', 'Pools importieren') }}</NcActionButton>
+        </NcActions>
       </div>
     </div>
 
@@ -426,6 +433,7 @@ export default {
   data() {
     return {
       RAW,
+      compactActions: false,
       pools: [],
       sharedPools: [],
       // GitHub #69: GET /api/my-course-pools, the pools of the courses the viewer leads.
@@ -545,6 +553,11 @@ export default {
     },
   },
   mounted() {
+    this.actionsQuery = window.matchMedia?.('(width < 600px)');
+    if (this.actionsQuery) {
+      this.updateActionsLayout(this.actionsQuery);
+      this.actionsQuery.addEventListener('change', this.updateActionsLayout);
+    }
     this.loadPools();
     this.loadQueueCount();
     this.loadRemediationCount();
@@ -557,9 +570,13 @@ export default {
     } catch (e) { /* ignore */ }
   },
   beforeUnmount() {
+    this.actionsQuery?.removeEventListener('change', this.updateActionsLayout);
     document.removeEventListener('click', this.handleClickOutside);
   },
   methods: {
+    updateActionsLayout(query) {
+      this.compactActions = query.matches;
+    },
     async loadAiAvailable() {
       try {
         const r = await axios.get(generateUrl('/apps/learning/api/ai/available'));
@@ -914,7 +931,7 @@ export default {
 .pool-list-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
 .pool-list-header h3 { font-size: 22px; font-weight: 600; margin: 0; color: var(--color-main-text); }
 .pool-list-header__actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.pool-list-header__actions > * { flex-shrink: 0; }
+.pool-list-header__actions > * { flex-shrink: 0; max-inline-size: 100%; }
 /* look and width of the tabs: .lnc-tablist / .lnc-tab in styles/tabs.css (#46) */
 .pool-tabs { margin-bottom: 24px; }
 .pool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 20px; }

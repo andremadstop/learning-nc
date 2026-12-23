@@ -4488,5 +4488,12 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.",
     "Sichtbar wegen Zertifizierung." : "Sichtbar wegen Zertifizierung.",
     "Fragen ({n})" : "Fragen ({n})",
+    "Prüfungsumfang" : "Prüfungsumfang",
+    "Werkzeuge auswählen" : "Werkzeuge auswählen",
+    "Angaben vorhanden" : "Angaben vorhanden",
+    "Noch keine Angaben" : "Noch keine Angaben",
+    "Weitere Aktionen" : "Weitere Aktionen",
+    "Lernprofil ansehen und bearbeiten" : "Lernprofil ansehen und bearbeiten",
+    "Noch nicht gespeichert" : "Noch nicht gespeichert",
 },
 "nplurals=2; plural=(n != 1);");

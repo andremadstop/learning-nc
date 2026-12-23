@@ -35,8 +35,16 @@ vi.mock('@nextcloud/vue/components/NcButton', () => slotStub('NcButton', 'nc-but
 vi.mock('@nextcloud/vue/components/NcLoadingIcon', () => stub('NcLoadingIcon'))
 vi.mock('@nextcloud/vue/components/NcNoteCard', () => slotStub('NcNoteCard', 'nc-note'))
 vi.mock('@nextcloud/vue/components/NcEmptyContent', () => ({ default: { name: 'NcEmptyContent', props: ['name'], template: '<div class="nc-empty">{{ name }}</div>' } }))
-vi.mock('@nextcloud/vue/components/NcActions', () => stub('NcActions'))
-vi.mock('@nextcloud/vue/components/NcActionButton', () => stub('NcActionButton'))
+vi.mock('@nextcloud/vue/components/NcActions', () => ({
+	default: {
+		name: 'NcActions',
+		props: ['menuName'],
+		template: '<details><summary>{{ menuName }}</summary><slot /></details>',
+	},
+}))
+vi.mock('@nextcloud/vue/components/NcActionButton', () => ({
+	default: { name: 'NcActionButton', template: '<button><slot /></button>' },
+}))
 vi.mock('../../src/components/ShareDialog.vue', () => stub('ShareDialog'))
 vi.mock('../../src/components/DailyChallengeCard.vue', () => stub('DailyChallengeCard'))
 vi.mock('../../src/components/AccessibleDialog.vue', () => stub('AccessibleDialog'))
@@ -102,5 +110,68 @@ describe('PoolList: "Fragen generieren" follows the AI switch (GitHub #70)', () 
 	it('learners do not ask for the AI state', async () => {
 		await render({ userRole: 'student' })
 		expect(api.calls.some((u) => String(u).endsWith('/api/ai/available'))).toBe(false)
+	})
+})
+
+describe('pool header actions across the 600 px breakpoint', () => {
+	const initialWidth = window.innerWidth
+	const header = () => host.querySelector('.pool-list-header__actions')
+	const buttons = () => [...header().querySelectorAll('.nc-button')].map(b => b.textContent.trim())
+	const entries = () => [...header().querySelectorAll('details button')]
+
+	afterEach(() => {
+		window.happyDOM.setInnerWidth(initialWidth)
+	})
+
+	it('keeps only create outside the menu on phones and restores the desktop order on resize', async () => {
+		window.happyDOM.setInnerWidth(1280)
+		api.routes['/apps/learning/api/ai/available'] = { available: true }
+		const vm = await render({ userRole: 'instructor' })
+		const secondary = ['Starter-Pool hinzufügen', 'Fragen generieren', 'Pools importieren']
+		expect(buttons()).toEqual([...secondary, '+ Pool erstellen'])
+		for (const width of [599, 390]) {
+			window.happyDOM.setInnerWidth(width)
+			await nextTick()
+			expect(buttons()).toEqual(['+ Pool erstellen'])
+			expect(header().querySelector('summary').textContent).toBe('Weitere Aktionen')
+			expect(entries().map(b => b.textContent.trim())).toEqual(secondary)
+		}
+		header().querySelector('.nc-button').click()
+		await nextTick()
+		expect(vm.showDialog).toBe(true)
+		for (const width of [600, 1280]) {
+			window.happyDOM.setInnerWidth(width)
+			await nextTick()
+			expect(header().querySelector('details')).toBeNull()
+			expect(buttons()).toEqual([...secondary, '+ Pool erstellen'])
+			expect(vm.showDialog).toBe(true)
+		}
+	})
+
+	it.each([
+		['Starter-Pool hinzufügen', 'showStarterDialog'],
+		['Fragen generieren', 'showPoolGenerator'],
+		['Pools importieren', 'showPoolImport'],
+	])('opens the intended dialog for %s', async (label, flag) => {
+		window.happyDOM.setInnerWidth(320)
+		api.routes['/apps/learning/api/ai/available'] = { available: true }
+		const vm = await render({ userRole: 'instructor' })
+		header().querySelector('summary').click()
+		entries().find(b => b.textContent.trim() === label).click()
+		await nextTick()
+		expect(vm[flag]).toBe(true)
+	})
+
+	it('keeps import and starter pools with AI off', async () => {
+		window.happyDOM.setInnerWidth(320)
+		api.routes['/apps/learning/api/ai/available'] = { available: false }
+		await render({ userRole: 'instructor' })
+		expect(entries().map(b => b.textContent.trim())).toEqual(['Starter-Pool hinzufügen', 'Pools importieren'])
+	})
+
+	it('does not expose instructor actions to learners on phones', async () => {
+		window.happyDOM.setInnerWidth(390)
+		await render({ userRole: 'student' })
+		expect(header()).toBeNull()
 	})
 })

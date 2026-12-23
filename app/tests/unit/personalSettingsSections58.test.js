@@ -15,6 +15,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, nextTick } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 
 vi.hoisted(() => {
@@ -27,10 +28,10 @@ vi.mock('@nextcloud/axios', () => ({
 	default: {
 		get: vi.fn((url) => {
 			if (url.endsWith('/api/settings/personal')) {
-				return Promise.resolve({ data: api.personal })
+				return Promise.resolve(api.personal).then(data => ({ data }))
 			}
 			if (url.endsWith('/api/profile/telos')) {
-				return Promise.resolve({ data: api.telos })
+				return Promise.resolve(api.telos).then(data => ({ data }))
 			}
 			if (url.endsWith('/api/v1/user/state')) {
 				return Promise.resolve({ data: { xp: { level: 7, total_xp: 4321 }, streak: { current_streak: 3 }, badges: [] } })
@@ -76,13 +77,14 @@ async function settle() {
 	}
 }
 
-async function mountSettings() {
+async function mountSettings(router) {
 	const pinia = createPinia()
 	setActivePinia(pinia)
 	host = document.createElement('div')
 	document.body.appendChild(host)
 	app = createApp(PersonalSettings, { userRole: 'student' })
 	app.use(pinia)
+	if (router) app.use(router)
 	app.config.globalProperties.t = globalThis.t
 	app.config.globalProperties.n = globalThis.n
 	app.config.warnHandler = () => {}
@@ -203,5 +205,136 @@ describe('#58 learning profile texts', () => {
 		const hint = host.querySelector('.field-hint').textContent
 		expect(hint).not.toContain('All users of this server')
 		expect(hint).toContain('nur innerhalb deiner Kurse')
+	})
+})
+
+describe('learning profile disclosure', () => {
+	const editor = () => host.querySelector('details.profile-editor')
+	const summary = () => editor().querySelector('summary')
+	const save = () => [...editor().querySelectorAll('button')].find(b => b.textContent.trim() === 'Save learning profile')
+
+	async function settingsRouter(path) {
+		const router = createRouter({
+			history: createMemoryHistory(),
+			routes: [{ path: '/settings', component: PersonalSettings }],
+		})
+		await router.push(path)
+		return router
+	}
+
+	it('keeps a query jump open and focused when the profile arrives later', async () => {
+		const pending = Promise.withResolvers()
+		api.telos = pending.promise
+		await mountSettings(await settingsRouter('/settings?section=learning-profile'))
+		const heading = host.querySelector('#learning-profile')
+		expect(document.activeElement).toBe(heading)
+		expect(editor().open).toBe(true)
+		expect(summary().textContent).toContain('Loading...')
+		pending.resolve({ telos: { role: 'Support' } })
+		await settle()
+		expect(document.activeElement).toBe(heading)
+		expect(editor().open).toBe(true)
+		expect(editor().querySelector('#telos-role').value).toBe('Support')
+		expect(summary().textContent).toContain('Angaben vorhanden')
+	})
+
+	it('honours a hash while settings are loading and a later query on the same page', async () => {
+		const pending = Promise.withResolvers()
+		api.personal = pending.promise
+		const router = await settingsRouter('/settings')
+		await mountSettings(router)
+		await router.push('/settings#learning-profile')
+		expect(editor()).toBeNull()
+		pending.resolve({ virtuprof_available: false, gamification_enabled: false })
+		await settle()
+		const heading = host.querySelector('#learning-profile')
+		expect(editor().open).toBe(true)
+		expect(document.activeElement).toBe(heading)
+		expect(host.querySelector('.skin-picker-hint')).toBeNull()
+		expect(statLabels()).not.toContain('XP')
+		summary().click()
+		summary().focus()
+		await router.push('/settings?section=other')
+		await nextTick()
+		expect(editor().open).toBe(false)
+		expect(document.activeElement).toBe(summary())
+		await router.push('/settings?section=learning-profile')
+		await settle()
+		expect(editor().open).toBe(true)
+		expect(document.activeElement).toBe(heading)
+	})
+
+	it('opens on a standalone hash change and retains the draft and the original POST body', async () => {
+		api.telos = { telos: { hours_per_week: 0, learning_style: 'solo', experience_level: 'beginner' } }
+		await mountSettings()
+		expect(editor().open).toBe(false)
+		expect(summary().textContent).toContain('Noch keine Angaben')
+		for (const heading of ['KI-Einwilligung', 'Calendar Sync']) {
+			expect([...host.querySelectorAll('h3')].find(h => h.textContent === heading).closest('details')).toBeNull()
+		}
+		const url = window.location.href
+		try {
+			window.history.replaceState(null, '', '#learning-profile')
+			window.dispatchEvent(new Event('hashchange'))
+			await nextTick()
+			expect(editor().open).toBe(true)
+			expect(document.activeElement).toBe(host.querySelector('#learning-profile'))
+		} finally {
+			window.history.replaceState(null, '', url)
+		}
+		const bio = editor().querySelector('#telos-bio')
+		bio.value = 'Support'
+		bio.dispatchEvent(new Event('input'))
+		summary().click()
+		await nextTick()
+		expect(editor().open).toBe(false)
+		expect(summary().textContent).toContain('Noch nicht gespeichert')
+		expect(axios.post).not.toHaveBeenCalled()
+		summary().click()
+		expect(editor().querySelector('#telos-bio').value).toBe('Support')
+		axios.post.mockRejectedValueOnce(new Error('offline'))
+		save().click()
+		summary().click()
+		await settle()
+		expect(axios.post.mock.calls).toEqual([['/apps/learning/api/profile/telos', {
+			telos: {
+				role: '', experience_level: 'beginner', strengths: [], weaknesses: [], target_cert: '',
+				target_date: '', hours_per_week: 0, learning_style: 'solo', motivation: '', notes: '',
+			},
+			bio: 'Support', help_offer: [], help_wanted: [], visibility: 'private',
+		}]])
+		expect(editor().open).toBe(false)
+		const error = host.querySelector('[role="alert"]')
+		expect(error.textContent).toContain('Failed to save learning profile')
+		expect(error.closest('details')).toBeNull()
+		expect(editor().querySelector('#telos-bio').value).toBe('Support')
+	})
+
+	it('exposes a failed profile load without claiming the profile is empty', async () => {
+		const pending = Promise.withResolvers()
+		api.telos = pending.promise
+		await mountSettings()
+		pending.reject(new Error('offline'))
+		await settle()
+		expect(editor().open).toBe(false)
+		expect(summary().textContent).not.toContain('Noch keine Angaben')
+		const error = host.querySelector('[role="alert"]')
+		expect(error.textContent).toContain('Failed to load learning profile')
+		expect(error.closest('details')).toBeNull()
+	})
+
+	it('a saved profile no longer counts as a draft, even when reading it back fails', async () => {
+		await mountSettings()
+		const role = editor().querySelector('#telos-role')
+		role.value = 'Support'
+		role.dispatchEvent(new Event('input'))
+		await nextTick()
+		expect(summary().textContent).toContain('Noch nicht gespeichert')
+		api.telos = Promise.reject(new Error('offline'))
+		api.telos.catch(() => {})
+		save().click()
+		await settle()
+		expect(axios.post).toHaveBeenCalledTimes(1)
+		expect(summary().textContent).not.toContain('Noch nicht gespeichert')
 	})
 })

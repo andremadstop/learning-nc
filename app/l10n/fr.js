@@ -4488,5 +4488,12 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Quel compagnon d’apprentissage doit vous accompagner ? Vous le voyez immédiatement. Pour le conserver, cliquez sur « Enregistrer les paramètres ».",
     "Sichtbar wegen Zertifizierung." : "Visible en raison de la certification.",
     "Fragen ({n})" : "Questions ({n})",
+    "Prüfungsumfang" : "Contenu de l’examen",
+    "Werkzeuge auswählen" : "Choisir les outils",
+    "Angaben vorhanden" : "Informations renseignées",
+    "Noch keine Angaben" : "Aucune information pour le moment",
+    "Weitere Aktionen" : "Autres actions",
+    "Lernprofil ansehen und bearbeiten" : "Afficher et modifier votre profil d’apprentissage",
+    "Noch nicht gespeichert" : "Pas encore enregistré",
 },
 "nplurals=2; plural=(n > 1);");

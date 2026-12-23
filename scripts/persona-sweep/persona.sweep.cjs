@@ -456,6 +456,12 @@ async function openMegaTab(page, label) {
 	await settle(page)
 }
 
+/** clickAll() passes over what is folded away: open the lists that hold buttons of their own. */
+async function unfold(page) {
+	await page.evaluate(() => document.querySelectorAll('details.tool-picker, details.profile-editor').forEach((el) => { el.open = true }))
+	await page.waitForTimeout(150)
+}
+
 /** Tab bars inside the content, except the app and course bars and simulator internals. */
 async function subTabLabels(page, { skip = '' } = {}) {
 	return page.evaluate((skip) => {
@@ -721,7 +727,7 @@ async function sweepPersona(browser, persona, opts = {}) {
 			await station(page, rec, `Course › ${mega} (buttons)`, async () => { await enterMega(); await clickAll(page, rec, enterMega) })
 		}
 		for (const sub of subs) {
-			const enterSub = async () => { await enterMega(); await clickSubTab(page, sub) }
+			const enterSub = async () => { await enterMega(); await clickSubTab(page, sub); await unfold(page) }
 			await station(page, rec, `Course › ${mega} › ${sub.label}`, async () => { await enterSub(); await clickAll(page, rec, enterSub) })
 		}
 	}
@@ -771,7 +777,7 @@ async function sweepPersona(browser, persona, opts = {}) {
 
 	// Settings pages.
 	const enterPersonal = async () => { await page.goto(`${BASE}/index.php/settings/user/learning`); await settle(page, 1200) }
-	await station(page, rec, 'Personal settings', async () => { await enterPersonal(); await clickAll(page, rec, enterPersonal) })
+	await station(page, rec, 'Personal settings', async () => { const enter = async () => { await enterPersonal(); await unfold(page) }; await enter(); await clickAll(page, rec, enter) })
 	// GitHub #76: "Reset profile" at the very end of the page was white on white (1:1) and the sweep
 	// passed it: axe files 1:1 under incomplete (runAxe now counts it), and axe only measures the
 	// state it sees. Here the learner scrolls down and axe checks the button at rest, hovered and
@@ -779,9 +785,9 @@ async function sweepPersona(browser, persona, opts = {}) {
 	if (persona.startsWith('learner')) {
 		await station(page, rec, 'Personal settings › end of page: Reset profile (rest, hover, focus)', async () => {
 			await enterPersonal()
-			await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+			await page.locator('summary').filter({ hasText: 'View and edit learning profile' }).click()
 			const reset = page.getByRole('button', { name: /^reset profile$/i }).first()
-			if (!(await reset.isVisible().catch(() => false))) {
+			if (!(await reset.waitFor({ state: 'visible' }).then(() => true, () => false))) {
 				rec.add('station-error', 'Reset profile button not found at the end of the personal settings')
 				return
 			}
@@ -1735,8 +1741,9 @@ test('instructor: create-course dialog, certification, compliance report, CSV an
 			{ timeout: 30000 },
 		).catch(() => null)
 		await openMegaTab(page, 'Administration')
-		const heading = page.getByText('Certification', { exact: true }).first()
-		await heading.scrollIntoViewIfNeeded()
+		await page.getByRole('link', { name: 'Certification', exact: true }).click()
+		const heading = page.getByRole('heading', { name: 'Certification', exact: true })
+		await expect(heading).toBeFocused()
 		await page.waitForTimeout(400)
 		await page.screenshot({ path: path.join(SHOTS, 'guide-certification.png') })
 		await page.screenshot({ path: path.join(SHOTS, 'guide-course-rules-full.png'), fullPage: true })

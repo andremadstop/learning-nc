@@ -4553,6 +4553,13 @@
         "Einstellungen speichern": "Save settings",
         "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.": "Which learning companion should accompany you? You see it at once. To keep it, click “Save settings”.",
         "Sichtbar wegen Zertifizierung.": "Visible because of certification.",
-        "Fragen ({n})": "Questions ({n})"
+        "Fragen ({n})": "Questions ({n})",
+        "Prüfungsumfang": "Exam scope",
+        "Werkzeuge auswählen": "Select tools",
+        "Angaben vorhanden": "Details entered",
+        "Noch keine Angaben": "No details yet",
+        "Weitere Aktionen": "More actions",
+        "Lernprofil ansehen und bearbeiten": "View and edit learning profile",
+        "Noch nicht gespeichert": "Not saved yet"
     }
 }

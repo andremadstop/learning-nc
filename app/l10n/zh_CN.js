@@ -4488,5 +4488,12 @@ OC.L10N.register(
     "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "选择由哪位学习伙伴陪伴你。你会立即看到它。要保留此选择，请点击“保存设置”。",
     "Sichtbar wegen Zertifizierung." : "因启用认证而可见。",
     "Fragen ({n})" : "题目（{n}）",
+    "Prüfungsumfang" : "考试范围",
+    "Werkzeuge auswählen" : "选择工具",
+    "Angaben vorhanden" : "已填写资料",
+    "Noch keine Angaben" : "尚未填写资料",
+    "Weitere Aktionen" : "更多操作",
+    "Lernprofil ansehen und bearbeiten" : "查看和编辑学习档案",
+    "Noch nicht gespeichert" : "尚未保存",
 },
 "nplurals=1; plural=0;");

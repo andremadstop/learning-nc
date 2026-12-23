@@ -122,7 +122,7 @@ describe('the learning profile link lands on the profile (GitHub #40)', () => {
 		expect(scrollIntoView).toHaveBeenCalledTimes(1)
 
 		const source = readFileSync(resolve(__dirname, '../../src/components/PersonalSettings.vue'), 'utf8')
-		expect(source).toMatch(/<h3 id="learning-profile" ref="learningProfileHeading">/)
+		expect(source).toMatch(/<h3 id="learning-profile" ref="learningProfileHeading" tabindex="-1">/)
 		expect(source).toMatch(/this\.load\(\)\.then\(\(\) => this\.scrollToRequestedSection\(\)\)/)
 	})
 })

@@ -197,7 +197,7 @@
       <!-- NcNoteCard has no action prop or event; the retry button lives in its slot (audit #104). -->
       <NcNoteCard v-if="error" type="error">
         <p>{{ error }}</p>
-        <NcButton v-if="loadFailed" class="retry-load" @click="load">
+        <NcButton v-if="loadFailed" class="retry-load" @click="loadSettingsAndScroll">
           {{ t('learning', 'Retry') }}
         </NcButton>
       </NcNoteCard>
@@ -224,7 +224,7 @@
 
       <hr class="section-divider" />
 
-      <h3 id="learning-profile" ref="learningProfileHeading">{{ t('learning', 'Learning Profile') }}</h3>
+      <h3 id="learning-profile" ref="learningProfileHeading" tabindex="-1">{{ t('learning', 'Learning Profile') }}</h3>
       <!-- GitHub #58: the profile is not VirtuProf-only (learning partners, class register, the
            instructors' class profile with each person's exam target); the text says so. -->
       <p class="section-desc">{{ t('learning', 'VirtuProf nutzt dein Lernprofil (wenn eingeschaltet), um Erklärungen anzupassen. Außerdem findet es passende Lernpartner. Mit der Sichtbarkeit „Kurs“ oder „Öffentlich“ erscheinst du im Klassenbuch deiner Kurse, und die Kursleitung sieht im Klassenprofil dein Prüfungsziel mit Datum sowie Erfahrungsstufe und Lernstunden zusammengefasst mit den anderen.') }}</p>
@@ -308,148 +308,154 @@
         </div>
       </details>
 
-      <div v-if="telosLoading" class="loading">
-        <NcLoadingIcon :size="20" />
-        <span>{{ t('learning', 'Loading...') }}</span>
-      </div>
-
-      <template v-else>
-        <div class="profile-stats-grid">
-          <!-- GitHub #36/#58: with gamification off the stored level and XP are frozen old values -->
-          <template v-if="gamificationEnabled">
+      <details ref="profileEditor" class="profile-editor">
+        <summary>
+          {{ t('learning', 'Lernprofil ansehen und bearbeiten') }}
+          <span v-if="telosLoading">{{ t('learning', 'Loading...') }}</span>
+          <!-- closed, the draft and its save button are out of sight -->
+          <span v-else-if="telosDirty" class="profile-editor__draft">{{ t('learning', 'Noch nicht gespeichert') }}</span>
+          <span v-else-if="!telosLoadFailed">{{ hasProfileData ? t('learning', 'Angaben vorhanden') : t('learning', 'Noch keine Angaben') }}</span>
+        </summary>
+        <div v-if="!telosLoading" class="profile-editor__body">
+          <div class="profile-stats-grid">
+            <!-- GitHub #36/#58: with gamification off the stored level and XP are frozen old values -->
+            <template v-if="gamificationEnabled">
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">{{ t('learning', 'Level') }}</span>
+                <strong class="profile-stat-value">{{ userState.xp?.level || 1 }}</strong>
+              </div>
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">{{ t('learning', 'XP') }}</span>
+                <strong class="profile-stat-value">{{ userState.xp?.total_xp || 0 }}</strong>
+              </div>
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">{{ t('learning', 'Streak') }}</span>
+                <strong class="profile-stat-value">{{ userState.streak?.current_streak || 0 }}</strong>
+              </div>
+              <div class="profile-stat-card">
+                <span class="profile-stat-label">{{ t('learning', 'Badges') }}</span>
+                <strong class="profile-stat-value">{{ (userState.badges || []).length }}</strong>
+              </div>
+            </template>
             <div class="profile-stat-card">
-              <span class="profile-stat-label">{{ t('learning', 'Level') }}</span>
-              <strong class="profile-stat-value">{{ userState.xp?.level || 1 }}</strong>
+              <span class="profile-stat-label">{{ t('learning', 'Mastered') }}</span>
+              <strong class="profile-stat-value">{{ profileSummary.total_mastered || 0 }}</strong>
             </div>
             <div class="profile-stat-card">
-              <span class="profile-stat-label">{{ t('learning', 'XP') }}</span>
-              <strong class="profile-stat-value">{{ userState.xp?.total_xp || 0 }}</strong>
+              <span class="profile-stat-label">{{ t('learning', 'Accuracy') }}</span>
+              <strong class="profile-stat-value">{{ profileSummary.overall_accuracy || 0 }}%</strong>
             </div>
-            <div class="profile-stat-card">
-              <span class="profile-stat-label">{{ t('learning', 'Streak') }}</span>
-              <strong class="profile-stat-value">{{ userState.streak?.current_streak || 0 }}</strong>
+          </div>
+
+          <div class="profile-form-grid">
+            <div class="field-row">
+              <label for="telos-role">{{ t('learning', 'Current role / background') }}</label>
+              <input id="telos-role" v-model="telosForm.telos.role" class="nc-input nc-input--wide" type="text">
             </div>
-            <div class="profile-stat-card">
-              <span class="profile-stat-label">{{ t('learning', 'Badges') }}</span>
-              <strong class="profile-stat-value">{{ (userState.badges || []).length }}</strong>
+
+            <div class="field-row">
+              <label for="telos-experience">{{ t('learning', 'Experience level') }}</label>
+              <select id="telos-experience" v-model="telosForm.telos.experience_level" class="nc-input nc-input--wide">
+                <option value="beginner">{{ t('learning', 'Beginner') }}</option>
+                <option value="intermediate">{{ t('learning', 'Intermediate') }}</option>
+                <option value="advanced">{{ t('learning', 'Advanced') }}</option>
+              </select>
             </div>
-          </template>
-          <div class="profile-stat-card">
-            <span class="profile-stat-label">{{ t('learning', 'Mastered') }}</span>
-            <strong class="profile-stat-value">{{ profileSummary.total_mastered || 0 }}</strong>
-          </div>
-          <div class="profile-stat-card">
-            <span class="profile-stat-label">{{ t('learning', 'Accuracy') }}</span>
-            <strong class="profile-stat-value">{{ profileSummary.overall_accuracy || 0 }}%</strong>
-          </div>
-        </div>
 
-        <div class="profile-form-grid">
-          <div class="field-row">
-            <label for="telos-role">{{ t('learning', 'Current role / background') }}</label>
-            <input id="telos-role" v-model="telosForm.telos.role" class="nc-input nc-input--wide" type="text">
-          </div>
+            <div class="field-row">
+              <label for="telos-target-cert">{{ t('learning', 'Target certification') }}</label>
+              <input id="telos-target-cert" v-model="telosForm.telos.target_cert" class="nc-input nc-input--wide" type="text">
+            </div>
 
-          <div class="field-row">
-            <label for="telos-experience">{{ t('learning', 'Experience level') }}</label>
-            <select id="telos-experience" v-model="telosForm.telos.experience_level" class="nc-input nc-input--wide">
-              <option value="beginner">{{ t('learning', 'Beginner') }}</option>
-              <option value="intermediate">{{ t('learning', 'Intermediate') }}</option>
-              <option value="advanced">{{ t('learning', 'Advanced') }}</option>
-            </select>
-          </div>
+            <div class="field-row">
+              <label for="telos-target-date">{{ t('learning', 'Target date') }}</label>
+              <input id="telos-target-date" v-model="telosForm.telos.target_date" class="nc-input nc-input--wide" type="date">
+            </div>
 
-          <div class="field-row">
-            <label for="telos-target-cert">{{ t('learning', 'Target certification') }}</label>
-            <input id="telos-target-cert" v-model="telosForm.telos.target_cert" class="nc-input nc-input--wide" type="text">
-          </div>
+            <div class="field-row">
+              <label for="telos-hours">{{ t('learning', 'Hours per week') }}</label>
+              <input id="telos-hours" v-model="telosForm.telos.hours_per_week" class="nc-input nc-input--wide" type="number" min="0" step="0.5">
+            </div>
 
-          <div class="field-row">
-            <label for="telos-target-date">{{ t('learning', 'Target date') }}</label>
-            <input id="telos-target-date" v-model="telosForm.telos.target_date" class="nc-input nc-input--wide" type="date">
-          </div>
+            <div class="field-row">
+              <label for="telos-style">{{ t('learning', 'Learning style') }}</label>
+              <select id="telos-style" v-model="telosForm.telos.learning_style" class="nc-input nc-input--wide">
+                <option value="solo">{{ t('learning', 'Solo') }}</option>
+                <option value="group">{{ t('learning', 'Group') }}</option>
+                <option value="mixed">{{ t('learning', 'Mixed') }}</option>
+              </select>
+            </div>
 
-          <div class="field-row">
-            <label for="telos-hours">{{ t('learning', 'Hours per week') }}</label>
-            <input id="telos-hours" v-model="telosForm.telos.hours_per_week" class="nc-input nc-input--wide" type="number" min="0" step="0.5">
-          </div>
+            <div class="field-row field-row--full">
+              <label for="telos-strengths">{{ t('learning', 'Strengths') }}</label>
+              <textarea id="telos-strengths" v-model="telosForm.telos.strengths" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics you already know well')" />
+            </div>
 
-          <div class="field-row">
-            <label for="telos-style">{{ t('learning', 'Learning style') }}</label>
-            <select id="telos-style" v-model="telosForm.telos.learning_style" class="nc-input nc-input--wide">
-              <option value="solo">{{ t('learning', 'Solo') }}</option>
-              <option value="group">{{ t('learning', 'Group') }}</option>
-              <option value="mixed">{{ t('learning', 'Mixed') }}</option>
-            </select>
-          </div>
+            <div class="field-row field-row--full">
+              <label for="telos-weaknesses">{{ t('learning', 'Weaknesses') }}</label>
+              <textarea id="telos-weaknesses" v-model="telosForm.telos.weaknesses" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics you still struggle with')" />
+            </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-strengths">{{ t('learning', 'Strengths') }}</label>
-            <textarea id="telos-strengths" v-model="telosForm.telos.strengths" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics you already know well')" />
-          </div>
+            <div class="field-row field-row--full">
+              <label for="telos-motivation">{{ t('learning', 'Motivation') }}</label>
+              <textarea id="telos-motivation" v-model="telosForm.telos.motivation" class="nc-textarea nc-textarea--profile" rows="2" />
+            </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-weaknesses">{{ t('learning', 'Weaknesses') }}</label>
-            <textarea id="telos-weaknesses" v-model="telosForm.telos.weaknesses" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics you still struggle with')" />
-          </div>
+            <div class="field-row field-row--full">
+              <label for="telos-notes">{{ t('learning', 'Notes') }}</label>
+              <textarea id="telos-notes" v-model="telosForm.telos.notes" class="nc-textarea nc-textarea--profile" rows="2" />
+            </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-motivation">{{ t('learning', 'Motivation') }}</label>
-            <textarea id="telos-motivation" v-model="telosForm.telos.motivation" class="nc-textarea nc-textarea--profile" rows="2" />
-          </div>
+            <div class="field-row field-row--full">
+              <label for="telos-bio">{{ t('learning', 'Short bio') }}</label>
+              <textarea id="telos-bio" v-model="telosForm.bio" class="nc-textarea nc-textarea--profile" rows="2" />
+            </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-notes">{{ t('learning', 'Notes') }}</label>
-            <textarea id="telos-notes" v-model="telosForm.telos.notes" class="nc-textarea nc-textarea--profile" rows="2" />
-          </div>
+            <div class="field-row field-row--full">
+              <label for="telos-help-offer">{{ t('learning', 'I can help with...') }}</label>
+              <textarea id="telos-help-offer" v-model="telosForm.help_offer" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics')" />
+            </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-bio">{{ t('learning', 'Short bio') }}</label>
-            <textarea id="telos-bio" v-model="telosForm.bio" class="nc-textarea nc-textarea--profile" rows="2" />
+            <div class="field-row field-row--full">
+              <label for="telos-help-wanted">{{ t('learning', 'I need help with...') }}</label>
+              <textarea id="telos-help-wanted" v-model="telosForm.help_wanted" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics')" />
+            </div>
+
+            <div class="field-row">
+              <label for="telos-visibility">{{ t('learning', 'Visibility') }}</label>
+              <select id="telos-visibility" v-model="telosForm.visibility" class="nc-input nc-input--wide">
+                <option value="private">{{ t('learning', 'Private') }}</option>
+                <option value="course">{{ t('learning', 'Course') }}</option>
+                <option value="public">{{ t('learning', 'Public') }}</option>
+              </select>
+              <small class="field-hint">{{ visibilityHint }}</small>
+            </div>
           </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-help-offer">{{ t('learning', 'I can help with...') }}</label>
-            <textarea id="telos-help-offer" v-model="telosForm.help_offer" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics')" />
+          <div v-if="weakestTopics.length" class="weak-topics">
+            <strong>{{ t('learning', 'Current weakest topics') }}</strong>
+            <ul class="weak-topics-list">
+              <li v-for="topic in weakestTopics.slice(0, 5)" :key="topic.pool_id">
+                {{ topic.pool_name }} · {{ topic.error_rate }}%
+              </li>
+            </ul>
           </div>
 
-          <div class="field-row field-row--full">
-            <label for="telos-help-wanted">{{ t('learning', 'I need help with...') }}</label>
-            <textarea id="telos-help-wanted" v-model="telosForm.help_wanted" class="nc-textarea nc-textarea--profile" rows="2" :placeholder="t('learning', 'Comma-separated topics')" />
-          </div>
-
-          <div class="field-row">
-            <label for="telos-visibility">{{ t('learning', 'Visibility') }}</label>
-            <select id="telos-visibility" v-model="telosForm.visibility" class="nc-input nc-input--wide">
-              <option value="private">{{ t('learning', 'Private') }}</option>
-              <option value="course">{{ t('learning', 'Course') }}</option>
-              <option value="public">{{ t('learning', 'Public') }}</option>
-            </select>
-            <small class="field-hint">{{ visibilityHint }}</small>
+          <div class="actions">
+            <NcButton variant="primary" :disabled="telosSaving" @click="saveTelosProfile">
+              {{ telosSaving ? t('learning', 'Saving...') : t('learning', 'Save learning profile') }}
+            </NcButton>
+            <NcButton variant="secondary" :disabled="telosSaving" @click="confirmResetProfile">
+              {{ t('learning', 'Reset profile') }}
+            </NcButton>
           </div>
         </div>
+      </details>
 
-        <div v-if="weakestTopics.length" class="weak-topics">
-          <strong>{{ t('learning', 'Current weakest topics') }}</strong>
-          <ul class="weak-topics-list">
-            <li v-for="topic in weakestTopics.slice(0, 5)" :key="topic.pool_id">
-              {{ topic.pool_name }} · {{ topic.error_rate }}%
-            </li>
-          </ul>
-        </div>
+      <NcNoteCard v-if="telosError" type="error" role="alert">{{ telosError }}</NcNoteCard>
+      <NcNoteCard v-if="telosSaved" type="success">{{ t('learning', 'Learning profile saved') }}</NcNoteCard>
 
-        <NcNoteCard v-if="telosError" type="error">{{ telosError }}</NcNoteCard>
-        <NcNoteCard v-if="telosSaved" type="success">{{ t('learning', 'Learning profile saved') }}</NcNoteCard>
-
-        <div class="actions">
-          <NcButton variant="primary" :disabled="telosSaving" @click="saveTelosProfile">
-            {{ telosSaving ? t('learning', 'Saving...') : t('learning', 'Save learning profile') }}
-          </NcButton>
-          <NcButton variant="secondary" :disabled="telosSaving" @click="confirmResetProfile">
-            {{ t('learning', 'Reset profile') }}
-          </NcButton>
-        </div>
-
+      <template v-if="!telosLoading">
         <div class="export-data-row">
           <div>
             <strong>{{ t('learning', 'Data export') }}</strong>
@@ -668,10 +674,12 @@ export default {
       icsUrlCopied: false,
       regenerating: false,
       telosLoading: true,
+      telosLoadFailed: false,
       telosSaving: false,
       telosError: '',
       telosSaved: false,
       telosForm: createTelosForm(),
+      telosStored: JSON.stringify(buildTelosPayload(createTelosForm())),
       weakestTopics: [],
       profileSummary: {
         total_questions: 0,
@@ -686,6 +694,18 @@ export default {
     }
   },
   computed: {
+    telosDirty() {
+      return JSON.stringify(buildTelosPayload(this.telosForm)) !== this.telosStored
+    },
+    hasProfileData() {
+      // Reset stores zero hours and the default selection in each dropdown.
+      const defaults = createTelosForm()
+      const { telos, bio, help_offer, help_wanted, visibility } = this.telosForm
+      return visibility !== defaults.visibility || [bio, help_offer, help_wanted].some(value => value.trim())
+        || Object.entries(telos).some(([key, value]) => key === 'hours_per_week'
+          ? Number(value) > 0
+          : value.trim() !== defaults.telos[key])
+    },
     // The content languages with their labels (TranslationService::ALLOWED_LANGS), fr/uk since 5.18.0.
     contentLanguageOptions() {
       return contentLanguageOptions()
@@ -760,9 +780,15 @@ export default {
       return hints[this.telosForm.visibility] || hints.private
     },
   },
+  watch: {
+    '$route.fullPath'() {
+      this.scrollToRequestedSection()
+    },
+  },
   mounted() {
-    // GitHub #40: "Lernprofil öffnen" (learning partners) lands on the profile section
-    this.load().then(() => this.scrollToRequestedSection())
+    // Nextcloud's standalone settings page has no Vue Router.
+    if (!this.$route) window.addEventListener('hashchange', this.scrollToRequestedSection)
+    this.loadSettingsAndScroll()
     this.loadCalendarToken()
     this.loadLearningProfile()
     this.loadConsent()
@@ -774,6 +800,7 @@ export default {
     })
   },
   beforeUnmount() {
+    window.removeEventListener('hashchange', this.scrollToRequestedSection)
     if (typeof this._offConsentChanged === 'function') {
       this._offConsentChanged()
       this._offConsentChanged = null
@@ -833,14 +860,19 @@ export default {
         input.focus({ preventScroll: true })
       }
     },
-    /** Scroll to the section the settings route names (?section=learning-profile). */
+    loadSettingsAndScroll() {
+      // The settings form (including the heading) is mounted anew on retry.
+      this.load().then(() => this.scrollToRequestedSection())
+    },
     scrollToRequestedSection() {
-      if (this.$route?.query?.section !== LEARNING_PROFILE_SECTION) return
+      const section = this.$route ? this.$route.query?.section : new URLSearchParams(window.location.search).get('section')
+      const hash = this.$route?.hash ?? window.location.hash
+      if (this.loading || (section !== LEARNING_PROFILE_SECTION && hash !== '#' + LEARNING_PROFILE_SECTION)) return
       this.$nextTick(() => {
+        if (this.$refs.profileEditor) this.$refs.profileEditor.open = true
         const heading = this.$refs.learningProfileHeading
-        if (heading && typeof heading.scrollIntoView === 'function') {
-          heading.scrollIntoView({ block: 'start' })
-        }
+        heading?.focus?.({ preventScroll: true })
+        heading?.scrollIntoView?.({ block: 'start' })
       })
     },
     async loadConsent() {
@@ -968,6 +1000,7 @@ export default {
     },
     async loadLearningProfile() {
       this.telosLoading = true
+      this.telosLoadFailed = false
       this.telosError = ''
       try {
         const [telosResponse, profileResponse, stateResponse] = await Promise.all([
@@ -976,6 +1009,7 @@ export default {
           axios.get(generateUrl('/apps/learning/api/v1/user/state')),
         ])
         this.telosForm = applyTelosToForm(telosResponse.data)
+        this.telosStored = JSON.stringify(buildTelosPayload(this.telosForm))
         // Fresh-eyes C3 (#36): a pool nobody answered yet carries the neutral 50 % and is no weakness.
         // Payloads cached before the flag existed have no answered key and keep their pools.
         this.weakestTopics = (Array.isArray(profileResponse.data?.weakest_topics) ? profileResponse.data.weakest_topics : [])
@@ -983,6 +1017,7 @@ export default {
         this.profileSummary = profileResponse.data?.summary || this.profileSummary
         this.userState = stateResponse.data || this.userState
       } catch (e) {
+        this.telosLoadFailed = true
         this.telosError = t('learning', 'Failed to load learning profile')
       } finally {
         this.telosLoading = false
@@ -1004,6 +1039,7 @@ export default {
       try {
         await axios.post(generateUrl('/apps/learning/api/profile/telos'), buildTelosPayload(createTelosForm()))
         this.telosForm = createTelosForm()
+        this.telosStored = JSON.stringify(buildTelosPayload(this.telosForm))
         this.telosSaved = true
         await this.loadLearningProfile()
       } catch (e) {
@@ -1017,7 +1053,9 @@ export default {
       this.telosError = ''
       this.telosSaved = false
       try {
-        await axios.post(generateUrl('/apps/learning/api/profile/telos'), buildTelosPayload(this.telosForm))
+        const payload = buildTelosPayload(this.telosForm)
+        await axios.post(generateUrl('/apps/learning/api/profile/telos'), payload)
+        this.telosStored = JSON.stringify(payload)
         this.telosSaved = true
         await this.loadLearningProfile()
       } catch (e) {
@@ -1150,6 +1188,7 @@ export default {
 }
 
 .nc-textarea--profile {
+  box-sizing: border-box;
   min-height: 72px;
   width: 100%;
   max-width: 500px;
@@ -1171,9 +1210,60 @@ export default {
   font-size: 0.9em;
 }
 
+#learning-profile {
+  scroll-margin-block-start: 16px;
+}
+
+#learning-profile:focus-visible {
+  outline: 2px solid var(--color-primary-element);
+  outline-offset: 2px;
+}
+
+.profile-editor {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.profile-editor summary {
+  display: list-item;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.profile-editor summary span {
+  display: inline-block;
+  margin-inline-start: 8px;
+  color: var(--color-text-maxcontrast);
+  font-weight: 400;
+}
+
+.profile-editor summary .profile-editor__draft {
+  color: var(--color-main-text);
+  font-weight: 600;
+}
+
+.profile-editor__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 12px 12px;
+}
+
+.profile-editor .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-editor .field-row {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .profile-stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1275,7 +1365,7 @@ export default {
 
 @media (max-width: 720px) {
   .profile-form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .field-row--full {
