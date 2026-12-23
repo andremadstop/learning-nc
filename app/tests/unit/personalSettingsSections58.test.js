@@ -149,7 +149,7 @@ describe('#58 VirtuProf section', () => {
 	it('a save with the assistant off still sends the hidden VirtuProf values unchanged', async () => {
 		api.personal = { virtuprof_enabled: 'no' }
 		await mountSettings()
-		const save = [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save')
+		const save = [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Einstellungen speichern')
 		save.click()
 		await settle()
 		const prefs = axios.put.mock.calls.find(([url]) => url.endsWith('/api/virtuprof/preferences'))

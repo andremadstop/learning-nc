@@ -291,7 +291,7 @@ export default {
 
 .teamlead-dashboard__scope-select {
 	padding: 6px 10px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-maxcontrast);
 	border-radius: 8px;
 	background: var(--color-main-background);
 	color: var(--color-main-text);

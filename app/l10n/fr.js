@@ -1929,7 +1929,6 @@ OC.L10N.register(
     "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet." : "Prouvez vos compétences : résolvez la simulation réseau suivante avant la fin de l’histoire.",
     "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads." : "Autres histoires pour des manches supplémentaires ou pour approfondir en dehors du parcours de base.",
     "Welche Fragetypen gibt es im Training?" : "Quels types de questions existe-t-il en entraînement ?",
-    "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort." : "Quel compagnon d’apprentissage doit vous accompagner ? Les changements s’appliquent immédiatement.",
     "Welches Feedback bekomme ich im Training?" : "Quel retour est-ce que je reçois en entraînement ?",
     "Welcome back! There are still questions waiting for you in the Leitner system." : "Bon retour ! Des questions vous attendent encore dans le système Leitner.",
     "Welcome!" : "Bienvenue !",
@@ -4485,5 +4484,9 @@ OC.L10N.register(
     "Weiter zur Prüfung: {pool}" : "Continuer vers l’examen : {pool}",
     "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt." : "Vous voyez ici où vous en êtes dans le cours. Si le cours délivre un certificat, vous y voyez aussi ce qu’il vous manque encore.",
     "Dein aktueller Stand im Kurs." : "Votre progression actuelle dans le cours.",
+    "Einstellungen speichern" : "Enregistrer les paramètres",
+    "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Quel compagnon d’apprentissage doit vous accompagner ? Vous le voyez immédiatement. Pour le conserver, cliquez sur « Enregistrer les paramètres ».",
+    "Sichtbar wegen Zertifizierung." : "Visible en raison de la certification.",
+    "Fragen ({n})" : "Questions ({n})",
 },
 "nplurals=2; plural=(n > 1);");

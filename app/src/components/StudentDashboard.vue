@@ -927,7 +927,7 @@ export default {
 
 .timeline-course-select {
   padding: 4px 8px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: var(--border-radius);
   background: var(--color-main-background);
   color: var(--color-main-text);

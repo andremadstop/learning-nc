@@ -3574,10 +3574,11 @@ test('instructor: empty course, view-only pool, pool search, archive confirmatio
 			await row.getByText('Explain before archiving', { exact: true }).first().click()
 			await page.waitForTimeout(300)
 			const since = Date.now()
-			const save = page.getByRole('button', { name: 'Save', exact: true }).first()
+			const save = page.getByRole('button', { name: 'Save settings', exact: true }).first()
 			if (await save.isVisible().catch(() => false)) await save.click()
+			else rec.add('archive', 'no "Save settings" in the personal settings')
 			await page.waitForTimeout(1500)
-			await checkToasts(page, rec, since, 'Save (personal settings)')
+			await checkToasts(page, rec, since, 'Save settings (personal settings)')
 			if ((await skipNow()) !== 'no') { rec.add('archive', `"Explain before archiving" saved, the server keeps archive_confirm_skip ${await skipNow()} (#99)`); return }
 			await courseMenu('Activate')
 			await courseMenu('Archive')

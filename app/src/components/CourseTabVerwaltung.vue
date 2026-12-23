@@ -29,7 +29,10 @@
 							@change="toggleMode(mode.key, $event.target.checked)" />
 						{{ mode.label }}
 					</label>
-					<small :id="'mode-desc-' + mode.key" class="mode-config-note mode-description" :data-test="'mode-desc-' + mode.key">{{ mode.description }}</small>
+					<small :id="'mode-desc-' + mode.key" class="mode-config-note mode-description" :data-test="'mode-desc-' + mode.key">
+						<strong v-if="mode.key === 'course_summary' && certEnabledSaved && modeConfigLocal.course_summary === false" class="mode-description__state" data-test="summary-visible-by-cert">{{ t('learning', 'Sichtbar wegen Zertifizierung.') }}</strong>
+						{{ mode.description }}
+					</small>
 				</div>
 			</div>
 			<!-- GitHub #36: without gamification the competition modes sit in a collapsed area; the
@@ -669,6 +672,8 @@ function adoptServerValues(vm, section, fresh, expected = vm._serverState?.[sect
 		Object.assign(vm, fresh)
 	}
 	vm._serverState = { ...vm._serverState, [section]: fieldState(fresh, fields) }
+	// what learners see now, whatever the unsaved switch says
+	if (section === 'cert') vm.certEnabledSaved = fresh.certEnabled
 }
 
 // The campaigns recommended to learners (FEATURED_CAMPAIGN_IDS in AbenteuerMode). All of them have
@@ -755,6 +760,7 @@ export default {
 			scheduleSaved: false,
 			deletingSchedule: false,
 			certEnabled: false,
+			certEnabledSaved: false,
 			certPassPercent: 80,
 			certRequiredPoolIds: [],
 			// GitHub #75: {amount, unit} — days, months or years (stored as months)
@@ -1509,16 +1515,19 @@ export default {
 	border-radius: 20px;
 	border: 1px solid var(--color-border);
 	background: var(--color-main-background);
-	color: var(--color-main-text);
+	color: var(--color-text-maxcontrast);
 	cursor: pointer;
 	font-size: 0.9em;
+	font-weight: 600;
 	transition: background 0.15s, border-color 0.15s;
 }
 .verwaltung-pill:hover { background: var(--color-background-hover); }
+/* same as the sub-tabs of the other course areas: filled is the level above */
 .verwaltung-pill.active {
-	background: var(--color-primary);
-	color: var(--color-primary-text);
-	border-color: var(--color-primary);
+	background: color-mix(in srgb, var(--color-primary-element) 12%, transparent);
+	color: var(--color-primary-element);
+	border-color: var(--color-primary-element);
+	font-weight: 600;
 }
 
 /* Mode Config */
@@ -1528,6 +1537,7 @@ export default {
 .mode-toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mode-toggle-row--described { flex-direction: column; align-items: flex-start; gap: 2px; }
 .mode-description { padding-left: 28px; line-height: 1.4; }
+.mode-description__state { color: var(--color-main-text); }
 .tools-master-toggle { margin-bottom: 8px; }
 .mode-toggle-label { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 1em; }
 .mode-toggle-label input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
@@ -1553,7 +1563,7 @@ export default {
 .exam-date-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .exam-date-input {
 	padding: 6px 10px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-maxcontrast);
 	border-radius: var(--border-radius);
 	font-size: 0.95em;
 	max-width: 100%;
@@ -1563,7 +1573,7 @@ export default {
 .talk-token-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .talk-token-input {
 	padding: 6px 10px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-maxcontrast);
 	border-radius: var(--border-radius);
 	font-size: 0.95em;
 	width: 280px;
@@ -1596,7 +1606,7 @@ export default {
 
 .cert-config-input {
 	padding: 6px 10px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-maxcontrast);
 	border-radius: var(--border-radius);
 	background: var(--color-main-background);
 	color: var(--color-main-text);
@@ -1643,7 +1653,7 @@ export default {
 
 .schedule-input {
 	padding: 6px 10px;
-	border: 1px solid var(--color-border);
+	border: 1px solid var(--color-border-maxcontrast);
 	border-radius: var(--border-radius);
 	background: var(--color-main-background);
 	color: var(--color-main-text);

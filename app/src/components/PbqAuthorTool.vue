@@ -1186,7 +1186,7 @@ export default {
 
 .author-input {
   padding: 6px 10px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: 4px;
   background: var(--color-main-background);
   color: var(--color-text-dark);
@@ -1200,7 +1200,7 @@ export default {
 
 .author-select {
   padding: 6px 10px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: 4px;
   background: var(--color-main-background);
   color: var(--color-text-dark);
@@ -1228,7 +1228,7 @@ export default {
 .author-textarea-cmd {
   flex: 1;
   padding: 6px 10px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: 4px;
   background: var(--color-main-background);
   color: var(--color-text-dark);
@@ -1240,7 +1240,7 @@ export default {
 .author-textarea-json {
   width: 100%;
   padding: 8px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: 4px;
   background: var(--color-main-background);
   color: var(--color-text-dark);

@@ -1929,7 +1929,6 @@ OC.L10N.register(
     "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet." : "Докажите свои навыки: решите следующую сетевую симуляцию, прежде чем история закончится.",
     "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads." : "Дополнительные истории для дополнительных раундов или углубления вне основного пути.",
     "Welche Fragetypen gibt es im Training?" : "Какие типы вопросов есть в тренировке?",
-    "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort." : "Какой помощник в обучении будет вас сопровождать? Изменения применяются сразу.",
     "Welches Feedback bekomme ich im Training?" : "Какую обратную связь я получаю в тренировке?",
     "Welcome back! There are still questions waiting for you in the Leitner system." : "Добро пожаловать обратно! В системе Leitner ещё есть вопросы, ожидающие тебя.",
     "Welcome!" : "Добро пожаловать!",
@@ -4485,5 +4484,9 @@ OC.L10N.register(
     "Weiter zur Prüfung: {pool}" : "Перейти к экзамену: {pool}",
     "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt." : "Здесь показан ваш прогресс в курсе. Если курс выдаёт сертификат, здесь также указано, чего для него ещё не хватает.",
     "Dein aktueller Stand im Kurs." : "Ваш текущий прогресс в курсе.",
+    "Einstellungen speichern" : "Сохранить настройки",
+    "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Какой помощник в обучении будет вас сопровождать? Вы увидите его сразу. Чтобы он остался, нажмите «Сохранить настройки».",
+    "Sichtbar wegen Zertifizierung." : "Видно из-за сертификации.",
+    "Fragen ({n})" : "Вопросы ({n})",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

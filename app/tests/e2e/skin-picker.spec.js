@@ -67,7 +67,7 @@ test.describe('Skin picker (TEST-04 + TEST-05)', () => {
 		await page.getByRole('option', { name: 'Prof. Lern', exact: true }).click()
 
 		// Save the change so the controller persists virtuprof_skin server-side.
-		await page.getByRole('button', { name: /^Save$|^Speichern$/ }).click()
+		await page.getByRole('button', { name: /^Save settings$|^Einstellungen speichern$/ }).click()
 		// Wait for the success NcNoteCard ("Settings saved" / "Einstellungen gespeichert")
 		await expect(page.locator('.learning-settings-wrap')).toContainText(/Settings saved|Einstellungen gespeichert/, { timeout: 10_000 })
 

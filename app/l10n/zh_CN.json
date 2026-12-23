@@ -1953,7 +1953,6 @@
         "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet.": "证明你的实力：在故事结束前完成下面的网络模拟。",
         "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads.": "核心路径之外的附加故事，用于额外回合或深入学习。",
         "Welche Fragetypen gibt es im Training?": "训练中有哪些题型？",
-        "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort.": "选择由哪位学习伙伴陪伴你。更改立即生效。",
         "Welches Feedback bekomme ich im Training?": "训练中我会得到什么反馈？",
         "Welcome back! There are still questions waiting for you in the Leitner system.": "欢迎回来！Leitner 系统中还有题目在等你。",
         "Welcome!": "欢迎！",
@@ -4528,6 +4527,10 @@
         "{passed} von {total} Pflichtprüfungen bestanden": "必修考试已通过 {passed}/{total}",
         "Weiter zur Prüfung: {pool}": "继续考试：{pool}",
         "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.": "在这里可以查看你的课程进度。如果课程颁发证书，还会显示你还缺少什么。",
-        "Dein aktueller Stand im Kurs.": "你目前的课程进度。"
+        "Dein aktueller Stand im Kurs.": "你目前的课程进度。",
+        "Einstellungen speichern": "保存设置",
+        "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.": "选择由哪位学习伙伴陪伴你。你会立即看到它。要保留此选择，请点击“保存设置”。",
+        "Sichtbar wegen Zertifizierung.": "因启用认证而可见。",
+        "Fragen ({n})": "题目（{n}）"
     }
 }

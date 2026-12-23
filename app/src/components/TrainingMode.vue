@@ -34,7 +34,7 @@
       </div>
     </div>
 
-    <div v-else-if="!showResults" class="training-active">
+    <div v-else-if="!showResults" ref="training" class="training-active">
       <NcProgressBar :value="progress" />
       <div class="question-counter">
         {{ t('learning', 'Question {n} of {total}', { n: currentIndex + 1, total: questions.length }) }}
@@ -93,9 +93,9 @@
             />
           </div>
           <div v-else-if="answered && isPbq" class="answer-feedback">
-            <NcNoteCard :type="isCorrect ? 'success' : 'error'">
-              {{ isCorrect ? t('learning', 'Correct!') : t('learning', 'Incorrect') }}
-              — {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}
+            <NcNoteCard :type="verdict.type">
+              {{ verdict.text }}
+              <template v-if="verdict.type !== 'info'">— {{ pbqPoints }}/{{ pbqMaxPoints }} {{ t('learning', 'points') }}</template>
             </NcNoteCard>
             <NcNoteCard v-if="currentQuestion.explanation" type="info">
               <strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText class="question-explanation" :text="currentQuestion.explanation" />
@@ -144,10 +144,10 @@
             </div>
           </div>
           <div v-else-if="answered && isOpenQuestion" class="answer-feedback">
-            <NcNoteCard :type="isCorrect ? 'success' : 'error'">{{ isCorrect ? t('learning', 'Correct!') : t('learning', 'Incorrect') }}</NcNoteCard>
+            <NcNoteCard :type="verdict.type">{{ verdict.text }}</NcNoteCard>
             <div class="open-answer-review">
               <div class="open-review-row"><strong>{{ t('learning', 'Your answer') }}:</strong> <span dir="auto">{{ lastOpenAnswer }}</span></div>
-              <div class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ displayCorrectAnswerTexts[0] || '' }}</span></div>
+              <div v-if="displayCorrectAnswerTexts[0]" class="open-review-row"><strong>{{ t('learning', 'Model answer') }}:</strong> <span dir="auto">{{ displayCorrectAnswerTexts[0] || '' }}</span></div>
             </div>
             <NcNoteCard v-if="currentQuestion.explanation" type="info"><strong>{{ t('learning', 'Explanation:') }}</strong> <QuestionText class="question-explanation" :text="currentQuestion.explanation" /></NcNoteCard>
             <RichFeedbackPanel :rich="richFeedback" />
@@ -162,7 +162,7 @@
               <AiConsentHint v-if="aiConsentRequired" @granted="aiConsentRequired = false; requestExplain()" />
             </div>
             <!-- Fresh-eyes C4: the VirtuProf chat answers with the AI; with AI off the button led nowhere. -->
-            <div v-if="!isCorrect && aiAvailable && virtuProfDockVisible" class="ai-explain-row">
+            <div v-if="isCorrect === false && aiAvailable && virtuProfDockVisible" class="ai-explain-row">
               <NcButton variant="tertiary" size="small" @click="explainViaVirtuProf">
                 {{ t('learning', 'Explain via VirtuProf') }}
               </NcButton>
@@ -170,7 +170,7 @@
             <NcButton variant="primary" wide @click="nextQuestion" class="next-btn">{{ currentIndex < questions.length - 1 ? t('learning', 'Next Question \u2192') : t('learning', 'See Results') }}</NcButton>
           </div>
           <div v-else class="answer-feedback">
-            <NcNoteCard :type="isCorrect ? 'success' : 'error'">{{ isCorrect ? t('learning', 'Correct!') : t('learning', 'Incorrect') }}</NcNoteCard>
+            <NcNoteCard :type="verdict.type">{{ verdict.text }}</NcNoteCard>
             <div class="answer-buttons-review">
               <div v-for="answer in currentQuestion.answers" :key="'fb-' + answer.id"
                    class="answer-btn-review"
@@ -180,10 +180,12 @@
                      'answer-correct': isRightOption(answer),
                      'answer-wrong-selected': (isMultiSelect ? lastSelectedAnswerIds.includes(answer.id) : lastSelectedAnswerId === answer.id) && !isRightOption(answer)
                    }">
+                <span v-if="isRightOption(answer)" class="answer-mark"><span aria-hidden="true">✓</span><span class="hidden-visually">{{ t('learning', 'Correct answer:') }}</span></span>
                 {{ answer.text }}
               </div>
             </div>
-            <div class="correct-answer">
+            <!-- after a right answer the marked option already says it -->
+            <div v-if="isCorrect === false" class="correct-answer">
               <strong>{{ displayCorrectAnswerTexts.length > 1 ? t('learning', 'Correct answers:') : t('learning', 'Correct answer:') }}</strong>
               <span dir="auto">{{ displayCorrectAnswerTexts.join(', ') }}</span>
             </div>
@@ -202,7 +204,7 @@
               <AiConsentHint v-if="aiConsentRequired" @granted="aiConsentRequired = false; requestExplain()" />
             </div>
             <!-- Fresh-eyes C4: the VirtuProf chat answers with the AI; with AI off the button led nowhere. -->
-            <div v-if="!isCorrect && aiAvailable && virtuProfDockVisible" class="ai-explain-row">
+            <div v-if="isCorrect === false && aiAvailable && virtuProfDockVisible" class="ai-explain-row">
               <NcButton variant="tertiary" size="small" @click="explainViaVirtuProf">
                 {{ t('learning', 'Explain via VirtuProf') }}
               </NcButton>
@@ -352,6 +354,21 @@ export default {
     this.emitVirtuProf('training-first-start');
   },
   watch: {
+    // each question begins at the top of the screen: below the course header, the verdict and the
+    // next step (rating, next question) were out of view after every answer
+    questionOnScreen: {
+      flush: 'post',
+      handler(key) {
+        if (key) this.$refs.training?.scrollIntoView?.({ block: 'start' })
+      },
+    },
+    // before the answer the page can be too short to scroll that far
+    answered: {
+      flush: 'post',
+      handler(answered) {
+        if (answered) this.$refs.training?.scrollIntoView?.({ block: 'start' })
+      },
+    },
     showQuestionSearch(val) {
       if (val) {
         this.$nextTick(() => this.$refs.trainingSearchInput?.focus());
@@ -416,6 +433,16 @@ export default {
     mediaSelectedIds() {
       if (this.isMultiSelect) return this.lastSelectedAnswerIds;
       return this.lastSelectedAnswerId !== null ? [this.lastSelectedAnswerId] : [];
+    },
+    // While a graded exam runs on the pool, the server records the answer and keeps the verdict:
+    // no verdict is not "incorrect".
+    verdict() {
+      if (this.isCorrect === true) return { type: 'success', text: t('learning', 'Correct!') }
+      if (this.isCorrect === false) return { type: 'error', text: t('learning', 'Incorrect') }
+      return { type: 'info', text: t('learning', 'Correct answer hidden during active exam') }
+    },
+    questionOnScreen() {
+      return !this.showResults && this.currentQuestion ? `${this.currentIndex}:${this.currentQuestion.id}` : ''
     },
     progress() { return this.questions.length > 0 ? ((this.currentIndex + 1) / this.questions.length) * 100 : 0; },
     isMultiSelect() { return this.currentQuestion && this.currentQuestion.question_type === 'multi'; },
@@ -910,6 +937,7 @@ export default {
 .no-answers p { margin-bottom: 12px; }
 .answer-feedback { margin-top: 28px; }
 .correct-answer { padding: 14px 18px; background: var(--color-background-hover); border-radius: 10px; margin-bottom: 12px; font-size: 14px; line-height: 1.5; color: var(--color-main-text); }
+.training-active { scroll-margin-top: 12px; }
 .next-btn { margin-top: 20px; }
 .ai-explain-row { margin: 10px 0; }
 .ai-explain-box { background: color-mix(in srgb, var(--color-primary-element) 8%, transparent); border-inline-start: 3px solid var(--color-primary-element); border-radius: var(--border-radius); padding: 10px 14px; font-size: 0.92em; color: var(--color-main-text); line-height: 1.5; }
@@ -936,6 +964,9 @@ export default {
 .answer-btn-review { padding: 12px 16px; border: 2px solid var(--color-border); border-radius: 12px; font-size: 14px; color: var(--color-main-text); background: var(--color-main-background); text-align: start; }
 .answer-btn-review.answer-correct { border-color: var(--color-success); background: color-mix(in srgb, var(--color-success) 10%, var(--color-main-background)); }
 .answer-btn-review.answer-user-selected { border-color: var(--color-primary-element); }
+/* not by colour alone, and the green of a right choice wins over the blue of the chosen one */
+.answer-mark { margin-inline-end: 6px; font-weight: 700; color: var(--color-success-text, var(--color-main-text)); }
+.answer-btn-review.answer-correct.answer-user-selected { border-color: var(--color-success); }
 .answer-btn-review.answer-wrong-selected { border-color: var(--color-error); background: color-mix(in srgb, var(--color-error) 10%, var(--color-main-background)); }
 .streak-banner { font-size: 24px; font-weight: 700; color: var(--color-warning-text); margin-bottom: 16px; text-align: center; text-shadow: 0 0 16px color-mix(in srgb, var(--color-warning) 25%, transparent); }
 .streak-flames { display: inline-flex; gap: 1px; }
@@ -962,4 +993,6 @@ export default {
   .personal-best-banner { animation: none; }
   .xp-earned { animation: none; }
 }
+/* the band at the top is for the language switch; without one it only pushed the card down */
+.question-card:not(:has(.question-language-switcher)) { padding-top: 24px; }
 </style>

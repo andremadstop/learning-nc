@@ -138,5 +138,5 @@ export default {
 .pbq-remediation { margin-top: 16px; padding: 14px; background: var(--color-background-hover); border-radius: 8px; border: 1px solid var(--color-border); }
 .pbq-remediation-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .pbq-remediation-row label { min-width: 80px; font-weight: 500; }
-.pbq-remediation-row select { flex: 1; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-main-background); color: var(--color-main-text); }
+.pbq-remediation-row select { flex: 1; padding: 6px 10px; border: 1px solid var(--color-border-maxcontrast); border-radius: 6px; background: var(--color-main-background); color: var(--color-main-text); }
 </style>

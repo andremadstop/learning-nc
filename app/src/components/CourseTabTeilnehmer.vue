@@ -86,11 +86,11 @@
 								? t('learning', 'Make Instructor')
 								: t('learning', 'Make Student') }}
 						</NcButton>
-						<NcButton variant="tertiary-no-background"
+						<NcButton variant="tertiary"
 							:aria-label="t('learning', 'Remove member')"
 							:disabled="savingMember === member.id"
 							@click="confirmRemoveMember(member)">
-							&times;
+							{{ t('learning', 'Remove') }}
 						</NcButton>
 					</div>
 				</div>
@@ -1843,7 +1843,7 @@ td.mastery-low { background: var(--color-error); color: var(--color-error-text, 
 .cert-report-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--color-main-text); }
 .cert-report-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 12px; }
 .cert-filter { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--color-text-maxcontrast); }
-.cert-filter input { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-main-background); color: var(--color-main-text); }
+.cert-filter input { padding: 6px 8px; border: 1px solid var(--color-border-maxcontrast); border-radius: 8px; background: var(--color-main-background); color: var(--color-main-text); }
 .cert-report-hint { margin: 8px 0 0; font-size: 11px; color: var(--color-text-maxcontrast); }
 .cert-report-table-container { margin-top: 12px; overflow-x: auto; }
 .cert-report-table-container:focus-visible { outline: 2px solid var(--color-primary-element); outline-offset: 2px; }
@@ -1855,7 +1855,7 @@ td.mastery-low { background: var(--color-error); color: var(--color-error-text, 
 .cert-report-empty { margin-top: 12px; color: var(--color-text-maxcontrast); font-size: 13px; }
 .cert-coverage { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--color-border); }
 .cert-coverage-title { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-main-text); }
-.cert-filter select { padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-main-background); color: var(--color-main-text); }
+.cert-filter select { padding: 6px 8px; border: 1px solid var(--color-border-maxcontrast); border-radius: 8px; background: var(--color-main-background); color: var(--color-main-text); }
 .cert-coverage-status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; border: 1px solid var(--color-border-dark, var(--color-border)); color: var(--color-main-text); background: transparent; }
 .cert-coverage-status--current { color: var(--color-success-text, var(--color-main-text)); border-color: var(--color-success); }
 .cert-coverage-status--renewal_open, .cert-coverage-status--expired { color: var(--color-warning-text, var(--color-main-text)); border-color: var(--color-warning); }

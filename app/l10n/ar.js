@@ -1929,7 +1929,6 @@ OC.L10N.register(
     "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet." : "أثبت مهاراتك: حلّ محاكاة الشبكة التالية قبل أن تنتهي القصة.",
     "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads." : "قصص إضافية لجولات إضافية أو للتعمّق خارج المسار الأساسي.",
     "Welche Fragetypen gibt es im Training?" : "ما أنواع الأسئلة المتاحة في التدريب؟",
-    "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort." : "أي رفيق تعلم تريد أن يرافقك؟ تسري التغييرات فورًا.",
     "Welches Feedback bekomme ich im Training?" : "ما ردود الفعل التي أتلقاها في التدريب؟",
     "Welcome back! There are still questions waiting for you in the Leitner system." : "مرحبًا بعودتك! لا تزال هناك أسئلة تنتظرك في نظام Leitner.",
     "Welcome!" : "مرحبًا بك!",
@@ -4485,5 +4484,9 @@ OC.L10N.register(
     "Weiter zur Prüfung: {pool}" : "المتابعة إلى الاختبار: {pool}",
     "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt." : "ترى هنا وضعك في المقرر. وإذا كان المقرر يمنح شهادة، فسترى أيضًا ما ينقصك للحصول عليها.",
     "Dein aktueller Stand im Kurs." : "وضعك الحالي في المقرر.",
+    "Einstellungen speichern" : "حفظ الإعدادات",
+    "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "أي رفيق تعلم تريد أن يرافقك؟ ستراه فورًا. للاحتفاظ به، انقر على «حفظ الإعدادات».",
+    "Sichtbar wegen Zertifizierung." : "ظاهر بسبب إصدار الشهادات.",
+    "Fragen ({n})" : "الأسئلة ({n})",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

@@ -225,7 +225,7 @@
             <tbody>
               <tr v-for="row in standings" :key="row.participant_ref" :class="{ 'my-row': row.is_me }">
                 <td>{{ row.rank }}</td>
-                <td>{{ row.display_name }}</td>
+                <td>{{ row.display_name }} <span v-if="row.is_me" class="my-row__you">{{ t('learning', 'Du') }}</span></td>
                 <td>
                   <NcButton
                     v-if="row.can_challenge"
@@ -609,7 +609,7 @@ export default {
   width: 100%;
   margin-bottom: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: 12px;
   background: var(--color-main-background);
   color: var(--color-main-text);
@@ -688,6 +688,26 @@ export default {
   padding: 10px 8px;
   border-bottom: 1px solid var(--color-border);
   text-align: left;
+}
+
+.my-row__you {
+  display: inline-block;
+  margin-inline-start: 4px;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--color-primary-element);
+  color: var(--color-primary-element-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* on a phone below the name: beside it, the wider column pushed the action out of view */
+@media (max-width: 600px) {
+  .my-row__you {
+    display: block;
+    width: fit-content;
+    margin-inline-start: 0;
+  }
 }
 
 .my-row {

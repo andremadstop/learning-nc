@@ -444,7 +444,7 @@ test('CP4 — keyboard-only navigation: tab to picker, Enter to open, ArrowDown+
 	await page.keyboard.press('ArrowDown') // highlight option 1
 	await page.keyboard.press('Enter') // select it
 
-	await page.getByRole('button', { name: /^Save$|^Speichern$/ }).click()
+	await page.getByRole('button', { name: /^Save settings$|^Einstellungen speichern$/ }).click()
 	await expect(page.locator('.learning-settings-wrap')).toContainText(/Settings saved|Einstellungen gespeichert/, { timeout: 10_000 })
 
 	// Verify the selection persisted (round-trip via reload).

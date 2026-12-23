@@ -166,7 +166,7 @@
 
         <div ref="skinPickerRow" class="field-row">
           <label for="virtuprof-skin">{{ t('learning', 'Charakter-Auswahl') }}</label>
-          <p class="field-desc">{{ t('learning', 'Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort.') }}</p>
+          <p class="field-desc">{{ t('learning', 'Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.') }}</p>
           <!-- GitHub #64: input-id puts the id on the combobox input the label points at; a plain
                id lands on the wrapper and leaves the input unnamed. -->
           <NcSelect
@@ -207,7 +207,7 @@
         <!-- After a failed load the form holds defaults, not the user's settings: saving would
              overwrite every stored value with them (audit #104). -->
         <NcButton variant="primary" :disabled="saving || loadFailed" @click="save">
-          {{ saving ? t('learning', 'Saving...') : t('learning', 'Save') }}
+          {{ saving ? t('learning', 'Saving...') : t('learning', 'Einstellungen speichern') }}
         </NcButton>
       </div>
 

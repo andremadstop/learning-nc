@@ -1383,7 +1383,7 @@ details[open] > .audit-summary::before {
   width: 100%;
   box-sizing: border-box;
   min-height: 110px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-maxcontrast);
   border-radius: 10px;
   padding: 10px 12px;
   background: var(--color-main-background);

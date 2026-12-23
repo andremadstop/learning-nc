@@ -17,6 +17,19 @@ All notable changes to this project will be documented in this file.
 - On a phone, the field for adding people to a course no longer has a large gap around its label, and
   a course title no longer breaks inside a word.
 - VirtuProf's help for the completion tab speaks of the certificate instead of streaks and badges.
+- **Training and review start each question at the top of the screen.** Below the course header, the
+  feedback, the self-rating and "Next question" were out of view after every answer. After a right
+  answer the solution is no longer repeated below the options, and the review says "Question 1 of 5"
+  like the training.
+- Training during a running exam on the same pool no longer calls every answer "Incorrect"; it says that
+  the result is hidden until the exam is over.
+- The settings no longer claim that a new character applies at once: you see it immediately, but only
+  "Save settings" keeps it.
+- Course rules: the switch for the completion tab says when certification shows the tab anyway. Number,
+  date and selection fields in the course, league and admin pages have a frame you can see.
+- The sub-tabs in Administration and Communication look like those of the other course areas, removing
+  a member or a pool is a labelled button instead of a cross, the league marks your own row with "You",
+  and the question list of a pool shows how many questions it has.
 - **One introduction instead of two.** Learners who skipped the introduction, or had not set up a
   learning profile, got a second tour from VirtuProf right after it and again on every visit. That
   tour is gone; the profile can still be set up through VirtuProf and the settings. The

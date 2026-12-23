@@ -144,7 +144,7 @@ describe('#70 VirtuProf voice and character with AI off', () => {
 	it('a save with AI off still sends the hidden voice and character values', async () => {
 		api.virtuprof = { ai_enabled: false, tts_enabled: true, skin: 'nova', voice_lang: 'en-US' }
 		await mountSettings()
-		const save = [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save')
+		const save = [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Einstellungen speichern')
 		save.click()
 		await settle()
 		const prefs = axios.put.mock.calls.find(([url]) => url.endsWith('/api/virtuprof/preferences'))

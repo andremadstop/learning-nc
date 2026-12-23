@@ -83,7 +83,7 @@ async function toggleAndSave(checked) {
 	input.checked = checked
 	input.dispatchEvent(new Event('change'))
 	await settle()
-	;[...host.querySelectorAll('.nc-button-stub')].find((b) => b.textContent.trim() === 'Save').click()
+	;[...host.querySelectorAll('.nc-button-stub')].find((b) => b.textContent.trim() === 'Einstellungen speichern').click()
 	await settle()
 }
 
@@ -128,7 +128,7 @@ describe('PersonalSettings: "Vor dem Archivieren erklären" (GitHub #99)', () =>
 
 	it('saving without a change does not write the flag', async () => {
 		await mountSettings('instructor')
-		;[...host.querySelectorAll('.nc-button-stub')].find((b) => b.textContent.trim() === 'Save').click()
+		;[...host.querySelectorAll('.nc-button-stub')].find((b) => b.textContent.trim() === 'Einstellungen speichern').click()
 		await settle()
 		expect(archivePuts()).toHaveLength(0)
 	})
@@ -136,7 +136,7 @@ describe('PersonalSettings: "Vor dem Archivieren erklären" (GitHub #99)', () =>
 	it('students do not see it and never write it', async () => {
 		await mountSettings('student')
 		expect(host.querySelector('.archive-confirm-setting')).toBeNull()
-		;[...host.querySelectorAll('.nc-button-stub')].find((b) => b.textContent.trim() === 'Save').click()
+		;[...host.querySelectorAll('.nc-button-stub')].find((b) => b.textContent.trim() === 'Einstellungen speichern').click()
 		await settle()
 		expect(archivePuts()).toHaveLength(0)
 	})

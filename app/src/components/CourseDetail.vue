@@ -1213,6 +1213,7 @@ export default {
 
 .header-title {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 12px;
 	margin-top: 8px;

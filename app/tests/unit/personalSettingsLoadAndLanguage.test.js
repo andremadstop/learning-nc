@@ -78,7 +78,7 @@ async function mountSettings() {
 }
 
 function saveButton() {
-	return [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save')
+	return [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Einstellungen speichern')
 }
 
 beforeEach(() => {

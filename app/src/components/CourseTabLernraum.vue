@@ -86,11 +86,12 @@
 						{{ t('learning', 'Rules') }}
 					</NcButton>
 					<NcButton
-						variant="tertiary-no-background"
+						variant="tertiary"
+						size="small"
 						class="remove-pool-btn"
 						:aria-label="t('learning', 'Remove pool')"
 						@click.stop="confirmRemovePool(pool)">
-						&times;
+						{{ t('learning', 'Remove') }}
 					</NcButton>
 				</div>
 			</div>
@@ -2602,12 +2603,6 @@ export default {
 .pool-rules-btn,
 .remove-pool-btn {
 	flex-shrink: 0;
-}
-
-.remove-pool-btn {
-	font-size: 1.3em;
-	line-height: 1;
-	color: var(--color-text-maxcontrast);
 }
 
 .remove-pool-btn:hover {

@@ -62,9 +62,9 @@
       </div>
     </div>
 
-    <div v-else-if="!showResults" class="leitner-review">
+    <div v-else-if="!showResults" ref="review" class="leitner-review">
       <div class="review-header">
-        <div class="review-counter">{{ currentIndex + 1 }} / {{ dueQuestions.length }}</div>
+        <div class="review-counter">{{ t('learning', 'Question {n} of {total}', { n: currentIndex + 1, total: dueQuestions.length }) }}</div>
         <NcProgressBar :value="reviewProgress" />
       </div>
       <div v-if="currentItem" class="review-card">
@@ -223,10 +223,12 @@
                      'answer-correct': isRightOption(answer),
                      'answer-wrong-selected': (isCurrentMulti ? lastSelectedAnswerIds.includes(answer.id) : lastSelectedAnswerId === answer.id) && !isRightOption(answer)
                    }">
+                <span v-if="isRightOption(answer)" class="answer-mark"><span aria-hidden="true">✓</span><span class="hidden-visually">{{ t('learning', 'Correct answer:') }}</span></span>
                 {{ answer.text }}
               </div>
             </div>
-            <div class="correct-answer-display">
+            <!-- after a right answer the marked option already says it -->
+            <div v-if="!lastAnswer || !getCorrectAnswer()" class="correct-answer-display">
               <template v-if="getCorrectAnswer()">
                 <strong>{{ displayCorrectAnswerTexts.length > 1 ? t('learning', 'Correct answers:') : t('learning', 'Correct answer:') }}</strong>
                 {{ getCorrectAnswer() }}
@@ -379,6 +381,9 @@ export default {
     },
     isOpenQuestion() { return this.currentItem && this.currentItem.question_type === 'open'; },
     isPbq() { return this.currentItem && this.currentItem.question_type === 'pbq'; },
+    questionOnScreen() {
+      return this.started && !this.showResults && this.currentItem ? `${this.currentIndex}:${this.currentItem.id}` : ''
+    },
     reviewProgress() { return this.dueQuestions.length === 0 ? 0 : ((this.currentIndex + (this.answered ? 1 : 0)) / this.dueQuestions.length) * 100; },
     reviewBoxIndicator() {
       if (!this.currentItem) return '';
@@ -509,6 +514,21 @@ export default {
     window.addEventListener('keydown', this.handleFsrsKeydown);
   },
   watch: {
+    // each question begins at the top of the screen: below the course header, the verdict and the
+    // next step (rating, next question) were out of view after every answer
+    questionOnScreen: {
+      flush: 'post',
+      handler(key) {
+        if (key) this.$refs.review?.scrollIntoView?.({ block: 'start' })
+      },
+    },
+    // before the answer the page can be too short to scroll that far
+    answered: {
+      flush: 'post',
+      handler(answered) {
+        if (answered) this.$refs.review?.scrollIntoView?.({ block: 'start' })
+      },
+    },
     contentLanguage(newLang, oldLang) {
       if (!this.questionLanguage || this.questionLanguage === oldLang) {
         this.questionLanguage = newLang || '';
@@ -993,6 +1013,7 @@ export default {
 .multi-submit-area { grid-column: 1 / -1; text-align: center; margin-top: 8px; }
 .answer-feedback { margin-top: 20px; }
 .correct-answer-display { padding: 12px; background: var(--color-background-hover); border-radius: var(--border-radius); margin-bottom: 12px; color: var(--color-main-text); }
+.leitner-review { scroll-margin-top: 12px; }
 .next-btn { margin-top: 16px; }
 .ai-explain-row { margin: 10px 0; }
 .ai-explain-box { background: color-mix(in srgb, var(--color-primary-element) 8%, transparent); border-inline-start: 3px solid var(--color-primary-element); border-radius: var(--border-radius); padding: 10px 14px; font-size: 0.92em; color: var(--color-main-text); line-height: 1.5; }
@@ -1031,6 +1052,9 @@ export default {
 .answer-btn-review { padding: 10px 14px; border: 2px solid var(--color-border); border-radius: var(--border-radius-large); font-size: 14px; color: var(--color-main-text); background: var(--color-main-background); }
 .answer-btn-review.answer-correct { border-color: var(--color-success); background: color-mix(in srgb, var(--color-success) 10%, var(--color-main-background)); }
 .answer-btn-review.answer-user-selected { border-color: var(--color-primary-element); }
+/* not by colour alone, and the green of a right choice wins over the blue of the chosen one */
+.answer-mark { margin-inline-end: 6px; font-weight: 700; color: var(--color-success-text, var(--color-main-text)); }
+.answer-btn-review.answer-correct.answer-user-selected { border-color: var(--color-success); }
 .answer-btn-review.answer-wrong-selected { border-color: var(--color-error); background: color-mix(in srgb, var(--color-error) 10%, var(--color-main-background)); }
 .onboarding-hint { margin-bottom: 16px; }
 .open-answer-area { display: flex; flex-direction: column; gap: 12px; align-items: center; }
@@ -1143,6 +1167,12 @@ export default {
   100% { opacity: 0; transform: translateY(-4px); }
 }
 @media (max-width: 480px) {
-  .fsrs-rating-buttons { grid-template-columns: 1fr; }
+  /* two in a row and without the keyboard hint: one below the other they ran off the screen */
+  .fsrs-rating-panel { padding: 12px; }
+  .fsrs-rating-buttons { grid-template-columns: repeat(auto-fit, minmax(min(110px, calc(50% - 4px)), 1fr)); gap: 8px; }
+  .fsrs-btn { min-width: 0; min-height: 48px; padding: 8px 12px; justify-content: center; overflow-wrap: anywhere; }
+  .fsrs-key { display: none; }
 }
+/* the band at the top is for the language switch; without one it only pushed the card down */
+.review-card:not(:has(.question-language-switcher)) { padding-top: 24px; }
 </style>

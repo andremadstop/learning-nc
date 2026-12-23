@@ -1953,7 +1953,6 @@
         "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet.": "Prove your skills: solve the following network simulation before the story ends.",
         "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads.": "Additional stories for extra rounds or deeper dives outside the core path.",
         "Welche Fragetypen gibt es im Training?": "What question types are there in Training?",
-        "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort.": "Which learning companion should accompany you? Changes apply immediately.",
         "Welches Feedback bekomme ich im Training?": "What feedback do I get in Training?",
         "Welcome back! There are still questions waiting for you in the Leitner system.": "Welcome back! There are still questions waiting for you in the Leitner system.",
         "Welcome!": "Welcome!",
@@ -4550,6 +4549,10 @@
         "{passed} von {total} Pflichtprüfungen bestanden": "{passed} of {total} required exams passed",
         "Weiter zur Prüfung: {pool}": "Continue to the exam: {pool}",
         "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.": "Here you see where you stand in the course. If the course awards a certificate, it also shows what you still need for it.",
-        "Dein aktueller Stand im Kurs.": "Where you currently stand in the course."
+        "Dein aktueller Stand im Kurs.": "Where you currently stand in the course.",
+        "Einstellungen speichern": "Save settings",
+        "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.": "Which learning companion should accompany you? You see it at once. To keep it, click “Save settings”.",
+        "Sichtbar wegen Zertifizierung.": "Visible because of certification.",
+        "Fragen ({n})": "Questions ({n})"
     }
 }

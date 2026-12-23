@@ -1948,7 +1948,6 @@ OC.L10N.register(
     "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet." : "Доведіть свої навички: розв'яжіть наступну мережеву симуляцію, доки історія не завершилася.",
     "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads." : "Додаткові історії для зайвих раундів або поглиблень поза основним шляхом.",
     "Welche Fragetypen gibt es im Training?" : "Які типи питань є у Тренуванні?",
-    "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort." : "Який навчальний супутник має вас супроводжувати? Зміни застосовуються негайно.",
     "Welches Feedback bekomme ich im Training?" : "Який зворотний зв'язок я отримую у Тренуванні?",
     "Welcome back! There are still questions waiting for you in the Leitner system." : "З поверненням! У системі Лейтнера на вас усе ще чекають питання.",
     "Welcome!" : "Ласкаво просимо!",
@@ -4485,5 +4484,9 @@ OC.L10N.register(
     "Weiter zur Prüfung: {pool}" : "Перейти до іспиту: {pool}",
     "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt." : "Тут показано ваш прогрес у курсі. Якщо курс видає сертифікат, тут також указано, чого для нього ще бракує.",
     "Dein aktueller Stand im Kurs." : "Ваш поточний прогрес у курсі.",
+    "Einstellungen speichern" : "Зберегти налаштування",
+    "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Який навчальний супутник має вас супроводжувати? Ви побачите його одразу. Щоб він залишився, натисніть «Зберегти налаштування».",
+    "Sichtbar wegen Zertifizierung." : "Видно через сертифікацію.",
+    "Fragen ({n})" : "Питання ({n})",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

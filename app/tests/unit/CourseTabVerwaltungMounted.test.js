@@ -122,6 +122,20 @@ describe('CourseTabVerwaltung rendered (GitHub #35)', () => {
 		host?.remove()
 	})
 
+	it('says at the switch when certification shows the completion tab anyway', async () => {
+		const note = () => host.querySelector('[data-test="summary-visible-by-cert"]')
+		await mountTab({ courseExtra: { cert_enabled: true } })
+		expect(note()?.textContent).toContain('Sichtbar wegen Zertifizierung')
+		app.unmount()
+		host.remove()
+		await mountTab({ courseExtra: { cert_enabled: true }, modeConfig: { course_summary: true } })
+		expect(note()).toBeNull()
+		app.unmount()
+		host.remove()
+		await mountTab({ courseExtra: { cert_enabled: false } })
+		expect(note()).toBeNull()
+	})
+
 	it('describes every mode switch and links the description to its checkbox', async () => {
 		await mountTab()
 

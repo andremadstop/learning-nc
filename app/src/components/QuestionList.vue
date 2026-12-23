@@ -1,7 +1,7 @@
 <template>
   <div class="question-list">
     <div class="question-list-header">
-      <h3>{{ poolName }}</h3>
+      <h3>{{ totalQuestions > 0 ? t('learning', 'Fragen ({n})', { n: totalQuestions }) : t('learning', 'Fragen') }}</h3>
       <div v-if="!readonly" class="header-actions">
         <NcButton v-if="aiAvailable" @click="showAIGenerator = true" variant="secondary">{{ t('learning', 'Mit KI generieren') }}</NcButton>
         <NcActions v-if="questions.length > 0">

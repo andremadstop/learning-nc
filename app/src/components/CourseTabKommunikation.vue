@@ -437,18 +437,21 @@ export default {
 	border-radius: 20px;
 	border: 1px solid var(--color-border);
 	background: var(--color-main-background);
-	color: var(--color-main-text);
+	color: var(--color-text-maxcontrast);
 	cursor: pointer;
 	font-size: 0.9em;
+	font-weight: 600;
 	transition: background 0.15s, border-color 0.15s;
 }
 .kommunikation-pill:hover { background: var(--color-background-hover); }
+/* same as the sub-tabs of the other course areas: filled is the level above */
 .kommunikation-pill.active {
-	background: var(--color-primary);
-	color: var(--color-primary-text);
-	border-color: var(--color-primary);
+	background: color-mix(in srgb, var(--color-primary-element) 12%, transparent);
+	color: var(--color-primary-element);
+	border-color: var(--color-primary-element);
+	font-weight: 600;
 }
-/* GitHub #59: unanswered questions; inverted on the active pill so it stays readable */
+/* GitHub #59: unanswered questions */
 .kommunikation-pill-count {
 	display: inline-block;
 	min-width: 1.5em;
@@ -461,10 +464,6 @@ export default {
 	font-weight: 600;
 	line-height: 1.5;
 	text-align: center;
-}
-.kommunikation-pill.active .kommunikation-pill-count {
-	background: var(--color-primary-text);
-	color: var(--color-primary);
 }
 
 /* Announcements */

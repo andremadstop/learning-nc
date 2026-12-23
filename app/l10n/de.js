@@ -1948,7 +1948,6 @@ OC.L10N.register(
     "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet." : "Weise deine Fähigkeiten nach: Löse die folgende Netzwerk-Simulation, bevor die Geschichte endet.",
     "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads." : "Weitere Storys für Zusatzrunden oder Vertiefung außerhalb des Kernpfads.",
     "Welche Fragetypen gibt es im Training?" : "Welche Fragetypen gibt es im Training?",
-    "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort." : "Welcher Lernbegleiter soll dich begleiten? Änderungen wirken sofort.",
     "Welches Feedback bekomme ich im Training?" : "Welches Feedback bekomme ich im Training?",
     "Welcome back! There are still questions waiting for you in the Leitner system." : "Willkommen zurück! Im Leitner-System warten noch Fragen auf Sie.",
     "Welcome!" : "Willkommen auf der Lernplattform!",
@@ -4485,5 +4484,9 @@ OC.L10N.register(
     "Weiter zur Prüfung: {pool}" : "Weiter zur Prüfung: {pool}",
     "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt." : "Hier siehst du deinen Stand im Kurs. Vergibt der Kurs ein Zertifikat, steht hier auch, was dir dafür noch fehlt.",
     "Dein aktueller Stand im Kurs." : "Dein aktueller Stand im Kurs.",
+    "Einstellungen speichern" : "Einstellungen speichern",
+    "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“." : "Welcher Lernbegleiter soll dich begleiten? Du siehst ihn sofort. Damit er bleibt, klicke auf „Einstellungen speichern“.",
+    "Sichtbar wegen Zertifizierung." : "Sichtbar wegen Zertifizierung.",
+    "Fragen ({n})" : "Fragen ({n})",
 },
 "nplurals=2; plural=(n != 1);");

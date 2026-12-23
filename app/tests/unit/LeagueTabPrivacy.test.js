@@ -86,6 +86,9 @@ describe('LeagueTab names and references', () => {
 		expect(text).not.toContain('undefined')
 		expect(host.querySelector('.my-row').textContent).toContain('Tom Tester')
 		expect(host.querySelectorAll('.my-row')).toHaveLength(1)
+		// the tint alone did not say whose row it is
+		expect(host.querySelector('.my-row').textContent).toContain('Du')
+		expect(host.querySelectorAll('.my-row__you')).toHaveLength(1)
 	})
 
 	it('challenges by the reference of the row', async () => {
