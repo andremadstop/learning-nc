@@ -317,6 +317,39 @@ class PoolExportRoundTripTest extends TestCase {
         $this->assertSame(['Pick all that apply', 'a', 'b', 'c', '2', ''], str_getcsv(explode("\n", $csv)[1], ',', '"', ''));
     }
 
+    /** Comma in the header, semicolon in the rows: one row as wide as the header does not decide. */
+    public function testOneRecordOfTheHeadersWidthDoesNotDecideTheDelimiter(): void {
+        $this->questions = [];
+        $this->importController()->importCsv(9, "question,answer 1,answer 2,correct\nQ1;a;b;1\nQ2;a, b, c, d;x;2\nQ3;u;v;1\n");
+
+        $this->assertCount(3, $this->questions);
+    }
+
+    /**
+     * A question without a marked correct answer was exported with answer 1 as the solution. The
+     * column stays empty now, and the import refuses the row instead of taking the number or the
+     * text from the explanation or a neighbour. Row by row, so that no other row decides.
+     */
+    public function testTheCsvExportNeverInventsASolutionAndTheImportNeverGuessesOne(): void {
+        foreach ([null, '2', 'b', 'Text; x; y; 1; z'] as $explanation) {
+            $q = new Question();
+            $q->setId(71);
+            $q->setText('Nothing marked');
+            $q->setQuestionType('single');
+            $q->setExplanation($explanation);
+            $csv = $this->service([$q], [71 => [self::answer(71, 'a', false), self::answer(71, 'b', false), self::answer(71, '1', false)]])->exportPoolCsv(5);
+            $this->assertSame(['Nothing marked', 'a', 'b', '1', '', (string)$explanation], str_getcsv(explode("\n", $csv)[1], ',', '"', ''));
+
+            $this->questions = [];
+            $r = $this->importController()->importCsv(9, $csv);
+
+            $this->assertSame([], $this->questions, $csv);
+            $this->assertSame(0, $r->getData()['imported'] ?? null, json_encode($r->getData()) ?: '');
+            $this->assertCount(1, $r->getData()['errors']);
+            $this->assertStringContainsString('Could not determine correct answer', $r->getData()['errors'][0]);
+        }
+    }
+
     /** A multi question with exactly one correct answer comes back as multi through both importers. */
     public function testAMultiQuestionWithOneCorrectAnswerStaysMulti(): void {
         $q = new Question();

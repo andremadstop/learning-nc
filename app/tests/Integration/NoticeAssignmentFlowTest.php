@@ -10,17 +10,21 @@ use OCA\Learning\Db\NoticeVersionMapper;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\DocumentService;
 use OCA\Learning\Service\Notice\NoticeAssignmentService;
+use OCA\Learning\Service\Notice\NoticeDeadline;
 use OCA\Learning\Service\Notice\NoticeDocumentService;
 use OCA\Learning\Service\Notice\NoticeEvidenceStore;
 use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Service\Notice\NoticeService;
+use OCA\Learning\Service\Notice\NoticeSyncService;
 use OCA\Learning\Service\Notice\NoticeUpload;
+use OCA\Learning\Service\Notice\NoticeVerifier;
 use OCA\Learning\Service\ReportPerson;
 use OCA\Learning\Service\RequiredDocumentService;
 use OCA\Learning\Service\RoleService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\IRequest;
@@ -161,10 +165,82 @@ final class NoticeAssignmentFlowTest extends TestCase {
         $this->assertNotNull($after['rows'][0]['left_at']);
     }
 
-    /** Takes the learner's access row and rounds away, as a publish that skipped them leaves it. */
-    private function breakThePeriod(): void {
+    /**
+     * Assigned in the draft, published five days ago, but the access could not be set up: they
+     * wait visibly, a new version starts nothing for them, and the sync that gives the access
+     * starts the deadline then. Losing only the access row later restarts nothing.
+     */
+    public function testTheDeadlineStartsWithTheAccessNotWithThePublication(): void {
+        $documents = Server::get(NoticeDocumentService::class);
+        $assignments = Server::get(NoticeAssignmentService::class);
+        $notices = Server::get(NoticeService::class);
+        $courseId = (int)$this->courseId;
+        $docId = (int)$documents->upload($courseId, self::OWNER, $this->upload('hausordnung.md', "# Eins\n"), 'Hausordnung')['document_id'];
+        $assignments->addAssignees($courseId, [self::LEARNER], self::OWNER);
+        $this->assertSame(0, $notices->managerView($courseId, self::OWNER)['pending_access'], 'a draft waits for nobody');
+        $this->assertSame(0, $notices->publish($courseId, self::OWNER)['pending_access']);
+
+        $this->breakThePeriod();
+        $ago = time() - 5 * 86400;
+        $this->setTime('learning_notices', 'published_at', $ago);
+        $this->setTime('learning_notice_versions', 'published_at', $ago);
+        $this->setTime('learning_notice_assign', 'assigned_at', $ago);
+        $view = $notices->managerView($courseId, self::OWNER);
+        $this->assertSame([1, 1], [$view['active_assignees'], $view['pending_access']]);
+        $this->assertSame([true], array_column($assignments->listAssignees($courseId, self::OWNER)['assignees'], 'access_pending'));
+
+        // a new version meanwhile: no round while they cannot read it
+        $documents->publishVersion($courseId, $docId, self::OWNER, $this->upload('hausordnung.md', "# Zwei\n"), null);
+        $this->assertSame([], $this->rounds());
+        $this->setTime('learning_notice_versions', 'published_at', $ago);
+
+        $before = time();
+        Server::get(NoticeSyncService::class)->syncNow($courseId, self::OWNER);
+        $this->assertTrue($this->hasAccess());
+        $rounds = $this->rounds();
+        $this->assertCount(1, $rounds);
+        $this->assertSame(2, (int)$rounds[0]['version_no']);
+        $this->assertGreaterThanOrEqual($before, (int)$rounds[0]['starts_at'], 'the five days without access do not count');
+        $this->assertSame(NoticeDeadline::dueAt((int)$rounds[0]['starts_at'], 10, (string)$rounds[0]['timezone']), (int)$rounds[0]['due_at']);
+        $this->assertSame(0, $notices->managerView($courseId, self::OWNER)['pending_access']);
+        $this->assertSame([], Server::get(NoticeVerifier::class)->verify($courseId)['failures'], 'the later start holds');
+
+        // only the access row is lost: given back, the running deadline stays
+        $this->breakThePeriod(['learning_course_members']);
+        sleep(1);
+        Server::get(NoticeSyncService::class)->syncNow($courseId, self::OWNER);
+        $this->assertTrue($this->hasAccess());
+        $this->assertSame($rounds, $this->rounds());
+    }
+
+    private function setTime(string $table, string $column, int $at): void {
+        $qb = Server::get(IDBConnection::class)->getQueryBuilder();
+        $qb->update($table)->set($column, $qb->createNamedParameter($at, IQueryBuilder::PARAM_INT))
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter((int)$this->courseId, IQueryBuilder::PARAM_INT)))
+            ->executeStatement();
+    }
+
+    /** @return list<array<string, mixed>> the learner's rounds */
+    private function rounds(): array {
+        $qb = Server::get(IDBConnection::class)->getQueryBuilder();
+        $qb->select('*')->from('learning_notice_dues')
+            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter((int)$this->courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter(self::LEARNER)))
+            ->orderBy('id', 'ASC');
+        $result = $qb->executeQuery();
+        $rows = $result->fetchAll();
+        $result->closeCursor();
+        return $rows;
+    }
+
+    /**
+     * Takes the learner's access row and rounds away, as a publish that skipped them leaves it.
+     *
+     * @param list<string> $tables
+     */
+    private function breakThePeriod(array $tables = ['learning_course_members', 'learning_notice_dues']): void {
         $db = Server::get(IDBConnection::class);
-        foreach (['learning_course_members', 'learning_notice_dues'] as $table) {
+        foreach ($tables as $table) {
             $qb = $db->getQueryBuilder();
             $qb->delete($table)
                 ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($this->courseId)))

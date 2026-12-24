@@ -4505,5 +4505,10 @@ OC.L10N.register(
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren." : "Без курса его преподаватели больше не смогут отозвать сертификат. Вместо этого курс можно архивировать.",
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben." : "Без курса его преподаватели больше не смогут отозвать сертификат. Курс уже в архиве и может там остаться.",
     "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._" : ["Этот курс нельзя удалить: %n выданный в нём сертификат ещё действителен.", "Этот курс нельзя удалить: %n выданных в нём сертификата ещё действительны.", "Этот курс нельзя удалить: %n выданных в нём сертификатов ещё действительны."],
+    "Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll." : "Не загружено: документ был изменён прямо в Файлах. Это изменение теперь сохранено как версия {n}. Загрузите свой файл ещё раз, если он должен заменить эту версию.",
+    "Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang." : "Назначены, но пока без доступа: {n}. Каждая синхронизация повторяет попытку; срок начинается только с получением доступа.",
+    "noch ohne Zugang" : "пока без доступа",
+    "Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten." : "Не удалось создать экспорт твоих данных, так как не все данные удалось прочитать.",
+    "Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration." : "Файл не создан. Попробуй ещё раз позже. Если ошибка повторится, обратись к администратору.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

@@ -16,6 +16,7 @@ use Psr\Log\LoggerInterface;
 final class LernbotFileServiceKeepEditedTest extends TestCase {
     /** @var array<string, string> file name => content, in /Learning/Zusammenfassungen */
     private array $files = [];
+    private bool $putContentFails = false;
 
     public function testAnUnchangedNoteIsReplaced(): void {
         $this->write('first');
@@ -65,13 +66,29 @@ final class LernbotFileServiceKeepEditedTest extends TestCase {
         $this->assertContains("---\ntopic: VLAN\n---\nold", $this->files);
     }
 
+    /** An empty file is what a failed write left behind (full quota), not an edit. */
+    public function testAnEmptyNoteIsNothingToKeep(): void {
+        $this->files['vlan-5.md'] = '';
+        $this->write('new');
+
+        $this->assertSame(['vlan-5.md'], array_keys($this->files));
+        $this->assertStringEndsWith('new', $this->files['vlan-5.md']);
+    }
+
+    public function testANewNoteIsCreatedTogetherWithItsContent(): void {
+        $this->putContentFails = true;
+        $this->write('first');
+
+        $this->assertStringEndsWith('first', $this->files['vlan-5.md']);
+    }
+
     private function write(string $body): void {
         $sub = $this->createMock(Folder::class);
         $sub->method('getPath')->willReturn('/anna/files/Learning/Zusammenfassungen');
         $sub->method('nodeExists')->willReturnCallback(fn (string $n): bool => isset($this->files[$n]));
         $sub->method('get')->willReturnCallback(fn (string $n): File => $this->file($n));
-        $sub->method('newFile')->willReturnCallback(function (string $n): File {
-            $this->files[$n] = '';
+        $sub->method('newFile')->willReturnCallback(function (string $n, ?string $content = null): File {
+            $this->files[$n] = (string)$content;
             return $this->file($n);
         });
         $learning = $this->createMock(Folder::class);
@@ -91,6 +108,9 @@ final class LernbotFileServiceKeepEditedTest extends TestCase {
         $file = $this->createMock(File::class);
         $file->method('getContent')->willReturnCallback(fn (): string => $this->files[$name]);
         $file->method('putContent')->willReturnCallback(function (string $c) use ($name): void {
+            if ($this->putContentFails) {
+                throw new \OCP\Files\NotPermittedException('quota');
+            }
             $this->files[$name] = $c;
         });
         $file->method('move')->willReturnCallback(function (string $target) use ($name, $file): File {

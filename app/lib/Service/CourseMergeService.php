@@ -53,7 +53,7 @@ class CourseMergeService {
     /**
      * Merge source course into target course.
      *
-     * @return array{members_copied: int, members_skipped: int, items_copied: int, items_skipped: int, snapshot_id: int|null}
+     * @return array{members_copied: int, members_skipped: int, items_copied: int, items_skipped: int, snapshot_id: int|null, ambiguous_questions: list<array{source_question_id: int, target_question_ids: list<int>, text: string}>}
      * @throws DoesNotExistException if course not found
      * @throws ForbiddenException if user is not admin/instructor
      */
@@ -71,7 +71,7 @@ class CourseMergeService {
      * check runs and the safety snapshot records CourseArchiveService::SYSTEM_ACTOR.
      * Never call this from a controller — use mergeCourse() with the session user.
      *
-     * @return array{members_copied: int, members_skipped: int, items_copied: int, items_skipped: int, snapshot_id: int|null}
+     * @return array{members_copied: int, members_skipped: int, items_copied: int, items_skipped: int, snapshot_id: int|null, ambiguous_questions: list<array{source_question_id: int, target_question_ids: list<int>, text: string}>}
      * @throws DoesNotExistException if course not found
      */
     public function mergeCourseAsSystem(int $sourceCourseId, int $targetCourseId, bool $dryRun = false): array {
@@ -80,7 +80,7 @@ class CourseMergeService {
 
     /**
      * @param string|null $userId acting user; null = system (occ), already authorised by the caller
-     * @return array{members_copied: int, members_skipped: int, items_copied: int, items_skipped: int, snapshot_id: int|null}
+     * @return array{members_copied: int, members_skipped: int, items_copied: int, items_skipped: int, snapshot_id: int|null, ambiguous_questions: list<array{source_question_id: int, target_question_ids: list<int>, text: string}>}
      */
     private function doMerge(int $sourceCourseId, int $targetCourseId, ?string $userId, bool $dryRun): array {
         // Validate both courses exist
@@ -99,7 +99,7 @@ class CourseMergeService {
         $poolMapping = $this->buildPoolMapping($sourceCourseId, $targetCourseId);
 
         // Build question mapping for mapped pools: source question_id -> target question_id
-        $questionMapping = $this->buildQuestionMapping($poolMapping);
+        [$questionMapping, $ambiguous] = $this->buildQuestionMapping($poolMapping);
 
         // Get source members
         $sourceMembers = $this->courseMemberMapper->findByCourse($sourceCourseId);
@@ -115,10 +115,11 @@ class CourseMergeService {
             'items_copied' => 0,
             'items_skipped' => 0,
             'snapshot_id' => null,
+            'ambiguous_questions' => $ambiguous,
         ];
 
         if ($dryRun) {
-            return $this->dryRunReport($sourceMembers, $targetMemberUserIds, $poolMapping, $questionMapping);
+            return $this->dryRunReport($sourceMembers, $targetMemberUserIds, $poolMapping, $questionMapping) + ['ambiguous_questions' => $ambiguous];
         }
 
         // Safety: snapshot the source course before the merge. It becomes 'archived' only inside
@@ -214,51 +215,128 @@ class CourseMergeService {
     }
 
     /**
-     * Build question mapping from source pool questions to target pool questions.
-     * Matches by question text within mapped pools.
+     * Build question mapping from source pool questions to target pool questions: only questions
+     * that are the same task (questionKey()), once in the source and once in the target. The text
+     * alone is not enough — "Which measure is right?" may ask something else in the other course,
+     * and its learning progress would hide the new question until a far review date.
+     *
+     * A question with more than one counterpart, or whose picture differs, is ambiguous: it gets
+     * no mapping and is reported.
      *
      * @param array<int, int> $poolMapping
-     * @return array<int, int> source_question_id => target_question_id
+     * @return array{0: array<int, int>, 1: list<array{source_question_id: int, target_question_ids: list<int>, text: string}>}
+     *         source_question_id => target_question_id, and the ambiguous ones
      */
     private function buildQuestionMapping(array $poolMapping): array {
-        if (empty($poolMapping)) {
-            return [];
-        }
-
         $mapping = [];
-        foreach ($poolMapping as $sourcePoolId => $targetPoolId) {
-            // Get target questions indexed by text
-            $targetQuestions = $this->getQuestionsByPool($targetPoolId);
-            $targetByText = [];
-            foreach ($targetQuestions as $tq) {
-                $targetByText[$tq['text']] = (int) $tq['id'];
+        $ambiguous = [];
+        foreach (array_unique($poolMapping) as $targetPoolId) {
+            $targets = [];
+            foreach ($this->getQuestionsByPool($targetPoolId) as $question) {
+                $targets[$question['key']][] = $question;
             }
-
-            // Match source questions
-            $sourceQuestions = $this->getQuestionsByPool($sourcePoolId);
-            foreach ($sourceQuestions as $sq) {
-                $text = $sq['text'];
-                if (isset($targetByText[$text])) {
-                    $mapping[(int) $sq['id']] = $targetByText[$text];
+            $sources = [];
+            foreach (array_keys($poolMapping, $targetPoolId, true) as $sourcePoolId) {
+                if ($sourcePoolId === $targetPoolId) {
+                    // both courses use this pool: every question is its own counterpart
+                    foreach ($targets as $questions) {
+                        foreach ($questions as $question) {
+                            $mapping[$question['id']] = $question['id'];
+                        }
+                    }
+                    continue;
+                }
+                foreach ($this->getQuestionsByPool($sourcePoolId) as $question) {
+                    $sources[$question['key']][] = $question;
+                }
+            }
+            foreach (array_intersect_key($sources, $targets) as $key => $questions) {
+                $matches = $targets[$key];
+                if (count($questions) === 1 && count($matches) === 1 && $questions[0]['image'] === $matches[0]['image']) {
+                    $mapping[$questions[0]['id']] = $matches[0]['id'];
+                    continue;
+                }
+                foreach ($questions as $question) {
+                    $ambiguous[] = [
+                        'source_question_id' => $question['id'],
+                        'target_question_ids' => array_column($matches, 'id'),
+                        'text' => $question['text'],
+                    ];
                 }
             }
         }
 
-        return $mapping;
+        return [$mapping, $ambiguous];
     }
 
     /**
-     * @return array<int, array{id: int|string, text: string}>
+     * @return list<array{id: int, text: string, image: string, key: string}>
      */
     private function getQuestionsByPool(int $poolId): array {
         $qb = $this->db->getQueryBuilder();
-        $qb->select('id', 'text')
-            ->from('learning_questions')
-            ->where($qb->expr()->eq('pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)));
+        $qb->select('a.question_id', 'a.text', 'a.is_correct')
+            ->from('learning_answers', 'a')
+            ->innerJoin('a', 'learning_questions', 'q', $qb->expr()->eq('q.id', 'a.question_id'))
+            ->where($qb->expr()->eq('q.pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)));
         $result = $qb->executeQuery();
-        $rows = $result->fetchAll();
+        $answers = [];
+        while ($row = $result->fetch()) {
+            $answers[(int)$row['question_id']][] = [(string)$row['text'], (bool)$row['is_correct']];
+        }
         $result->closeCursor();
-        return $rows;
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id', 'text', 'question_type', 'scenario', 'pbq_subtype', 'pbq_config', 'image_path')
+            ->from('learning_questions')
+            ->where($qb->expr()->eq('pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)))
+            ->orderBy('id', 'ASC');
+        $result = $qb->executeQuery();
+        $questions = [];
+        while ($row = $result->fetch()) {
+            $questions[] = [
+                'id' => (int)$row['id'],
+                'text' => (string)$row['text'],
+                'image' => (string)($row['image_path'] ?? ''),
+                'key' => self::questionKey($row, $answers[(int)$row['id']] ?? []),
+            ];
+        }
+        $result->closeCursor();
+        return $questions;
+    }
+
+    /**
+     * What makes two questions the same task: text, type, scenario, answers with their solution (in
+     * any order) and the configuration of a simulation, which holds its solution.
+     *
+     * @param array<string, mixed> $row a learning_questions row
+     * @param list<array{0: string, 1: bool}> $answers text and whether it is correct
+     */
+    private static function questionKey(array $row, array $answers): string {
+        $answers = array_map('serialize', $answers);
+        sort($answers, SORT_STRING);
+        $config = (string)($row['pbq_config'] ?? '');
+        $decoded = json_decode($config, true);
+        return hash('sha256', serialize([
+            (string)$row['text'],
+            (string)($row['question_type'] ?? '') ?: 'single',
+            (string)($row['scenario'] ?? ''),
+            $answers,
+            (string)($row['pbq_subtype'] ?? ''),
+            is_array($decoded) ? self::sortedByKey($decoded) : $config,
+        ]));
+    }
+
+    /**
+     * The order of the keys in a JSON object says nothing, the order of a list does.
+     *
+     * @param array<array-key, mixed> $value
+     * @return array<array-key, mixed>
+     */
+    private static function sortedByKey(array $value): array {
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+        return array_map(static fn (mixed $v): mixed => is_array($v) ? self::sortedByKey($v) : $v, $value);
     }
 
     /**
@@ -270,7 +348,7 @@ class CourseMergeService {
      * @return array{copied: int, skipped: int}
      */
     private function copyLeitnerItems(array $sourceMembers, array $poolMapping, array $questionMapping): array {
-        if (empty($poolMapping) || empty($questionMapping)) {
+        if (empty($poolMapping)) {
             return ['copied' => 0, 'skipped' => 0];
         }
 

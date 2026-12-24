@@ -2,10 +2,14 @@
 declare(strict_types=1);
 namespace OCA\Learning\Service;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IConfig;
 
 class StreakService {
+    /** Days with a completed session a streak looks back at most. */
+    private const MAX_DAYS = 365;
+
     private IDBConnection $db;
     private IConfig $config;
 
@@ -87,7 +91,7 @@ class StreakService {
                 $day = gmdate('Y-m-d', (int)$row['completed_at']);
                 if (!isset($dates[$day])) {
                     $dates[$day] = true;
-                    if (count($dates) >= 365) {
+                    if (count($dates) >= self::MAX_DAYS) {
                         break;
                     }
                 }
@@ -120,6 +124,28 @@ class StreakService {
             return null;
         }
         return gmdate('Y-m-d', (int)$value);
+    }
+
+    /**
+     * The current streak from the stored sessions whatever the gamification switch says, for the
+     * person's own data export. Not learning_user_stats.current_streak: the nightly job writes 0
+     * there while the switch is off. Read-only, and unlike getStreak() a failed read of the freeze
+     * tokens is an error, not a guess.
+     */
+    public function storedStreak(string $userId): int {
+        $dates = $this->activityDates($userId);
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('streak_freeze_tokens', 'last_freeze_reset_week')
+           ->from('learning_user_stats')
+           ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
+           ->setMaxResults(1);
+        $result = $qb->executeQuery();
+        $row = $result->fetch();
+        $result->closeCursor();
+        // a new week brings a new token, as in getFreezeState()
+        $hasToken = !$row || (string)($row['last_freeze_reset_week'] ?? '') !== $this->currentWeekKey()
+            || (int)($row['streak_freeze_tokens'] ?? 1) > 0;
+        return self::currentStreakFromDates($dates, gmdate('Y-m-d'), $hasToken)[0];
     }
 
     /**
@@ -197,6 +223,57 @@ class StreakService {
             'freeze_tokens' => max(0, $freezeTokens),
             'freeze_used' => $freezeUsed,
         ];
+    }
+
+    /**
+     * getStreak()'s current_streak of several people, in two queries. Only reads: a freeze token
+     * of an earlier week counts as renewed here, the row is renewed by the next getStreak().
+     *
+     * @param list<string> $userIds at most 1000 (one IN list)
+     * @return array<array-key, int> by user id; without a completed session absent
+     */
+    public function getCurrentStreaks(array $userIds): array {
+        if (!$this->isGamificationEnabled()) {
+            return [];
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('user_id', 'streak_freeze_tokens', 'last_freeze_reset_week')
+           ->from('learning_user_stats')
+           ->where($qb->expr()->in('user_id', $qb->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $qb->executeQuery();
+        $noToken = [];
+        $week = $this->currentWeekKey();
+        while ($row = $result->fetch()) {
+            if ((string)($row['last_freeze_reset_week'] ?? '') === $week && (int)($row['streak_freeze_tokens'] ?? 1) <= 0) {
+                $noToken[$row['user_id']] = true;
+            }
+        }
+        $result->closeCursor();
+
+        // One row per person and UTC day (see activityDates() for why not a date function).
+        $qb = $this->db->getQueryBuilder();
+        $day = 'completed_at - completed_at % 86400';
+        $qb->select('user_id', $qb->createFunction($day . ' AS day_start'))
+           ->from('learning_sessions')
+           ->where($qb->expr()->in('user_id', $qb->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)))
+           ->andWhere($qb->expr()->isNotNull('completed_at'))
+           ->groupBy('user_id', $qb->createFunction($day))
+           ->orderBy('day_start', 'DESC');
+        $result = $qb->executeQuery();
+        $dates = [];
+        while ($row = $result->fetch()) {
+            if (count($dates[$row['user_id']] ?? []) < self::MAX_DAYS) {
+                $dates[$row['user_id']][] = gmdate('Y-m-d', (int)$row['day_start']);
+            }
+        }
+        $result->closeCursor();
+
+        $today = gmdate('Y-m-d');
+        $streaks = [];
+        foreach ($dates as $uid => $days) {
+            $streaks[$uid] = self::currentStreakFromDates($days, $today, !isset($noToken[$uid]))[0];
+        }
+        return $streaks;
     }
 
     /**

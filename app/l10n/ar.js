@@ -4505,5 +4505,10 @@ OC.L10N.register(
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren." : "من دون الدورة لن يتمكن مدرّبوها من سحب أي شهادة بعد الآن. يمكنك أرشفة الدورة بدلًا من ذلك.",
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben." : "من دون الدورة لن يتمكن مدرّبوها من سحب أي شهادة بعد الآن. الدورة مؤرشفة ويمكن أن تبقى كذلك.",
     "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._" : ["لا يمكن حذف هذه الدورة: %n شهادة منها ما زالت صالحة.", "لا يمكن حذف هذه الدورة: شهادة واحدة منها (%n) ما زالت صالحة.", "لا يمكن حذف هذه الدورة: شهادتان منها (%n) ما زالتا صالحتين.", "لا يمكن حذف هذه الدورة: %n شهادات منها ما زالت صالحة.", "لا يمكن حذف هذه الدورة: %n شهادة منها ما زالت صالحة.", "لا يمكن حذف هذه الدورة: %n شهادة منها ما زالت صالحة."],
+    "Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll." : "لم يتم الرفع: تم تغيير المستند مباشرةً في الملفات. حُفظ هذا التغيير الآن كإصدار {n}. ارفع ملفك مرة أخرى إذا كان يجب أن يحل محل هذا الإصدار.",
+    "Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang." : "معيّنون ولكن دون وصول بعد: {n}. تعيد كل مزامنة المحاولة، ولا تبدأ المهلة إلا مع الحصول على الوصول.",
+    "noch ohne Zugang" : "دون وصول بعد",
+    "Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten." : "تعذّر إنشاء تصدير بياناتك لأنه لم يكن من الممكن قراءة جميع البيانات.",
+    "Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration." : "لم يتم إنشاء أي ملف. يُرجى المحاولة مرة أخرى لاحقًا. إذا استمر الخطأ، فتواصل مع الإدارة.",
 },
 "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 ? 4 : 5);");

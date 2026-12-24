@@ -37,9 +37,23 @@ class XpService {
             return $this->getLevelFromXp(0);
         }
 
+        $xp = $this->storedXp($userId);
+        unset($xp['stored_at']);
+        return $xp;
+    }
+
+    /**
+     * calculateXp() whatever the gamification switch says, for the person's own data export:
+     * switching the display off deletes nothing.
+     *
+     * @return array<string, int|null> as getLevelFromXp(), and stored_at: the last update of the
+     *         stats row the total comes from, null when that is not known or the total was added up
+     *         from the sessions just now
+     */
+    public function storedXp(string $userId): array {
         // Try stats table first
         $qb = $this->db->getQueryBuilder();
-        $qb->select('total_xp', 'current_level')
+        $qb->select('total_xp', 'current_level', 'updated_at')
            ->from('learning_user_stats')
            ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
         $result = $qb->executeQuery();
@@ -47,11 +61,11 @@ class XpService {
         $result->closeCursor();
 
         if ($statsRow && (int)$statsRow['total_xp'] > 0) {
-            return $this->getLevelFromXp((int)$statsRow['total_xp']);
+            return $this->getLevelFromXp((int)$statsRow['total_xp']) + ['stored_at' => (int)($statsRow['updated_at'] ?? 0) ?: null];
         }
 
         // Fallback: full SQL aggregate
-        return $this->calculateXpFromDb($userId);
+        return $this->calculateXpFromDb($userId) + ['stored_at' => null];
     }
 
     /**

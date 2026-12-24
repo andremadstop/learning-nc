@@ -34,8 +34,8 @@ use Psr\Log\LoggerInterface;
  *
  * The ledger (learning_notice_assign) holds one row per person and notice with the current or
  * last assignment period; leaving closes it (left_at, left_reason), coming back reopens the same
- * row with a new start. learning_course_members stays a pure access mirror: a learner row exists
- * while the period is open AND the notice is published, so a draft stays invisible to learners
+ * row with a new start and keeps the ended period in learning_notice_periods.
+ * learning_course_members stays a pure access mirror: a learner row exists while the period is open AND the notice is published, so a draft stays invisible to learners
  * (the course list, the download and the confirmation all go by the member row). Leaving a
  * notice never deletes what the person did: the opens and confirmations of its documents stay
  * as evidence.
@@ -673,6 +673,7 @@ class NoticeAssignmentService {
         $course = $this->managedNotice($courseId, $actor);
         $notice = $this->noticeOf($course);
         [$groups, $byUser] = $this->linkedGroups($courseId);
+        $pending = array_fill_keys($this->pendingAccess($notice), true);
         $rows = [];
         foreach ($this->assignmentMapper->findByCourse($courseId) as $row) {
             $uid = (string)$row->getUserId();
@@ -684,6 +685,7 @@ class NoticeAssignmentService {
                 'assigned_at' => $row->getAssignedAt(),
                 'left_at' => $row->getLeftAt(),
                 'left_reason' => $row->getLeftReason(),
+                'access_pending' => isset($pending[$uid]),
             ];
         }
         return [
@@ -695,6 +697,31 @@ class NoticeAssignmentService {
             'groups' => $groups,
             'assignees' => $rows,
         ];
+    }
+
+    /**
+     * Who is assigned to the published notice but still has no access row: setting it up failed
+     * (it is logged). Every reconcile tries again; their deadline starts with the access. A failed
+     * read is an error, never "nobody".
+     *
+     * @return list<string> user ids
+     */
+    public function pendingAccess(Notice $notice): array {
+        if ($notice->getPublishedAt() === null) {
+            return [];
+        }
+        $courseId = (int)$notice->getCourseId();
+        $access = [];
+        foreach ($this->courseMemberMapper->findByCourse($courseId) as $member) {
+            $access[(string)$member->getUserId()] = true;
+        }
+        $pending = [];
+        foreach ($this->assignmentMapper->findByCourse($courseId) as $row) {
+            if ($row->getLeftAt() === null && !isset($access[(string)$row->getUserId()])) {
+                $pending[] = (string)$row->getUserId();
+            }
+        }
+        return $pending;
     }
 
     /**
@@ -793,6 +820,8 @@ class NoticeAssignmentService {
                     $row->setCourseId($courseId);
                     $row->setUserId($uid);
                     $row->setFirstAssignedAt($now);
+                } elseif ($row->getLeftAt() !== null) {
+                    $this->assignmentMapper->keepEndedPeriod($row, $now);
                 }
                 $row->setDirect($direct);
                 $row->setDisplayName($this->frozenName($uid));
@@ -832,6 +861,7 @@ class NoticeAssignmentService {
     /**
      * An open period of a published notice that misses its access row or a round (assigned
      * while the notice was a draft, or an earlier run stopped half-way): adds what is missing.
+     * Access given here starts the missing rounds now, not at the publication the person missed.
      * New rounds note the person's "please confirm" bell, sent after the lock is released.
      *
      * @param array<int, \OCA\Learning\Db\NoticeVersion> $versions
@@ -842,8 +872,8 @@ class NoticeAssignmentService {
         try {
             $this->db->beginTransaction();
             try {
-                $this->ensureAccess($courseId, (string)$row->getUserId(), $now);
-                $inserted = $this->dues->createFor($notice, [$row], $versions, $now);
+                $given = $this->ensureAccess($courseId, (string)$row->getUserId(), $now);
+                $inserted = $this->dues->createFor($notice, [$row], $versions, $now, $given ? $now : null);
                 $this->db->commit();
             } catch (\Throwable $e) {
                 $this->db->rollBack();
@@ -898,11 +928,15 @@ class NoticeAssignmentService {
         }
     }
 
-    /** The learner's access row, only when there is none (an instructor row is never touched). */
-    private function ensureAccess(int $courseId, string $uid, int $now): void {
+    /**
+     * The learner's access row, only when there is none (an instructor row is never touched).
+     *
+     * @return bool whether this call gave the access
+     */
+    private function ensureAccess(int $courseId, string $uid, int $now): bool {
         try {
             $this->courseMemberMapper->findByCourseAndUser($courseId, $uid);
-            return;
+            return false;
         } catch (DoesNotExistException $e) {
             // none yet
         }
@@ -912,6 +946,7 @@ class NoticeAssignmentService {
         $member->setRole('student');
         $member->setEnrolledAt($now);
         $this->courseMemberMapper->insert($member);
+        return true;
     }
 
     /**

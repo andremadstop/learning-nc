@@ -4505,5 +4505,10 @@ OC.L10N.register(
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren." : "Без курсу його викладачі більше не зможуть відкликати сертифікат. Натомість курс можна архівувати.",
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben." : "Без курсу його викладачі більше не зможуть відкликати сертифікат. Курс уже в архіві й може там залишитися.",
     "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._" : ["Цей курс не можна видалити: %n виданий у ньому сертифікат ще чинний.", "Цей курс не можна видалити: %n видані в ньому сертифікати ще чинні.", "Цей курс не можна видалити: %n виданих у ньому сертифікатів ще чинні."],
+    "Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll." : "Не завантажено: документ було змінено безпосередньо у Файлах. Цю зміну тепер збережено як версію {n}. Завантажте свій файл ще раз, якщо він має замінити цю версію.",
+    "Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang." : "Призначені, але ще без доступу: {n}. Кожна синхронізація повторює спробу; строк починається лише з отриманням доступу.",
+    "noch ohne Zugang" : "ще без доступу",
+    "Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten." : "Не вдалося створити експорт твоїх даних, оскільки не всі дані вдалося прочитати.",
+    "Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration." : "Файл не створено. Спробуй ще раз пізніше. Якщо помилка повториться, звернися до адміністратора.",
 },
 "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);");

@@ -5,6 +5,8 @@ namespace OCA\Learning\Tests\Unit\Service\Notice;
 
 use OCA\Learning\Db\CourseDocument;
 use OCA\Learning\Db\CourseDocumentMapper;
+use OCA\Learning\Db\CourseMember;
+use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\Notice;
 use OCA\Learning\Db\NoticeAssignment;
 use OCA\Learning\Db\NoticeAssignmentMapper;
@@ -24,6 +26,8 @@ use PHPUnit\Framework\TestCase;
  *  - deadline days and timezone are snapshots: a later change applies to new rounds only;
  *  - creating twice inserts nothing the second time (no reliance on a unique violation);
  *  - a draft gets none, a closed period gets none;
+ *  - someone whose access came later than the publication starts with the access;
+ *  - a new version gives a round only to who has access (the others get it with their access);
  *  - a re-join (new period start) and a new version each get a round of their own.
  */
 #[AllowMockObjectsWithoutExpectations]
@@ -32,6 +36,8 @@ class NoticeDueServiceTest extends TestCase {
 
     /** @var list<NoticeDue> */
     private array $stored = [];
+    /** @var list<string> who has an access row (learning_course_members) */
+    private array $withAccess = ['lea', 'gone'];
 
     private function service(?NoticeAssignmentMapper $ledger = null, ?NoticeMapper $notices = null): NoticeDueService {
         $dues = $this->createMock(NoticeDueMapper::class);
@@ -44,7 +50,12 @@ class NoticeDueServiceTest extends TestCase {
         $docs->method('findByCourseId')->willReturn([CourseDocument::fromRow(['id' => 7]), CourseDocument::fromRow(['id' => 8])]);
         $versions = $this->createMock(NoticeVersionMapper::class);
         $versions->method('latestByCourse')->willReturn([7 => self::version(7, 2, 50), 8 => self::version(8, 1, 40), 9 => self::version(9, 1, 40)]);
-        return new NoticeDueService($dues, $ledger ?? $this->createMock(NoticeAssignmentMapper::class), $versions, $docs, $notices ?? $this->createMock(NoticeMapper::class));
+        $members = $this->createMock(CourseMemberMapper::class);
+        $members->method('findByCourse')->willReturnCallback(fn (): array => array_map(
+            static fn (string $uid): CourseMember => CourseMember::fromRow(['id' => 1, 'course_id' => 42, 'user_id' => $uid, 'role' => 'student']),
+            $this->withAccess,
+        ));
+        return new NoticeDueService($dues, $ledger ?? $this->createMock(NoticeAssignmentMapper::class), $versions, $docs, $notices ?? $this->createMock(NoticeMapper::class), $members);
     }
 
     private static function notice(?int $publishedAt = 1000, int $days = 10, string $tz = 'Europe/Berlin'): Notice {
@@ -134,6 +145,37 @@ class NoticeDueServiceTest extends TestCase {
 
         $this->assertSame(1, $this->service($ledger, $notices)->createForVersion(42, self::version(7, 3, self::NOW), self::NOW));
         $this->assertSame(['lea', 3, self::NOW], [$this->stored[0]->getUserId(), $this->stored[0]->getVersionNo(), $this->stored[0]->getStartsAt()]);
+    }
+
+    /** Assigned in the draft, but publishing could not set up the access: days without it do not count. */
+    public function testARoundStartsWithTheAccessWhenThatCameLater(): void {
+        $access = self::NOW + 6 * 86400;
+        $args = [self::notice(self::NOW), [self::assignment('lea', self::NOW - 86400)], [7 => self::version(7, 1, self::NOW - 86400)], $access, $access];
+        $this->assertSame(1, $this->service()->createFor(...$args));
+        $this->assertSame([$access, NoticeDeadline::dueAt($access, 10, 'Europe/Berlin')], [$this->stored[0]->getStartsAt(), $this->stored[0]->getDueAt()]);
+        $this->assertSame(self::NOW - 86400, $this->stored[0]->getPeriodStart(), 'the period keeps its start');
+    }
+
+    /** The access row was lost and given again: the round exists, its deadline goes on. */
+    public function testAccessGivenAgainNeverRestartsARunningRound(): void {
+        $service = $this->service();
+        $service->createFor(self::notice(1000), [self::assignment('lea', self::NOW)], [7 => self::version(7, 1, 50)], self::NOW);
+        $due = $this->stored[0]->getDueAt();
+        $later = self::NOW + 5 * 86400;
+        $this->assertSame(0, $service->createFor(self::notice(1000), [self::assignment('lea', self::NOW)], [7 => self::version(7, 1, 50)], $later, $later));
+        $this->assertCount(1, $this->stored);
+        $this->assertSame($due, $this->stored[0]->getDueAt());
+    }
+
+    /** Someone still without access gets no round of a new version: it would run while they cannot read it. */
+    public function testANewVersionStartsNoRoundForSomeoneWithoutAccess(): void {
+        $ledger = $this->createMock(NoticeAssignmentMapper::class);
+        $ledger->method('findByCourse')->willReturn([self::assignment('lea', 100), self::assignment('tom', 100)]);
+        $notices = $this->createMock(NoticeMapper::class);
+        $notices->method('findByCourse')->willReturn(self::notice(150));
+
+        $this->assertSame(1, $this->service($ledger, $notices)->createForVersion(42, self::version(7, 3, self::NOW), self::NOW));
+        $this->assertSame(['lea'], array_map(static fn (NoticeDue $d): string => (string)$d->getUserId(), $this->stored));
     }
 
     public function testTheCurrentRoundFollowsThePeriodAndTheVersion(): void {

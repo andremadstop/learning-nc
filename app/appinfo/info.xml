@@ -143,11 +143,13 @@ Independent of AI: a YouTube or Vimeo video in a course is loaded by the learner
             <step>OCA\Learning\Repair\RemoveOrphanedQuestionMedia</step>
             <step>OCA\Learning\Repair\ClearStaleThemingIcons</step>
             <step>OCA\Learning\Repair\RenameCampaignIds</step>
+            <step>OCA\Learning\Repair\ReserveCertificateCourseIds</step>
         </post-migration>
         <install>
             <step>OCA\Learning\Repair\EnsureAuditChainGenesis</step>
             <step>OCA\Learning\Repair\MarkLlmConfigurationMigrated</step>
             <step>OCA\Learning\Repair\CanonicalizeMemberUserIds</step>
+            <step>OCA\Learning\Repair\ReserveCertificateCourseIds</step>
         </install>
     </repair-steps>
 

@@ -5,7 +5,7 @@
 #        [RECENT_BASES="5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1 5.20.2 5.21.0 5.22.0 5.23.0 5.23.1 5.24.0"] [RECENT_TARBALL_DIR=<dir>] [PROBE_BUMP_VERSION=<x.y.z>]
 #          scripts/lifecycle-probe.sh
 #
-# Per engine, three scenarios, each on its own Nextcloud + database pair. Nextcloud is 33 (pinned
+# Per engine, four scenarios plus one per recent release, each on its own Nextcloud + database pair. Nextcloud is 33 (pinned
 # digest) unless LIFECYCLE_NC_IMAGE names another image (the nightly CI matrix runs 33/34/35);
 # like INTEG_NC_IMAGE in nc-integration.sh, unset means exactly the pinned default:
 #   fresh    install the working state (git index, release file set) and enable it
@@ -14,6 +14,10 @@
 #            state, run `occ upgrade`, then `occ maintenance:repair` twice
 #   bare     install the 5.5.1 release tarball WITHOUT seeding (a fresh 5.5.1 has no audit chain
 #            head and only the legacy translation tables), then upgrade like `upgrade`
+#   reinstall  install the working state, issue a certificate, `learning:uninstall --execute
+#            --keep-certificates`, replace the app files, install again: a course created afterwards never
+#            gets the number of a kept certificate's course, and the certificate still verifies
+#            (scripts/lifecycle-fixtures/reinstall-case.php)
 #   recent-<v>  for each version in RECENT_BASES (default "5.13.0 5.14.0 5.14.1 5.15.0 5.16.0 5.17.0 5.18.0 5.18.1 5.19.0 5.20.0 5.20.1"): install that release,
 #            seed course videos, document rows, progress and read confirmations
 #            (scripts/lifecycle-fixtures/recent-case.php), upgrade like `upgrade`, repair once, then
@@ -104,6 +108,7 @@ declare -A RECENT_SHA256=(
 	[5.23.0]=a8c41d7e137519a558f01158cb72fd066df38ba6d42e4d62015026a0fd99d03e
 	[5.23.1]=b87574ee6fb2a0e1f46743aadd736f653b92392548e118f171c8444a1a9aaa2f
 	[5.24.0]=2084b63848de715d45545054c040a89723f557f2da249695452213d2ddec22cc
+	[5.25.0]=205d50384a38b3095a20bdc2e6ab20dbe08ece71a4ac1ef8db4c9a24ad72bd64
 )
 # Default bases: add a release only in the commit that raises info.xml past it; while info.xml
 # still holds that version, recent_<v>_version_jump fails (see TESTING.md, "Before every release").
@@ -126,6 +131,7 @@ CHECKER="$WORK/repo/scripts/lifecycle-fixtures/check-working-state.php"
 LLM_CHECKER="$WORK/repo/scripts/lifecycle-fixtures/check-llm-upgrade.php"
 MEMBER_CASE="$WORK/repo/scripts/lifecycle-fixtures/member-case.php"
 RECENT_CASE="$WORK/repo/scripts/lifecycle-fixtures/recent-case.php"
+REINSTALL_CASE="$WORK/repo/scripts/lifecycle-fixtures/reinstall-case.php"
 DRIFT="$WORK/repo/scripts/schema-drift.py"
 PASS="throwaway-$$-$RANDOM"   # dies with the containers; never leaves this machine
 CREATED=()                     # "container:<name>" / "network:<name>", in creation order
@@ -169,7 +175,7 @@ if [ -n "${PROBE_REF:-}" ]; then
 else
 	echo "==> app under test from git index"
 fi
-for f in "$SEEDER" "$CHECKER" "$LLM_CHECKER" "$MEMBER_CASE" "$RECENT_CASE" "$DRIFT"; do [ -f "$f" ] || { echo "fixture ${f#$WORK/repo/} is not in the git index" >&2; exit 2; }; done
+for f in "$SEEDER" "$CHECKER" "$LLM_CHECKER" "$MEMBER_CASE" "$RECENT_CASE" "$REINSTALL_CASE" "$DRIFT"; do [ -f "$f" ] || { echo "fixture ${f#$WORK/repo/} is not in the git index" >&2; exit 2; }; done
 mkdir -p "$WORK/new/learning"
 release_set=("${RELEASE_SET[@]}")
 if [ -f "$WORK/repo/app/vendor-bin/pdf/composer.lock" ]; then
@@ -406,6 +412,27 @@ recent_case() {
 	else [ "$rc" -eq 0 ] && grep -q '^CHECK result=ok$' <<<"$out"; fi
 }
 
+# reinstall_case <seed|check> — a kept certificate never counts for a later course (reinstall-case.php)
+reinstall_case() {
+	docker cp "$REINSTALL_CASE" "$NC:/tmp/reinstall-case.php" || return 1
+	local out rc=0
+	out="$(docker exec -u www-data "$NC" php /tmp/reinstall-case.php "$1" 2>&1)" || rc=$?
+	echo "$out"
+	if [ "$1" = seed ]; then [ "$rc" -eq 0 ] && grep -q '^SEED certificate=valid ' <<<"$out"
+	else [ "$rc" -eq 0 ] && grep -q '^CHECK result=ok$' <<<"$out"; fi
+}
+
+# restart_db — an auto-increment set on an empty table must survive a database restart
+restart_db() {
+	docker restart "$DB" >/dev/null || return 1
+	local _
+	for _ in $(seq 60); do
+		db_row 'select 1' >/dev/null 2>&1 && return 0
+		sleep 1
+	done
+	return 1
+}
+
 # schema_dump <name> — the learning tables' `table|column` lines of the current instance
 schema_dump() {
 	if [ "$ENGINE" = pgsql ]; then
@@ -533,6 +560,22 @@ check bare_occ_upgrade occ_clean upgrade
 check bare_new_version version_is "$NEW_VERSION"
 check bare_repair occ_clean maintenance:repair
 check bare_working_state working_state 1
+
+# --- scenario: uninstall keeping the certificates, reinstall ----------------------------------
+echo "==> [$ENGINE] uninstall with --keep-certificates, reinstall $NEW_VERSION"
+check reinstall_setup new_instance reinstall
+check reinstall_install install_nc "$WORK/new/learning"
+check reinstall_enable occ app:enable learning
+check reinstall_users add_users
+check reinstall_seed reinstall_case seed
+check reinstall_uninstall occ learning:uninstall --execute --keep-certificates
+# The uninstall command deletes the app's `enabled` setting with the rest of appconfig, so occ
+# app:remove answers "not enabled" and leaves the files; they are replaced by hand here.
+check reinstall_swap swap_to_working_state
+check reinstall_enable_again occ app:enable learning
+check reinstall_db_restart restart_db
+check reinstall_certificates reinstall_case check
+check reinstall_repair occ_clean maintenance:repair
 
 # --- scenario: recent release (5.13.x / 5.14.x) with course data -> working state ------------
 [ -n "$RECENT_BASES" ] || echo "==> [$ENGINE] recent-release scenario left out (RECENT_BASES is empty)"

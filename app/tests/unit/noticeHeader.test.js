@@ -104,6 +104,16 @@ describe('NoticeHeader', () => {
 		expect(window.pwned).toBeUndefined()
 	})
 
+	it('names who is assigned but still has no access, only in a published notice', async () => {
+		const pending = '[data-test="notice-pending-access"]'
+		const { host } = await mount({ courseId: 42, notice: managerView({ published_at: 1765000000, active_assignees: 12, pending_access: 2 }), editable: true })
+		expect(host.querySelector(pending).textContent).toContain('noch ohne Zugang: 2')
+		app.unmount()
+		host.remove()
+		const again = await mount({ courseId: 42, notice: managerView({ published_at: 1765000000, active_assignees: 12, pending_access: 0 }), editable: true })
+		expect(again.host.querySelector(pending)).toBeNull()
+	})
+
 	it('cannot publish a draft without a document', async () => {
 		const { host } = await mount({ courseId: 42, notice: managerView(), editable: true })
 		expect(host.querySelector('[data-test="notice-draft"]')).not.toBeNull()

@@ -28,7 +28,8 @@ use OCP\IDBConnection;
  *                    sha256, and a published notice its notice.published event. A
  *                    confirmation names an existing version of its document (notice_version_no).
  *   2. ROUNDS        every round's start is recomputed from the period, the version and the
- *                    notice's publication, and its due date from its own snapshot (deadline days
+ *                    notice's publication (a later start holds only when it is the moment the round
+ *                    was created: access that could not be set up before), and its due date from its own snapshot (deadline days
  *                    and timezone of the round, never the notice's current values).
  *   3. VERSIONS      the sha256 of every version is recomputed from its write-once evidence copy
  *                    in the app data; the latest version of each document also from the file in
@@ -131,6 +132,7 @@ class NoticeVerifier {
                 'period_start' => (int)$due->getPeriodStart(),
                 'starts_at' => (int)$due->getStartsAt(),
                 'due_at' => (int)$due->getDueAt(),
+                'created_at' => (int)$due->getCreatedAt(),
                 'deadline_days' => (int)$due->getDeadlineDays(),
                 'timezone' => (string)$due->getTimezone(),
             ];
@@ -421,7 +423,9 @@ class NoticeVerifier {
                 $failures[] = $label . ': the notice is a draft, it cannot have rounds';
             } else {
                 $startsAt = NoticeDueService::startsAt((int)$due['period_start'], $versionPublishedAt, (int)$publishedAt);
-                if ($startsAt !== (int)$due['starts_at']) {
+                // later than that only for access set up afterwards: then the round starts as it is created
+                $withAccess = (int)$due['starts_at'] > $startsAt && isset($due['created_at']) && (int)$due['starts_at'] === (int)$due['created_at'];
+                if ($startsAt !== (int)$due['starts_at'] && !$withAccess) {
                     $failures[] = sprintf('%s: starts at %d, recomputed %d', $label, (int)$due['starts_at'], $startsAt);
                 }
             }

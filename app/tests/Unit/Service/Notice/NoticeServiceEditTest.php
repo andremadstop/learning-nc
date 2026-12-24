@@ -152,6 +152,20 @@ class NoticeServiceEditTest extends TestCase {
         $this->assertSame(8, $this->service()->managerView(42, 'owner')['max_upload_mb']);
     }
 
+    /** Assigned, but publishing could not give them access: counted apart from the assigned. */
+    public function testTheManagerViewCountsWhoStillHasNoAccess(): void {
+        $this->assignmentService->method('pendingAccess')->willReturn(['lea', 'tom']);
+        $view = $this->service()->managerView(42, 'owner');
+        $this->assertSame([12, 2], [$view['active_assignees'], $view['pending_access']]);
+    }
+
+    /** A failed read is an error, never "nobody is waiting". */
+    public function testAFailedReadOfWhoHasNoAccessIsNotZero(): void {
+        $this->assignmentService->method('pendingAccess')->willThrowException(new \RuntimeException('db down'));
+        $this->expectExceptionMessage('db down');
+        $this->service()->managerView(42, 'owner');
+    }
+
     public function testATextChangeIsRecordedAsHashesOnly(): void {
         $this->mapper->expects($this->once())->method('update')->with($this->notice);
         $this->service()->update(42, 'owner', ['body_md' => 'Neu: **bitte lesen**']);

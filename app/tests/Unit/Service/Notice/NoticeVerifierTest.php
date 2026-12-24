@@ -232,6 +232,30 @@ class NoticeVerifierTest extends TestCase {
         self::failsOnce($data, 'starts at');
     }
 
+    /** Access that came after the publication: the round starts with it, in the moment it was created. */
+    public function testARoundThatStartedWithALaterAccessHolds(): void {
+        $data = $this->consistent();
+        $access = (int)$data['dues'][1]['starts_at'] + 5 * 86400;
+        $data['dues'][1]['starts_at'] = $access;
+        $data['dues'][1]['created_at'] = $access;
+        $data['dues'][1]['due_at'] = NoticeDeadline::dueAt($access, 10, self::TZ);
+        $this->assertSame([], NoticeVerifier::check($data)['failures']);
+
+        // a start later than expected at any other moment than the round's creation fails
+        $data['dues'][1]['created_at'] = $access + 1;
+        self::failsOnce($data, 'starts at');
+    }
+
+    /** Never earlier than the publication, also when the round was created then. */
+    public function testARoundThatStartedTooEarlyFails(): void {
+        $data = $this->consistent();
+        $early = (int)$data['dues'][1]['starts_at'] - 5 * 86400;
+        $data['dues'][1]['starts_at'] = $early;
+        $data['dues'][1]['created_at'] = $early;
+        $data['dues'][1]['due_at'] = NoticeDeadline::dueAt($early, 10, self::TZ);
+        self::failsOnce($data, 'starts at');
+    }
+
     public function testAnInvalidTimezoneSnapshotFails(): void {
         $data = $this->consistent();
         $data['dues'][1]['timezone'] = 'Mars/Olympus';

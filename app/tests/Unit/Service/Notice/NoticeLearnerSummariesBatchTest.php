@@ -122,7 +122,7 @@ class NoticeLearnerSummariesBatchTest extends TestCase {
         $time->method('getTime')->willReturn(self::NOW);
         return new NoticeReportService(
             $this->createMock(CourseService::class), $notices, $assignments, $dues,
-            new NoticeDueService($dues, $assignments, $versions, $documents, $notices),
+            new NoticeDueService($dues, $assignments, $versions, $documents, $notices, new \OCA\Learning\Db\CourseMemberMapper($db)),
             new CourseVideoMapper($db), $documents, new DocConfirmMapper($db), $files, $required,
             $this->createMock(IUserManager::class), $time, $this->createMock(LoggerInterface::class),
             $this->createMock(NoticeAssignmentService::class),

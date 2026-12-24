@@ -206,6 +206,29 @@ class RagChunkMapper extends QBMapper {
     }
 
     /**
+     * Approved contributions to a course per person.
+     *
+     * @param list<string> $userIds at most 1000 (one IN list)
+     * @return array<array-key, int> by user id; without an approved contribution absent
+     */
+    public function countApprovedByUsers(array $userIds, int $courseId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('user_id', $qb->createFunction('COUNT(*) AS cnt'))
+            ->from($this->getTableName())
+            ->where($qb->expr()->in('user_id', $qb->createNamedParameter($userIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->eq('status', $qb->createNamedParameter('approved')))
+            ->groupBy('user_id');
+        $result = $qb->executeQuery();
+        $counts = [];
+        while ($row = $result->fetch()) {
+            $counts[$row['user_id']] = (int)$row['cnt'];
+        }
+        $result->closeCursor();
+        return $counts;
+    }
+
+    /**
      * Find web-imported knowledge sources grouped by source file.
      *
      * Returns aggregated data (not entity mapping) for the instructor's overview.

@@ -168,6 +168,33 @@ final class NoticeDocumentTest extends TestCase {
         $this->assertSame(0, $sync->syncNow($this->courseId, self::OWNER)['versions'], 'and is then the latest');
     }
 
+    /**
+     * The file edited in Files (same size, no sync yet), then an upload: the edit is registered and
+     * named first, nothing is overwritten; the second upload replaces it.
+     */
+    public function testAnUploadOverAnEditInFilesRegistersTheEditFirst(): void {
+        $documents = Server::get(NoticeDocumentService::class);
+        $a = "# Hausordnung\n\nRuhezeit ab 22 Uhr.\n";
+        $edit = "# Hausordnung\n\nRuhezeit ab 23 Uhr.\n";
+        $new = "# Hausordnung\n\nRuhezeit ab 21 Uhr.\n";
+        $docId = (int)$documents->upload($this->courseId, self::OWNER, $this->upload('hausordnung.md', $a), 'Hausordnung')['document_id'];
+        Server::get(NoticeService::class)->publish($this->courseId, self::OWNER);
+        $this->ownerFile($docId)->putContent($edit);
+
+        try {
+            $documents->publishVersion($this->courseId, $docId, self::OWNER, $this->upload('hausordnung.md', $new), null);
+            $this->fail('the edit must be named first');
+        } catch (NoticeException $e) {
+            $this->assertSame(['files_edit_registered', 409, ['version_no' => 2]], [$e->errorCode(), $e->status(), $e->details()]);
+        }
+        $this->assertSame($edit, $this->ownerFile($docId)->getContent(), 'the edit is still the file');
+        $this->assertTrue(Server::get(NoticeEvidenceStore::class)->has($this->courseId, hash('sha256', $edit), strlen($edit)), 'and kept as a version');
+
+        $this->assertSame(3, $documents->publishVersion($this->courseId, $docId, self::OWNER, $this->upload('hausordnung.md', $new), null)['version']['version_no']);
+        $this->assertSame($new, $this->ownerFile($docId)->getContent());
+        $this->assertSame(['new_file', 'detected', 'initial'], array_column($documents->listVersions($this->courseId, $docId, self::OWNER), 'reason'));
+    }
+
     public function testTheSweepRemovesUnnamedCopiesAndTheFolderOfADeletedNotice(): void {
         $content = "%PDF-1.4\n% test\n";
         Server::get(NoticeDocumentService::class)->upload($this->courseId, self::OWNER, $this->upload('regeln.pdf', $content));

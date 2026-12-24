@@ -40,9 +40,10 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
  * The owner gate is the REAL CourseService (mock only its 12 data deps — never stub
  * assertInstructorOfCourse to a boolean, that would prove nothing). The CertificateMapper and the
  * clock are mocked so the revoke write path can be observed:
- *   - tombstone fields set together (revoked=true + revoked_at=now + active_idem_key=NULL);
+ *   - tombstone fields set together (CertificateMapper::revokeIfOpen(), one UPDATE; the
+ *     columns and two real connections: Integration/CertificateRevokeRaceTest);
  *   - idempotent: a repeat revoke keeps the FIRST revoked_at;
- *   - the owner gate runs BEFORE any write (mapper->update never() on a non-owner);
+ *   - the owner gate runs BEFORE any write (mapper->revokeIfOpen never() on a non-owner);
  *   - malformed UUID → 404 with no DB lookup; userId null → 401.
  *
  */
@@ -51,6 +52,7 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 class CertificateRevokeTest extends TestCase {
 
     private const COURSE_ID = 7;
+    private const CERT_ID = 42;
     private const NOW = 1_700_000_000;
     private const VID = '11111111-1111-4111-8111-111111111111';
 
@@ -115,6 +117,7 @@ class CertificateRevokeTest extends TestCase {
 
     private function makeCert(?int $revokedAt = null): Certificate {
         $cert = new Certificate();
+        $cert->setId(self::CERT_ID);
         $cert->setVerificationId(self::VID);
         $cert->setUserId('student');
         $cert->setCourseId(self::COURSE_ID);
@@ -143,21 +146,17 @@ class CertificateRevokeTest extends TestCase {
     }
 
     /**
-     * The owner revokes: revoked=true, revoked_at=now, active_idem_key=NULL — all set on the SAME
-     * entity that is handed to update() exactly once (atomic tombstone write).
+     * The owner revokes: this certificate is withdrawn with revoked_at=now, in exactly one write.
      * AUDIT-03: logComplianceEvent(CERT_REVOKED) fires exactly once on first revoke.
      */
     public function testRevokeSetsTombstoneFields(): void {
         $cert = $this->makeCert();
         $this->mapperMock->expects($this->atLeastOnce())->method('findByVerificationId')->with(self::VID)->willReturn($cert);
 
-        $updated = null;
         $this->mapperMock->expects($this->once())
-            ->method('update')
-            ->willReturnCallback(function (Certificate $c) use (&$updated) {
-                $updated = $c;
-                return $c;
-            });
+            ->method('revokeIfOpen')
+            ->with(self::CERT_ID, self::NOW)
+            ->willReturn(1);
 
         $audit = $this->createMock(AuditService::class);
         $audit->expects($this->once())
@@ -178,15 +177,14 @@ class CertificateRevokeTest extends TestCase {
         $this->assertInstanceOf(JSONResponse::class, $resp);
         $this->assertSame(['revoked' => true, 'verification_id' => self::VID], $resp->getData());
 
-        $this->assertNotNull($updated);
-        $this->assertTrue($updated->getRevoked());
-        $this->assertSame(self::NOW, $updated->getRevokedAt());
-        $this->assertNull($updated->getActiveIdemKey(), 'active_idem_key freed (R2-2) so re-issue stays possible');
+        $this->assertTrue($cert->getRevoked());
+        $this->assertSame(self::NOW, $cert->getRevokedAt());
+        $this->assertNull($cert->getActiveIdemKey(), 'active_idem_key freed (R2-2) so re-issue stays possible');
     }
 
     /**
      * Idempotent: an already-revoked cert (revoked_at=T0) revoked again at T1 keeps T0 — the FIRST
-     * revocation time is NOT overwritten; active_idem_key is still nulled.
+     * revocation time is NOT overwritten.
      * AUDIT-03: logComplianceEvent(CERT_REVOKED) must NOT fire on a repeat (idempotent) revoke.
      */
     public function testRevokeIdempotentKeepsFirstDate(): void {
@@ -194,38 +192,32 @@ class CertificateRevokeTest extends TestCase {
         $cert = $this->makeCert($firstRevokedAt);
         $this->mapperMock->expects($this->atLeastOnce())->method('findByVerificationId')->with(self::VID)->willReturn($cert);
 
-        $updated = null;
-        $this->mapperMock->expects($this->once())
-            ->method('update')
-            ->willReturnCallback(function (Certificate $c) use (&$updated) {
-                $updated = $c;
-                return $c;
-            });
+        // the conditional UPDATE matches no row: it was withdrawn before
+        $this->mapperMock->expects($this->once())->method('revokeIfOpen')->willReturn(0);
+        $this->mapperMock->expects($this->never())->method('update');
 
         $audit = $this->createMock(AuditService::class);
         $audit->expects($this->never())->method('logComplianceEvent');
 
-        $this->makeController(
+        $resp = $this->makeController(
             $this->makeCourseService($this->makeCourse('alice'), null),
             $this->makeTime(self::NOW), // T1 > T0
             'alice',
             $audit
         )->revoke(self::VID);
 
-        $this->assertNotNull($updated);
-        $this->assertTrue($updated->getRevoked());
-        $this->assertSame($firstRevokedAt, $updated->getRevokedAt(), 'first revoked_at must be kept on a repeat revoke');
-        $this->assertNull($updated->getActiveIdemKey());
+        $this->assertSame(['revoked' => true, 'verification_id' => self::VID], $resp->getData());
+        $this->assertSame($firstRevokedAt, $cert->getRevokedAt(), 'first revoked_at must be kept on a repeat revoke');
     }
 
     /**
      * Owner gate runs BEFORE any write: a non-owner (course owned by alice, bob not a member) → the
-     * REAL CourseService throws ForbiddenException → uniform 404, and update() is NEVER called.
+     * REAL CourseService throws ForbiddenException → uniform 404, and revokeIfOpen() is NEVER called.
      */
     public function testOwnerGateRunsBeforeWrite(): void {
         $cert = $this->makeCert();
         $this->mapperMock->expects($this->atLeastOnce())->method('findByVerificationId')->with(self::VID)->willReturn($cert);
-        $this->mapperMock->expects($this->never())->method('update');
+        $this->mapperMock->expects($this->never())->method('revokeIfOpen');
 
         $resp = $this->makeController(
             $this->makeCourseService($this->makeCourse('alice'), null),
@@ -243,7 +235,7 @@ class CertificateRevokeTest extends TestCase {
      */
     public function testMalformedUuid404(): void {
         $this->mapperMock->expects($this->never())->method('findByVerificationId');
-        $this->mapperMock->expects($this->never())->method('update');
+        $this->mapperMock->expects($this->never())->method('revokeIfOpen');
 
         $resp = $this->makeController(
             $this->makeCourseService($this->makeCourse('alice'), null),
@@ -261,7 +253,7 @@ class CertificateRevokeTest extends TestCase {
     public function testUnknownVerificationId404(): void {
         $this->mapperMock->method('findByVerificationId')
             ->willThrowException(new DoesNotExistException('no such cert'));
-        $this->mapperMock->expects($this->never())->method('update');
+        $this->mapperMock->expects($this->never())->method('revokeIfOpen');
 
         $resp = $this->makeController(
             $this->makeCourseService($this->makeCourse('alice'), null),
@@ -278,7 +270,7 @@ class CertificateRevokeTest extends TestCase {
      */
     public function testUnauthenticated401(): void {
         $this->mapperMock->expects($this->never())->method('findByVerificationId');
-        $this->mapperMock->expects($this->never())->method('update');
+        $this->mapperMock->expects($this->never())->method('revokeIfOpen');
 
         $resp = $this->makeController(
             $this->makeCourseService($this->makeCourse('alice'), null),
@@ -298,8 +290,8 @@ class CertificateRevokeTest extends TestCase {
     public function testRevokeAuditFailureRollsBack(): void {
         $cert = $this->makeCert();
         $this->mapperMock->expects($this->atLeastOnce())->method('findByVerificationId')->with(self::VID)->willReturn($cert);
-        // update() is attempted inside the transaction, then the audit append fails and rolls it back.
-        $this->mapperMock->expects($this->once())->method('update')->willReturnArgument(0);
+        // revokeIfOpen() runs inside the transaction, then the audit append fails and rolls it back.
+        $this->mapperMock->expects($this->once())->method('revokeIfOpen')->willReturn(1);
 
         $audit = $this->createMock(AuditService::class);
         $audit->method('logComplianceEvent')

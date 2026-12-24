@@ -177,10 +177,11 @@ ENGINE=mysql PROBE_REF=<git-ref> ./scripts/lifecycle-probe.sh
 ```
 
 - **Integration** (`nc-integration.sh`) runs `app/tests/Integration` with a pinned, checksum-verified PHPUnit PHAR against Nextcloud 33. PostgreSQL 16 is the default; `ENGINE=mysql` uses MariaDB 10.11. A local mock LLM server stands in for AI providers. `INTEG_NC_IMAGE` selects another Nextcloud image; the nightly run uses 34 and 35.
-- **Lifecycle** (`lifecycle-probe.sh`) runs three scenarios per database:
+- **Lifecycle** (`lifecycle-probe.sh`) runs these scenarios per database:
   - a fresh install
   - an upgrade from the 5.5.1 release with seeded legacy data
   - an upgrade from a bare 5.5.1
+  - an uninstall that keeps the certificates, then a reinstall: no later course gets the number of a kept certificate's course, and the certificate still verifies
   - an upgrade from each recent release in `RECENT_BASES` (default 5.13.0 and 5.14.0) with course videos, document rows, progress and read confirmations, read back through the app's mappers. The upgraded schema must equal the fresh one, and `schema-drift.py` must find no breaking drift. A base that is not older than the working state fails, because Nextcloud runs migrations only on a version change; `PROBE_BUMP_VERSION=<x.y.z>` raises the version in the probe's copy of `info.xml` to test unreleased migrations. `RECENT_TARBALL_DIR=<dir>` reads the tarballs from `<dir>/<v>/learning-<v>.tar.gz` instead of downloading them; the pinned checksums still apply.
 
   The first three scenarios then check the audit hash chain, a real compliance event, a translation round-trip, the AI-settings migration and the member repair step. `LIFECYCLE_NC_IMAGE` selects the Nextcloud image. This probe exists because Nextcloud runs only `changeSchema()` on a first install, never `postSchemaChange()`: data written there is missing on every new installation.

@@ -79,4 +79,20 @@ class NoticeMigrationShapeTest extends TestCase {
         $this->assertStringNotContainsString('postSchemaChange', $code, 'a fresh install runs changeSchema() only');
         $this->assertStringNotContainsString('OCA\\Learning', preg_replace('/^namespace .*$/m', '', $code) ?? '', 'no app class');
     }
+
+    /** Earlier periods: made in changeSchema(), no unique index (a rejoin in the same second must not fail). */
+    public function testTheEarlierPeriodsTableIsGuardedAndItsIndexesAreNew(): void {
+        $file = realpath(__DIR__ . '/../../../lib/Migration/Version012500Date20261224090000.php');
+        $this->assertIsString($file);
+        $code = (string)file_get_contents($file);
+        $this->assertStringContainsString("hasTable('learning_notice_periods')", $code);
+        $this->assertStringNotContainsString('addUniqueIndex', $code);
+        $own = self::indexNames($file);
+        $this->assertSame(['learn_ntcp_crs_usr_idx', 'learn_ntcp_user_idx'], $own);
+        foreach (glob(__DIR__ . '/../../../lib/Migration/Version*.php') ?: [] as $other) {
+            if (realpath($other) !== $file) {
+                $this->assertSame([], array_values(array_intersect($own, self::indexNames($other))), basename($other));
+            }
+        }
+    }
 }

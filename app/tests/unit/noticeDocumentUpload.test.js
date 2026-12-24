@@ -148,6 +148,27 @@ describe('NoticeDocumentUpload', () => {
 		expect(host.querySelector('[data-test="notice-docs-error"]')).toBeNull()
 	})
 
+	it('says that an edit in Files was kept as a version, keeps the form filled and sends it again', async () => {
+		axios.post
+			.mockRejectedValueOnce({ response: { status: 409, data: { error: 'files_edit_registered', version_no: 3 } } })
+			.mockResolvedValueOnce({ data: { document_id: 7 } })
+		const { host, changed } = await mount({ published_at: 1, active_assignees: 3, deadline_days: 10, documents: [doc] })
+		host.querySelector('[data-test="notice-new-version-7"]').click()
+		await nextTick()
+		pick(host.querySelector('[data-test="notice-version-file-7"]'), new File(['%PDF-1.7'], 'a.pdf'))
+		await nextTick()
+		const form = () => host.querySelector('[data-test="notice-version-form-7"]')
+		form().dispatchEvent(new Event('submit'))
+		await vi.waitFor(() => expect(host.querySelector('[data-test="notice-docs-error"]')).not.toBeNull())
+		expect(host.querySelector('[data-test="notice-docs-error"]').textContent).toContain('als Version 3 gespeichert')
+		expect(changed, 'the new version shows').toHaveLength(1)
+
+		form().dispatchEvent(new Event('submit'))
+		await vi.waitFor(() => expect(changed).toHaveLength(2))
+		expect(axios.post.mock.calls[1][1].get('file').name).toBe('a.pdf')
+		expect(form()).toBeNull()
+	})
+
 	it('a refused reconfirm after an edit in Files says so in words', async () => {
 		axios.post
 			.mockRejectedValueOnce({ response: { status: 409, data: { error: 'identical', version_no: 2 } } })

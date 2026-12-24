@@ -4550,6 +4550,11 @@
         "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben.": "没有课程，课程讲师就无法再撤销证书。该课程已归档，可以保持现状。",
         "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._": [
             "无法删除此课程：其中有 %n 份证书仍然有效。"
-        ]
+        ],
+        "Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll.": "未上传：该文档已直接在“文件”中被修改。此修改现已保存为版本 {n}。如果要用你的文件替换该版本，请再次上传。",
+        "Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang.": "已分配但尚无访问权限：{n}。每次同步都会重试；期限从获得访问权限时才开始。",
+        "noch ohne Zugang": "尚无访问权限",
+        "Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten.": "无法创建你的数据导出，因为未能读取全部数据。",
+        "Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration.": "未创建任何文件。请稍后重试。如果错误仍然存在，请联系管理员。"
     }
 }

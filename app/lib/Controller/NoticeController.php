@@ -161,7 +161,7 @@ class NoticeController extends Controller {
      * 201: the document with its new version
      * 400: invalid_reason, note_too_long, no_file, upload_failed, type_mismatch, invalid_pdf, empty_file
      * 404: not_found (also a document of another course)
-     * 409: identical (same bytes as the current version: offer reason=reconfirm), file_changed (reconfirm while the file holds other bytes than the latest version), file_missing, version_conflict, busy
+     * 409: identical (same bytes as the current version: offer reason=reconfirm), files_edit_registered (the document was edited in Files: nothing uploaded, the edit is now version_no; send again to replace it), file_changed (reconfirm while the file holds other bytes than the latest version), file_missing, version_conflict, busy
      * 413: too_large (with max_mb)
      */
     #[NoAdminRequired]

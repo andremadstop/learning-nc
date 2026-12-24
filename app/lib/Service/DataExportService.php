@@ -7,6 +7,7 @@ use OCA\Learning\Db\AiChatMemory;
 use OCA\Learning\Db\AiChatMemoryMapper;
 use OCA\Learning\Db\Certificate;
 use OCA\Learning\Db\CertificateMapper;
+use OCA\Learning\Db\DbErrors;
 use OCA\Learning\Db\UserTelos;
 use OCA\Learning\Db\UserTelosMapper;
 use OCA\Learning\Service\Llm\ConsentService;
@@ -43,18 +44,25 @@ class DataExportService {
     }
 
     /**
+     * Everything or nothing: a read that fails throws, so that no block looks empty that is not.
+     *
      * @return array<string, mixed>
+     * @throws \Throwable a table could not be read
      */
     public function exportForUser(string $userId): array {
         $telos = $this->userTelosMapper->findByUserIdOrNull($userId);
-        $xp = $this->xpService->calculateXp($userId);
-        $streak = $this->streakService->getStreak($userId);
+        // The stored values: the gamification switch hides them in the interface, not here.
+        $xp = $this->xpService->storedXp($userId);
+        $noticeAssignments = $this->exportRows('learning_notice_assign',
+            ['course_id', 'direct', 'first_assigned_at', 'assigned_at', 'left_at', 'left_reason'], $userId, 'first_assigned_at');
 
         return [
             'user_stats' => [
                 'xp' => (int)($xp['total_xp'] ?? 0),
                 'level' => (int)($xp['level'] ?? 1),
-                'streak' => (int)($streak['current_streak'] ?? 0),
+                'streak' => $this->streakService->storedStreak($userId),
+                // last update of the stored xp and level; null: not known, or added up just now
+                'stored_at' => $xp['stored_at'] ?? null,
             ],
             'telos_profile' => [
                 'help_offer' => $telos ? $telos->getHelpOfferList() : [],
@@ -76,7 +84,7 @@ class DataExportService {
                 $this->chatMemoryMapper->findAllByUser($userId)
             ),
             'badges' => array_values(array_filter(
-                $this->badgeService->getUserBadges($userId),
+                $this->badgeService->storedBadges($userId),
                 static fn(array $badge): bool => ($badge['earned'] ?? false) === true
             )),
             'leitner_items' => $this->exportLeitnerItems($userId),
@@ -91,9 +99,10 @@ class DataExportService {
             'document_opens' => $this->exportDocumentOpens($userId),
             // GitHub #75/#86: each "Confirm I have read this" the user gave (append-only, version of the file).
             'document_confirmations' => $this->exportDocumentConfirmations($userId),
-            // Notices: the user's own assignment periods, deadlines per round and reminder slots.
-            'notice_assignments' => $this->exportRows('learning_notice_assign',
-                ['course_id', 'direct', 'first_assigned_at', 'assigned_at', 'left_at', 'left_reason'], $userId, 'first_assigned_at'),
+            // Notices: the user's own assignments, every assignment period, deadlines per round
+            // and reminder slots.
+            'notice_assignments' => $noticeAssignments,
+            'notice_periods' => $this->exportNoticePeriods($userId, $noticeAssignments),
             'notice_deadlines' => $this->exportRows('learning_notice_dues',
                 ['course_id', 'document_id', 'version_no', 'period_start', 'starts_at', 'due_at', 'deadline_days', 'timezone'], $userId, 'due_at'),
             'notice_reminders' => $this->exportRows('learning_notice_reminders',
@@ -385,7 +394,7 @@ class DataExportService {
                 ];
             }, $rows);
         } catch (\Throwable $e) {
-            return [];
+            return self::emptyIfTableIsMissing($e);
         }
     }
 
@@ -424,7 +433,7 @@ class DataExportService {
                 ];
             }, $rows);
         } catch (\Throwable $e) {
-            return [];
+            return self::emptyIfTableIsMissing($e);
         }
     }
 
@@ -455,7 +464,7 @@ class DataExportService {
                 ] + self::noticeVersionOf($row);
             }, $rows);
         } catch (\Throwable $e) {
-            return [];
+            return self::emptyIfTableIsMissing($e);
         }
     }
 
@@ -499,8 +508,59 @@ class DataExportService {
                 ] + self::noticeVersionOf($row);
             }, $rows);
         } catch (\Throwable $e) {
+            return self::emptyIfTableIsMissing($e);
+        }
+    }
+
+    /**
+     * A table that is not there on an old schema holds no data of the user; every other error is
+     * a failed read and ends the export.
+     *
+     * @return array{}
+     */
+    private static function emptyIfTableIsMissing(\Throwable $e): array {
+        if (DbErrors::isMissingTable($e)) {
             return [];
         }
+        throw $e;
+    }
+
+    /**
+     * Every assignment period, newest first: the current or last one from the ledger, the ones
+     * before a rejoin from learning_notice_periods. status: open, closed, or end_unknown for a
+     * period an older version overwrote without a trace of its end.
+     *
+     * @param list<array<string, int|string|bool|null>> $assignments the ledger rows, read before the earlier periods
+     * @return list<array{course_id: int, started_at: int, ended_at: ?int, reason: ?string, status: string}>
+     */
+    private function exportNoticePeriods(string $userId, array $assignments): array {
+        $periods = [];
+        foreach ($assignments as $row) {
+            $periods[] = self::noticePeriod((int)$row['course_id'], (int)$row['assigned_at'], $row, 'open');
+        }
+        foreach ($this->exportRows('learning_notice_periods', ['course_id', 'started_at', 'left_at', 'left_reason'], $userId, 'started_at') as $row) {
+            $period = self::noticePeriod((int)$row['course_id'], (int)$row['started_at'], $row, 'end_unknown');
+            // reopened between the two reads: the ledger row above still shows the same period
+            if (!in_array($period, $periods, true)) {
+                $periods[] = $period;
+            }
+        }
+        usort($periods, static fn (array $a, array $b): int => $b['started_at'] <=> $a['started_at']);
+        return $periods;
+    }
+
+    /**
+     * @param array<string, int|string|bool|null> $row left_at and left_reason
+     * @return array{course_id: int, started_at: int, ended_at: ?int, reason: ?string, status: string}
+     */
+    private static function noticePeriod(int $courseId, int $startedAt, array $row, string $withoutEnd): array {
+        return [
+            'course_id' => $courseId,
+            'started_at' => $startedAt,
+            'ended_at' => $row['left_at'] === null ? null : (int)$row['left_at'],
+            'reason' => $row['left_reason'] === null ? null : (string)$row['left_reason'],
+            'status' => $row['left_at'] === null ? $withoutEnd : 'closed',
+        ];
     }
 
     /**
@@ -543,7 +603,7 @@ class DataExportService {
             }
             return $out;
         } catch (\Throwable $e) {
-            return [];
+            return self::emptyIfTableIsMissing($e);
         }
     }
 

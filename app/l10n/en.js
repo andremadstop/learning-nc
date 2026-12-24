@@ -4505,5 +4505,10 @@ OC.L10N.register(
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren." : "Without the course, its instructors could no longer withdraw a certificate. You can archive the course instead.",
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben." : "Without the course, its instructors could no longer withdraw a certificate. The course is archived and can stay that way.",
     "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._" : ["This course cannot be deleted: %n certificate from it is still valid.", "This course cannot be deleted: %n certificates from it are still valid."],
+    "Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll." : "Not uploaded: the document was changed directly in Files. That change is now saved as version {n}. Upload your file again if it should replace that version.",
+    "Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang." : "Assigned, but still without access: {n}. Every sync tries again; the deadline starts only with the access.",
+    "noch ohne Zugang" : "still without access",
+    "Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten." : "Your data export could not be created because not all data could be read.",
+    "Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration." : "No file was created. Please try again later. If the error persists, contact your administrator.",
 },
 "nplurals=2; plural=(n != 1);");

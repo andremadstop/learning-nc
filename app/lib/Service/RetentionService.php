@@ -148,6 +148,7 @@ class RetentionService {
 
         // 5. Notices: a ledger row whose period ended before the cutoff goes, with the person's
         //    deadlines and reminder slots of that notice. An open period stays whatever its age.
+        //    An earlier period of someone who came back ages out by its own end.
         $this->deleteAgedNoticeRows($cutoff);
 
         if ($erased > 0) {
@@ -192,6 +193,17 @@ class RetentionService {
                     throw $e;
                 }
             }
+
+            foreach ($this->agedEarlierPeriods($cutoff) as $row) {
+                $this->db->beginTransaction();
+                try {
+                    $this->deleteAgedEarlierPeriod($row);
+                    $this->db->commit();
+                } catch (\Throwable $e) {
+                    $this->db->rollBack();
+                    throw $e;
+                }
+            }
         } catch (\Throwable $e) {
             $this->logger->warning('anonymizeExpired: aged notice rows not removed, retrying next run: {msg}', ['msg' => $e->getMessage()]);
         }
@@ -219,5 +231,84 @@ class RetentionService {
                 ->andWhere($del->expr()->lt($timeColumn, $del->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT)));
             $del->executeStatement();
         }
+        // The earlier periods ended before this one, so they are aged too.
+        $del = $this->db->getQueryBuilder();
+        $del->delete('learning_notice_periods')
+            ->where($del->expr()->eq('course_id', $del->createNamedParameter((int)$row['course_id'], IQueryBuilder::PARAM_INT)))
+            ->andWhere($del->expr()->eq('user_id', $del->createNamedParameter((string)$row['user_id'])));
+        $del->executeStatement();
+    }
+
+    /**
+     * Earlier periods (learning_notice_periods) that ended before the cutoff. Where the end is
+     * not known, the start of the next period is the latest moment it can have been.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function agedEarlierPeriods(int $cutoff): array {
+        $qb = $this->db->getQueryBuilder();
+        $before = $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT);
+        $qb->select('id', 'course_id', 'user_id', 'started_at', 'next_start_at')
+            ->from('learning_notice_periods')
+            ->where($qb->expr()->orX(
+                $qb->expr()->lt('left_at', $before),
+                $qb->expr()->andX($qb->expr()->isNull('left_at'), $qb->expr()->lt('next_start_at', $before))
+            ))
+            ->orderBy('id', 'ASC')
+            ->setMaxResults(self::NOTICE_BATCH);
+        $result = $qb->executeQuery();
+        $rows = $result->fetchAll();
+        $result->closeCursor();
+        return $rows;
+    }
+
+    /**
+     * Deletes one aged earlier period with its rounds and their reminders, and takes its start off
+     * the ledger row (first_assigned_at becomes the oldest start still kept).
+     *
+     * @param array<string, mixed> $row
+     */
+    private function deleteAgedEarlierPeriod(array $row): void {
+        $courseId = (int)$row['course_id'];
+        $userId = (string)$row['user_id'];
+        $ofPerson = static fn (IQueryBuilder $qb) => $qb->expr()->andX(
+            $qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)),
+            $qb->expr()->eq('user_id', $qb->createNamedParameter($userId))
+        );
+
+        $del = $this->db->getQueryBuilder();
+        $del->delete('learning_notice_periods')
+            ->where($del->expr()->eq('id', $del->createNamedParameter((int)$row['id'], IQueryBuilder::PARAM_INT)));
+        $del->executeStatement();
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('id')->from('learning_notice_dues')
+            ->where($ofPerson($qb))
+            ->andWhere($qb->expr()->gte('period_start', $qb->createNamedParameter((int)$row['started_at'], IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->lt('period_start', $qb->createNamedParameter((int)$row['next_start_at'], IQueryBuilder::PARAM_INT)));
+        $result = $qb->executeQuery();
+        $dueIds = array_map(static fn (array $due): int => (int)$due['id'], $result->fetchAll());
+        $result->closeCursor();
+        foreach (array_chunk($dueIds, 500) as $chunk) {
+            foreach (['learning_notice_reminders' => 'due_id', 'learning_notice_dues' => 'id'] as $table => $column) {
+                $del = $this->db->getQueryBuilder();
+                $del->delete($table)
+                    ->where($del->expr()->in($column, $del->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+                $del->executeStatement();
+            }
+        }
+
+        $qb = $this->db->getQueryBuilder();
+        $qb->select($qb->func()->min('started_at'))->from('learning_notice_periods')->where($ofPerson($qb));
+        $result = $qb->executeQuery();
+        $oldest = $result->fetchOne();
+        $result->closeCursor();
+        $up = $this->db->getQueryBuilder();
+        $up->update('learning_notice_assign')
+            ->set('first_assigned_at', $oldest === null || $oldest === false
+                ? $up->createFunction($up->getColumnName('assigned_at'))
+                : $up->createNamedParameter((int)$oldest, IQueryBuilder::PARAM_INT))
+            ->where($ofPerson($up));
+        $up->executeStatement();
     }
 }

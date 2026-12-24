@@ -257,7 +257,8 @@ class DataMobilityService {
      * and every choice row is padded to its width, so both importers take the number from the
      * "correct" column. Without it "Q,a,b,1,2" was ambiguous, and a numeric explanation came back
      * as an extra answer. The importers drop the empty padding answers. Open questions keep their
-     * three-field form (question, model answer, "open").
+     * three-field form (question, model answer, "open"). A question without a marked correct answer
+     * has an empty "correct" column; the importers refuse that row.
      */
     public function exportPoolCsv(int $poolId): string {
         $pool = $this->poolMapper->findById($poolId);
@@ -298,7 +299,8 @@ class DataMobilityService {
                     }
                 }
                 $fields = array_pad($fields, $answerColumns + 1, '');
-                $fields[] = (string)($correctIndex ?? 1);
+                // No answer marked: the column stays empty, a solution is never made up.
+                $fields[] = (string)($correctIndex ?? '');
                 $fields[] = (string)($question->getExplanation() ?? '');
                 $lines[] = CsvFormulaGuard::line($fields);
             }

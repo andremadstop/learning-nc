@@ -446,33 +446,28 @@ class TrainingService {
         $suppressAnswerMetadata = (($session['mode'] ?? 'training') === 'exam')
             || ($userId !== '' && $this->hasActiveExamOnPool($poolId, $userId));
         $questionIds = $this->getSessionQuestionIds($session);
-        $byId = [];
-        $poolPositions = []; // id => 0-based index within its own pool
-        if ($this->isPracticeSession($session)) {
-            // A practice exam spans every pool of its course; pool_id only names one of them.
-            // Loading by pool_id would silently drop every question from the other pools.
-            $involvedPools = [];
-            foreach ($this->questionMapper->findByIds($questionIds) as $q) {
-                $involvedPools[(int)$q->getPoolId()] = true;
-            }
-            foreach (array_keys($involvedPools) as $involvedPoolId) {
-                $index = 0;
-                foreach ($this->questionMapper->findByPoolId($involvedPoolId) as $q) {
-                    $byId[(int)$q->getId()] = $q;
-                    $poolPositions[(int)$q->getId()] = $index++;
-                }
-            }
-        } else {
-            foreach ($this->questionMapper->findByPoolId($poolId) as $q) {
-                $byId[(int)$q->getId()] = $q;
-            }
-            // Compute 1-based pool position (preserves pool order: chapter_order, created_at, id)
-            $poolPositions = array_flip(array_keys($byId));
-        }
-
-        if (empty($questionIds)) {
-            $questionIds = array_keys($byId);
+        if ($questionIds === [] && !$this->isPracticeSession($session)) {
+            // Sessions from before the stored question list: the whole pool by id
+            $questionIds = $this->questionMapper->findIdsInPoolOrder($poolId);
             sort($questionIds);
+        }
+        // Full rows only for the session's questions; of the rest of the pool only the ids are
+        // read, for the position (a pool may hold thousands of questions).
+        $byId = [];
+        $involvedPools = [];
+        foreach ($this->questionMapper->findByIds($questionIds) as $q) {
+            $questionPoolId = (int)$q->getPoolId();
+            // A practice exam spans every pool of its course; pool_id only names one of them.
+            // Any other session shows questions of its own pool only.
+            if ($questionPoolId !== $poolId && !$this->isPracticeSession($session)) {
+                continue;
+            }
+            $byId[(int)$q->getId()] = $q;
+            $involvedPools[$questionPoolId] = true;
+        }
+        $poolPositions = []; // id => 0-based index within its own pool (chapter_order, created_at, id)
+        foreach (array_keys($involvedPools) as $involvedPoolId) {
+            $poolPositions += array_flip($this->questionMapper->findIdsInPoolOrder($involvedPoolId));
         }
 
         // One grouped query for every answer of the session (audit #210): a 90-question exam cost
@@ -944,12 +939,12 @@ class TrainingService {
         if ($courseId !== null) {
             $context = $this->courseService->resolveCoursePoolContext($courseId, $poolId, $userId);
             $questionIds = $context['question_ids'];
-            $questions = $this->questionMapper->findByIds($questionIds);
+            $questions = $this->questionMapper->findDrawCandidatesByIds($questionIds);
             if ($mode === 'exam') {
                 $examScope = $context['exam_scope'] ?? null;
             }
         } else {
-            $questions = $this->questionMapper->findByPoolId($poolId);
+            $questions = $this->questionMapper->findDrawCandidatesByPoolId($poolId);
         }
         $configuredQuestions = $examScope['questions'] ?? null;
         $configuredMinutes = $examScope['minutes'] ?? null;
@@ -1161,7 +1156,7 @@ class TrainingService {
 
         $this->enforcePracticeStartPolicy($courseId, $userId);
 
-        $questions = $context['question_ids'] === [] ? [] : $this->questionMapper->findByIds($context['question_ids']);
+        $questions = $context['question_ids'] === [] ? [] : $this->questionMapper->findDrawCandidatesByIds($context['question_ids']);
         if ($questions === []) {
             throw new \Exception('No questions in this course');
         }
@@ -1231,7 +1226,7 @@ class TrainingService {
         $this->enforcePracticeStartPolicy($courseId, $userId);
 
         $questionIds = array_values(array_map('intval', $context['question_ids'] ?? []));
-        $questions = $questionIds === [] ? [] : $this->questionMapper->findByIds($questionIds);
+        $questions = $questionIds === [] ? [] : $this->questionMapper->findDrawCandidatesByIds($questionIds);
         if ($questions === []) {
             throw new \Exception('No questions in this pool');
         }
@@ -1244,7 +1239,7 @@ class TrainingService {
      * can never drift apart. $examKind tells them apart for the resume.
      *
      * @param \OCA\Learning\Db\Course $course
-     * @param list<\OCA\Learning\Db\Question> $questions the eligible questions, not empty
+     * @param list<\OCA\Learning\Db\Question> $questions the eligible questions (draw candidates), not empty
      * @param self::EXAM_KIND_PRACTICE|self::EXAM_KIND_POOL_PRACTICE $examKind
      */
     private function createPracticeSession(\OCA\Learning\Db\Course $course, int $courseId, string $userId, array $questions, ?string $contentLanguage, string $examKind): array {

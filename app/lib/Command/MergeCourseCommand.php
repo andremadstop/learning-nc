@@ -7,6 +7,7 @@ use OCA\Learning\Service\CourseMergeService;
 use OCA\Learning\Service\ForbiddenException;
 use OCP\AppFramework\Db\DoesNotExistException;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
@@ -118,6 +119,14 @@ class MergeCourseCommand extends Command {
         }
         if (isset($report['question_mappings_count'])) {
             $output->writeln($prefix . 'Question mappings: ' . $report['question_mappings_count']);
+        }
+        if (!empty($report['ambiguous_questions']) && is_array($report['ambiguous_questions'])) {
+            $output->writeln($prefix . 'Ambiguous questions: ' . count($report['ambiguous_questions']) . ' (several matches or a different picture; their progress is not copied)');
+            foreach ($report['ambiguous_questions'] as $question) {
+                $text = (string)preg_replace('/\s+/u', ' ', $question['text']);
+                $output->writeln($prefix . '  question ' . $question['source_question_id'] . ' -> ' . implode(', ', $question['target_question_ids'])
+                    . ': ' . OutputFormatter::escape(mb_strimwidth($text, 0, 80, '...')));
+            }
         }
         if (isset($report['snapshot_id'])) {
             $output->writeln($prefix . 'Snapshot ID:     ' . $report['snapshot_id']);

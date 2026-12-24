@@ -31,6 +31,8 @@ export function noticeErrorText(error) {
 		return t('learning', 'Die Datei fehlt in Dateien. Lade sie als neue Version wieder hoch.')
 	case 'file_changed':
 		return t('learning', 'Die Datei wurde in Dateien geändert. Lade die gültige Fassung als neue Version hoch.')
+	case 'files_edit_registered':
+		return t('learning', 'Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll.', { n: data.version_no ?? '?' })
 	case 'busy':
 		return t('learning', 'Gerade wird dieser Aushang an anderer Stelle geändert. Bitte versuche es gleich noch einmal.')
 	case 'version_conflict':

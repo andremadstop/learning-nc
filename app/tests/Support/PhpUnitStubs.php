@@ -257,6 +257,9 @@ namespace OCP {
             // Signature copied from NC 33's lib/public/IConfig.php (GitHub #87).
             public function deleteUserValue(string $userId, string $appName, string $key);
 
+            // Weekly note: who already has this week's note (NC 33 lib/public/IConfig.php).
+            public function getUserValueForUsers($appName, $key, $userIds);
+
             /**
              * @return string[]
              */
@@ -610,6 +613,7 @@ namespace OCP\BackgroundJob {
             public function __construct(\OCP\AppFramework\Utility\ITimeFactory $time) {}
             public function setInterval(int $seconds): void { $this->interval = $seconds; }
             public function getInterval(): int { return $this->interval; }
+            public function setAllowParallelRuns(bool $allow): void {}
             abstract protected function run(mixed $argument): void;
         }
     }

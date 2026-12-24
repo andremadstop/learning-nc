@@ -107,6 +107,7 @@ class UninstallCommand extends Command {
         'learning_notice_assign',
         'learning_notice_dues',
         'learning_notice_groups',
+        'learning_notice_periods',
         'learning_notice_reminders',
         'learning_notice_versions',
         'learning_notices',

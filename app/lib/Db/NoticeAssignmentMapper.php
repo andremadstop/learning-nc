@@ -32,6 +32,26 @@ class NoticeAssignmentMapper extends QBMapper {
         return $this->findEntity($qb);
     }
 
+    /**
+     * Keeps the ended period of a ledger row that is about to be reopened: the row holds the
+     * current or last period only, learning_notice_periods the ones before it (append-only).
+     * Call it in the transaction that reopens the row, before the row is changed.
+     *
+     * @param int $nextStartAt start of the period that follows
+     */
+    public function keepEndedPeriod(NoticeAssignment $row, int $nextStartAt): void {
+        $reason = $row->getLeftReason();
+        $qb = $this->db->getQueryBuilder();
+        $qb->insert('learning_notice_periods')->values([
+            'course_id' => $qb->createNamedParameter($row->getCourseId(), IQueryBuilder::PARAM_INT),
+            'user_id' => $qb->createNamedParameter($row->getUserId()),
+            'started_at' => $qb->createNamedParameter($row->getAssignedAt(), IQueryBuilder::PARAM_INT),
+            'left_at' => $qb->createNamedParameter($row->getLeftAt(), IQueryBuilder::PARAM_INT),
+            'left_reason' => $qb->createNamedParameter($reason, $reason === null ? IQueryBuilder::PARAM_NULL : IQueryBuilder::PARAM_STR),
+            'next_start_at' => $qb->createNamedParameter($nextStartAt, IQueryBuilder::PARAM_INT),
+        ])->executeStatement();
+    }
+
     /** How many people are assigned now (open periods, left_at NULL). */
     public function countActive(int $courseId): int {
         $qb = $this->db->getQueryBuilder();

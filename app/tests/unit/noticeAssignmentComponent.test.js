@@ -66,6 +66,19 @@ describe('NoticeAssignment', () => {
 		expect(q('notice-assignees-left').textContent).toContain('Ausgeschieden (1)')
 	})
 
+	it('marks who still has no access until a sync gave it', async () => {
+		const waiting = { ...LIST, assignees: [{ ...LIST.assignees[0], access_pending: true }, LIST.assignees[1]] }
+		api.fetchNoticeAssignees.mockResolvedValue(waiting)
+		api.syncNotice.mockResolvedValue({ result: { opened: 0, closed: 0, versions: 0 }, assignees: LIST })
+		const q = await mount()
+		expect(q('notice-pending-access').textContent).toContain('noch ohne Zugang: 1')
+		expect(q('notice-assignee-pending-r1')).not.toBeNull()
+		q('notice-sync-now').click()
+		await flush()
+		expect(q('notice-pending-access')).toBeNull()
+		expect(q('notice-assignee-pending-r1')).toBeNull()
+	})
+
 	it('assigns the picked account ids and reports what happened', async () => {
 		api.fetchNoticeAssignees.mockResolvedValue({ ...LIST, assignees: [] })
 		api.addNoticeAssignees.mockResolvedValue({ result: { added: ['lea'], already: [], instructors: ['boss'], not_found: [] }, assignees: LIST })

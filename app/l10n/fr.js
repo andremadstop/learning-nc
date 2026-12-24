@@ -4505,5 +4505,10 @@ OC.L10N.register(
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Du kannst den Kurs stattdessen archivieren." : "Sans le cours, ses formateurs ne pourraient plus révoquer de certificat. Tu peux archiver le cours à la place.",
     "Ohne den Kurs könnte die Kursleitung kein Zertifikat mehr widerrufen. Der Kurs ist archiviert und kann so bleiben." : "Sans le cours, ses formateurs ne pourraient plus révoquer de certificat. Le cours est archivé et peut le rester.",
     "_Dieser Kurs kann nicht gelöscht werden: %n Zertifikat daraus ist noch gültig._::_Dieser Kurs kann nicht gelöscht werden: %n Zertifikate daraus sind noch gültig._" : ["Ce cours ne peut pas être supprimé : %n certificat qui en est issu est encore valable.", "Ce cours ne peut pas être supprimé : %n certificats qui en sont issus sont encore valables."],
+    "Nicht hochgeladen: Das Dokument wurde direkt in Dateien geändert. Diese Änderung ist jetzt als Version {n} gespeichert. Lade deine Datei noch einmal hoch, wenn sie diese Version ersetzen soll." : "Fichier non téléversé : le document a été modifié directement dans Fichiers. Cette modification est maintenant enregistrée comme version {n}. Téléversez à nouveau votre fichier s’il doit remplacer cette version.",
+    "Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang." : "Personnes assignées, mais encore sans accès : {n}. Chaque synchronisation réessaie ; le délai ne commence qu’avec l’accès.",
+    "noch ohne Zugang" : "encore sans accès",
+    "Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten." : "Ton export de données n’a pas pu être créé, car toutes les données n’ont pas pu être lues.",
+    "Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration." : "Aucun fichier n’a été créé. Réessaie plus tard. Si l’erreur persiste, contacte l’administration.",
 },
 "nplurals=2; plural=(n > 1);");

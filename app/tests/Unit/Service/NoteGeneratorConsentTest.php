@@ -133,6 +133,18 @@ class NoteGeneratorConsentTest extends TestCase {
             $this->createMock(IConfig::class), $this->createMock(LoggerInterface::class)))->generateWeeklyPlan('alice');
     }
 
+    /** The plan is a checklist: a new one must not wipe the boxes the learner ticked. */
+    public function testANewLernplanKeepsTheOneTheLearnerChanged(): void {
+        $this->gemini->method('begin')->willReturn(self::session(LlmPurpose::Lernplan));
+        $this->gemini->method('generateNote')->willReturn('- [ ] Montag: neu');
+        $files = $this->createMock(LernbotFileService::class);
+        $files->expects($this->once())->method('writeNote')
+            ->with('alice', '', 'Lernplan.md', '- [ ] Montag: neu', $this->anything(), true);
+
+        (new LernplanService($this->gemini, $files, $this->profile,
+            $this->createMock(IConfig::class), $this->createMock(LoggerInterface::class)))->generateWeeklyPlan('alice');
+    }
+
     public function testTheLernplanWithoutConsentReadsNothing(): void {
         $this->gemini->method('begin')->willThrowException(new LlmConsentException());
         $this->profile->expects($this->never())->method($this->anything());

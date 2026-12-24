@@ -204,9 +204,10 @@ class ImportController extends Controller {
     }
 
     /**
-     * One delimiter's reading: header, the header's columns, the data records, how many import.
+     * One delimiter's reading: header, the header's columns, the data records, how many import, and
+     * how many records are as wide as a header that names the correct column.
      *
-     * @return array{header: list<string>|null, columns: array{width: int, correct: int}|null, records: list<list<string>>, importable: int}
+     * @return array{header: list<string>|null, columns: array{width: int, correct: int}|null, records: list<list<string>>, importable: int, fitsHeader: int}
      */
     private static function csvReading(string $text, string $delimiter): array {
         $all = self::csvRecords($text, $delimiter, self::CSV_MAX_RECORDS);
@@ -214,26 +215,39 @@ class ImportController extends Controller {
         $columns = $header === null ? null : self::csvColumns($header);
         $records = $header === null ? $all : array_slice($all, 1);
         $importable = 0;
+        $fitsHeader = 0;
         foreach ($records as $record) {
+            if ($columns !== null && count($record) === $columns['width']) {
+                $fitsHeader++;
+            }
             if (!isset(self::csvRecord($record, $columns)['error'])) {
                 $importable++;
             }
         }
-        return ['header' => $header, 'columns' => $columns, 'records' => $records, 'importable' => $importable];
+        return ['header' => $header, 'columns' => $columns, 'records' => $records, 'importable' => $importable, 'fitsHeader' => $fitsHeader];
     }
 
     /**
-     * Read CSV with semicolon or comma, whichever reads more records as questions. Only when both
+     * Read CSV with semicolon or comma. A header that names the correct column decides, when at
+     * least as many records have its width as the other delimiter reads as questions: questions without a marked answer import under neither, and an explanation
+     * "a; b; c; 1" must not become a question of its own. Otherwise whichever reads more records as
+     * questions. Only when both
      * read the same number (also none) the old rule decides: the delimiter that splits the first
      * data record into more fields, a tie means comma. The first ';' no longer decides on its own:
      * an export writes "cd;ls;pwd" unquoted, and that file must stay a comma file (GitHub #65).
      * Each delimiter reads at most CSV_MAX_RECORDS records: more is refused anyway (importCsv()).
      *
-     * @return array{header: list<string>|null, columns: array{width: int, correct: int}|null, records: list<list<string>>, importable: int}
+     * @return array{header: list<string>|null, columns: array{width: int, correct: int}|null, records: list<list<string>>, importable: int, fitsHeader: int}
      */
     private static function readCsv(string $text): array {
         $comma = self::csvReading($text, ',');
         $semicolon = self::csvReading($text, ';');
+        if ($semicolon['fitsHeader'] === 0 && $comma['fitsHeader'] > 0 && $comma['fitsHeader'] >= $semicolon['importable']) {
+            return $comma;
+        }
+        if ($comma['fitsHeader'] === 0 && $semicolon['fitsHeader'] > 0 && $semicolon['fitsHeader'] >= $comma['importable']) {
+            return $semicolon;
+        }
         if ($comma['importable'] !== $semicolon['importable']) {
             return $comma['importable'] > $semicolon['importable'] ? $comma : $semicolon;
         }
@@ -249,7 +263,8 @@ class ImportController extends Controller {
      * Answers (trimmed, empty ones dropped), correct index and explanation of a multiple-choice record.
      *
      *  1. With a header that names the correct column, and a record as wide as the header: the
-     *     number in that column, when it is one (GitHub #65).
+     *     number in that column, when it is one (GitHub #65). An empty column means that no
+     *     answer is marked: no other field is read as the solution.
      *  2. Otherwise the reading of every version before 5.18.0 (csvChoiceAsBefore()), when it
      *     imports: the last field as the number, so "Q,1,3,2,3" is answers 1,3,2 with number 3.
      *     When "answers, number, explanation" would import too (answers 1,3, number 2,
@@ -267,6 +282,9 @@ class ImportController extends Controller {
     private static function csvChoice(array $fields, ?array $columns): array {
         if ($columns !== null && count($fields) === $columns['width']) {
             $c = $columns['correct'];
+            if (trim($fields[$c]) === '') {
+                return ['answers' => self::cleanAnswers(array_slice($fields, 1, $c - 1)), 'correctIndex' => null, 'explanation' => null];
+            }
             if (self::isCorrectNumber(trim($fields[$c]), $c - 1)) {
                 return [
                     'answers' => self::cleanAnswers(array_slice($fields, 1, $c - 1)),

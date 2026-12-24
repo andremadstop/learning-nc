@@ -189,6 +189,7 @@ class RetentionServiceTest extends TestCase {
             new \OCA\Learning\Tests\Support\FakeQueryBuilder(null, 1), // lea: ledger row deleted
             new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
             new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
+            new \OCA\Learning\Tests\Support\FakeQueryBuilder(),
             new \OCA\Learning\Tests\Support\FakeQueryBuilder(null, 0), // max: assigned again, nothing deleted
         ]);
 
@@ -201,7 +202,7 @@ class RetentionServiceTest extends TestCase {
 
         $notice = array_values(array_filter($fakeDb->issuedBuilders, static fn ($qb): bool => $qb->operation === 'delete' && str_starts_with((string)$qb->table, 'learning_notice')));
         $this->assertSame(
-            ['learning_notice_assign', 'learning_notice_reminders', 'learning_notice_dues', 'learning_notice_assign'],
+            ['learning_notice_assign', 'learning_notice_reminders', 'learning_notice_dues', 'learning_notice_periods', 'learning_notice_assign'],
             array_map(static fn ($qb) => $qb->table, $notice),
             'max was assigned again: no rounds or reminders of his are deleted',
         );

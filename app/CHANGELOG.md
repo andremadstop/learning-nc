@@ -4,16 +4,73 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+> **Administrators:** one migration, a new table `learning_notice_periods`.
+
 ### Added
 - **Report of a notice: tick several statuses.** The status filter is a list of checkboxes, so two
   clicks hide, for example, disabled accounts and everyone who confirmed on time. CSV and PDF follow
   the same selection. A person is listed with all their documents as soon as one of them matches.
+- **A notice shows who is assigned but still has no access,** as a number in the notice and by name in
+  the assignment list. Every sync tries again.
 
 ### Changed
 - **Report of a notice: the status badge says what the filter says.** People with a disabled account
   show "Account disabled" and people who left show "Left", instead of "Open" or "Overdue". The date
   of an earlier confirmation stays. CSV and PDF keep the state of the document itself, next to the note
   that the account is disabled or the day the person left.
+- **The course summary counts only what belongs to the course.** An attempt taken in another course that
+  shares a question pool no longer counts in the sessions, accuracy and trouble spots of this course,
+  nor in the class summary CSV. Practice without a course still counts.
+- **The retention period counts for each assignment period of a notice from its own end.** Until now an
+  old period stayed as long as the person was assigned again. It now goes with its due dates and
+  reminders, and the current period stays.
+- **`occ learning:merge-course` copies learning progress only between questions that are really the
+  same:** text, type, scenario, answers and solution. It used to compare the text alone. Questions with
+  several matches or with a picture that cannot be compared are listed in the dry run and left out.
+- `occ learning:notices:verify` accepts a round that starts later than the publication, if it starts at
+  the moment it was created (access set up afterwards).
+- **The class summary CSV of a large course loads faster.** The number of database queries no longer
+  grows with every learner.
+- **Exams and training start with less load on large pools.** Every start read all questions of the pool
+  in full, twice. Now only the drawn questions are read in full; how questions are drawn has not
+  changed.
+
+### Fixed
+- **The deadline of a notice starts only when the person can open it.** If access could not be set up
+  while publishing, the days without it no longer count, and a new version starts no deadline for
+  someone who still waits. Deadlines already running stay as they are.
+- **An upload no longer overwrites a change made to the document in Files.** Learning first saves that
+  change as a version of its own and says so; uploading again replaces it. If that upload fails, the
+  changed file comes back, not an older version. An upload that stops half-way no longer leaves half a
+  document behind.
+- **Your own data export lists every assignment period of a notice.** If someone left a notice and came
+  back, the end and the reason of the earlier period were lost. The export now has a block
+  `notice_periods` with start, end, reason and status of each period. Earlier periods are taken over
+  during the update as far as the stored events show them; an end that cannot be determined is marked
+  `end_unknown`.
+- **The data export no longer hides read errors.** If part of the data could not be read, the file used
+  to contain an empty list. Now no file is created, and a page says so and asks to try again later.
+- **XP, streak and badges are in the data export even when gamification is switched off.** The export
+  used to say 0 points and no badges. The new field `stored_at` gives the last update of the stored
+  values.
+- **The CSV export of a pool no longer makes up a solution.** A question without a marked correct answer
+  was exported with answer 1 as the correct one. The field stays empty now, and the CSV import and its
+  preview refuse such a row instead of reading a number from the explanation.
+- **The weekly note comes every week, also with many learners.** The job took at most 200 accounts per
+  run and ran once in seven days. It now runs hourly in small portions, and every learner who qualifies
+  gets one note per calendar week. Learners who were skipped or whose note failed are tried again the
+  next day and hold up nobody else. Disabled accounts get no note, and nothing of theirs goes to the AI
+  provider.
+- **A new study plan no longer wipes the old one.** Ticked boxes and own text in `Lernplan.md` were lost
+  when a new plan was made. A plan you changed is now kept as `Lernplan-bearbeitet-<date>.md`; an
+  untouched one is replaced as before.
+- **A certificate kept over an uninstall no longer counts for a different course.** After `occ
+  learning:uninstall --execute --keep-certificates` and a reinstall, new courses started at number 1
+  again. An old certificate could then show a learner as certified in an unrelated course and block the
+  new certificate there. New courses now get numbers above those of all kept certificates, which still
+  verify.
+- **Two people revoking the same certificate at the same moment** now make one revocation: the first
+  date stays, with one entry in the audit trail and one notification to the learner.
 
 ## [5.25.0] - 2026-12-23 — Fairer exam results, disabled accounts, a clearer start
 

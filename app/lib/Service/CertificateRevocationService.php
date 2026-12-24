@@ -24,7 +24,8 @@ class CertificateRevocationService {
     }
 
     /**
-     * Idempotent: a repeated revoke keeps the first revoked_at and writes no second audit event.
+     * Idempotent, also for calls at the same moment: a repeated revoke keeps the first revoked_at,
+     * writes no second audit event and sends no second notification.
      * The row stays as the tombstone the public verify page reads; its idempotency slot is freed,
      * so a new certificate can be issued.
      *
@@ -33,18 +34,14 @@ class CertificateRevocationService {
      * @throws \Throwable the withdrawal is rolled back when its compliance event cannot be written
      */
     public function revoke(Certificate $cert, string $actor): bool {
-        $isFirstRevoke = $cert->getRevokedAt() === null;
-        $cert->setRevoked(true);
-        if ($isFirstRevoke) {
-            $cert->setRevokedAt($this->timeFactory->getTime());
-        }
-        $cert->setActiveIdemKey(null);
+        $revokedAt = $this->timeFactory->getTime();
 
         // The mutation and its CERT_REVOKED event commit or roll back together (fail-closed): no
         // tombstone without a chained audit event. logComplianceEvent's own transaction nests here.
         $this->db->beginTransaction();
         try {
-            $this->certificateMapper->update($cert);
+            // $cert may have been read before somebody else withdrew it: the UPDATE decides.
+            $isFirstRevoke = $this->certificateMapper->revokeIfOpen((int)$cert->getId(), $revokedAt) === 1;
             if ($isFirstRevoke) {
                 $this->auditService->logComplianceEvent(
                     ComplianceEventTypes::CERT_REVOKED,
@@ -60,10 +57,17 @@ class CertificateRevocationService {
             throw $e;
         }
 
+        if (!$isFirstRevoke) {
+            return false;
+        }
+        $cert->setRevoked(true);
+        $cert->setRevokedAt($revokedAt);
+        $cert->setActiveIdemKey(null);
+
         // GitHub #84: the learner is told, once, after the revoke is committed (best effort).
-        if ($isFirstRevoke && $this->cycles !== null) {
+        if ($this->cycles !== null) {
             $this->cycles->notifyRevoked($cert);
         }
-        return $isFirstRevoke;
+        return true;
     }
 }

@@ -38,6 +38,9 @@
 			<p v-else class="notice-header__published" data-test="notice-published">
 				{{ t('learning', 'Veröffentlicht am {date}', { date: formatDate(notice.published_at) }) }}
 			</p>
+			<p v-if="isPublished && notice.pending_access > 0" class="notice-header__error" role="status" data-test="notice-pending-access">
+				{{ t('learning', 'Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang.', { n: notice.pending_access }) }}
+			</p>
 
 			<div class="notice-header__editor">
 				<div class="notice-header__editor-head">

@@ -25,6 +25,7 @@ use OCA\Learning\Tests\Support\FakeCacheFactory;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
+use OCA\Learning\Tests\Support\QuestionPoolStub;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IConfig;
 use PHPUnit\Framework\TestCase;
@@ -33,6 +34,8 @@ use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 
 #[AllowMockObjectsWithoutExpectations]
 class TrainingServiceTest extends TestCase {
+    use QuestionPoolStub;
+
     public function testStartSessionUsesRequestedPoolAndPersistsQuestionOrder(): void {
         $activeExamBuilder = new FakeQueryBuilder(FakeResult::fromFetch(false));
         $insertBuilder = new FakeQueryBuilder(new FakeResult(), 0, 99);
@@ -47,10 +50,7 @@ class TrainingServiceTest extends TestCase {
             $this->makeQuestion(11, 42, 'Second'),
         ];
 
-        $questionMapper->expects($this->exactly(2))
-            ->method('findByPoolId')
-            ->with(42)
-            ->willReturn($questions);
+        $this->stubQuestions($questionMapper, $questions);
         $answerMapper->method('findByQuestions')
             ->willReturnCallback(fn(array $ids): array => array_combine($ids, array_map(fn(int $questionId): array => [$this->makeAnswer($questionId * 10, $questionId, 'Answer')], $ids)));
         $poolMapper->expects($this->atLeastOnce())->method('find')->with(42, 'alice')->willReturn(new \OCA\Learning\Db\Pool());
@@ -97,10 +97,7 @@ class TrainingServiceTest extends TestCase {
         $question->setExamKey('SY0-701');
 
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->expects($this->exactly(2))
-            ->method('findByPoolId')
-            ->with(42)
-            ->willReturn([$question]);
+        $this->stubQuestions($questionMapper, [$question]);
 
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->expects($this->atLeastOnce())->method('findByQuestions')
@@ -145,7 +142,7 @@ class TrainingServiceTest extends TestCase {
         $question = $this->makeQuestion(10, 42, 'Explain the port');
         $question->setQuestionType('open');
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([$question]);
+        $this->stubQuestions($questionMapper, [$question]);
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')->willReturn([10 => [$this->makeAnswer(100, 10, 'SecretModelAnswer')]]);
         $poolMapper = $this->createMock(PoolMapper::class);
@@ -182,11 +179,7 @@ class TrainingServiceTest extends TestCase {
         ]));
 
         $questionMapper = $this->createMock(QuestionMapper::class);
-        // Argument checked in the callback: with() on a plain stub is deprecated in PHPUnit 13.
-        $questionMapper->method('findByPoolId')->willReturnCallback(function (int $poolId) use ($question): array {
-            $this->assertSame(42, $poolId, 'the service must read the requested pool');
-            return [$question];
-        });
+        $this->stubQuestions($questionMapper, [$question]);
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')->willReturn([]);
         $poolMapper = $this->createMock(PoolMapper::class);
@@ -305,7 +298,7 @@ class TrainingServiceTest extends TestCase {
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([$this->makeQuestion(10, 42, 'First')]);
+        $this->stubQuestions($questionMapper, [$this->makeQuestion(10, 42, 'First')]);
         $courseService = $this->createMock(CourseService::class);
         $courseService->method('getGatedCourseIdsForPool')->willReturn([]);
         $courseService->expects($this->never())->method('isPoolModeClosedByCourses');
@@ -337,8 +330,7 @@ class TrainingServiceTest extends TestCase {
         ]);
 
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->with(42)->willReturn([$this->makeQuestion(10, 42, 'Existing')]);
-        $questionMapper->method('findByIds')->willReturn([$this->makeQuestion(10, 42, 'Existing')]);
+        $this->stubQuestions($questionMapper, [$this->makeQuestion(10, 42, 'Existing')]);
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')->willReturnCallback(fn(array $ids): array => array_fill_keys($ids, [$this->makeAnswer(100, 10, 'Answer')]));
         $poolMapper = $this->createMock(PoolMapper::class);
@@ -531,7 +523,7 @@ class TrainingServiceTest extends TestCase {
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([$this->makeQuestion(10, 42, 'Existing')]);
+        $this->stubQuestions($questionMapper, [$this->makeQuestion(10, 42, 'Existing')]);
         $service = $this->createService(db: $db, questionMapper: $questionMapper, poolMapper: $poolMapper);
 
         try {
@@ -697,8 +689,7 @@ class TrainingServiceTest extends TestCase {
         ];
 
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->expects($this->atLeastOnce())->method('findByIds')->with([10, 11])->willReturn($questions);
-        $questionMapper->expects($this->atLeastOnce())->method('findByPoolId')->with(42)->willReturn($questions);
+        $this->stubQuestions($questionMapper, $questions);
 
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')
@@ -957,8 +948,7 @@ class TrainingServiceTest extends TestCase {
         ]);
         $ids = array_map(static fn(Question $q): int => (int)$q->getId(), $questions);
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByIds')->willReturn($questions);
-        $questionMapper->method('findByPoolId')->willReturn($questions);
+        $this->stubQuestions($questionMapper, $questions);
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')
             ->willReturnCallback(fn(array $qids): array => array_combine($qids, array_map(fn(int $questionId): array => [$this->makeAnswer($questionId * 10, $questionId, 'Answer')], $qids)));
@@ -1005,10 +995,7 @@ class TrainingServiceTest extends TestCase {
         $ids = array_map(static fn(Question $q): int => (int)$q->getId(), $questions);
 
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByIds')->willReturnCallback(
-            static fn(array $wanted): array => array_values(array_filter($questions, static fn(Question $q): bool => in_array((int)$q->getId(), $wanted, true)))
-        );
-        $questionMapper->method('findByPoolId')->willReturn($questions);
+        $this->stubQuestions($questionMapper, $questions);
 
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')
@@ -1223,12 +1210,7 @@ class TrainingServiceTest extends TestCase {
         $db = new FakeDbConnection([$resume, $active42, $active43, $limit24h, $attemptNo, $insert]);
 
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByIds')->willReturnCallback(
-            static fn(array $ids): array => array_values(array_filter($all, static fn($q) => in_array($q->getId(), $ids, true)))
-        );
-        $questionMapper->method('findByPoolId')->willReturnCallback(
-            static fn(int $poolId): array => $poolId === 42 ? $pool42 : $pool43
-        );
+        $this->stubQuestions($questionMapper, $all);
         $answerMapper = $this->createMock(AnswerMapper::class);
         $answerMapper->method('findByQuestions')
             ->willReturnCallback(fn(array $ids): array => array_combine($ids, array_map(fn(int $questionId): array => [$this->makeAnswer($questionId * 10, $questionId, 'Answer')], $ids)));
@@ -1273,10 +1255,7 @@ class TrainingServiceTest extends TestCase {
             $insert,
         ]);
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByIds')->willReturnCallback(
-            static fn(array $ids): array => array_values(array_filter($all, static fn($q) => in_array($q->getId(), $ids, true)))
-        );
-        $questionMapper->method('findByPoolId')->willReturn($all);
+        $this->stubQuestions($questionMapper, $all);
         $service = $this->createService(
             db: $db,
             questionMapper: $questionMapper,
@@ -1505,10 +1484,7 @@ class TrainingServiceTest extends TestCase {
     /** @param Question[] $questions */
     private function poolQuestionMapper(array $questions): QuestionMapper {
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByIds')->willReturnCallback(
-            static fn(array $ids): array => array_values(array_filter($questions, static fn($q) => in_array($q->getId(), $ids, true)))
-        );
-        $questionMapper->method('findByPoolId')->willReturn($questions);
+        $this->stubQuestions($questionMapper, $questions);
         return $questionMapper;
     }
 
@@ -1823,7 +1799,7 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(FakeResult::fromFetchOne(1)),    // attempts in the last 24 h: limit (1 with the mocked IConfig) reached
         ]);
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([$this->makeQuestion(10, 42, 'Q')]);
+        $this->stubQuestions($questionMapper, [$this->makeQuestion(10, 42, 'Q')]);
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
         $service = $this->createService(db: $db, questionMapper: $questionMapper, poolMapper: $poolMapper);
@@ -1843,7 +1819,7 @@ class TrainingServiceTest extends TestCase {
     public function testRefusedExamStartForAnEmptyPoolLeavesOpenTrainingSessionsAlone(): void {
         $db = new FakeDbConnection([new FakeQueryBuilder(FakeResult::fromFetch(false))]);
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([]);
+        $this->stubQuestions($questionMapper, []);
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
         $service = $this->createService(db: $db, questionMapper: $questionMapper, poolMapper: $poolMapper);
@@ -1979,7 +1955,7 @@ class TrainingServiceTest extends TestCase {
             new FakeQueryBuilder(new FakeResult(), 0, 99),        // insert
         ]);
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([
+        $this->stubQuestions($questionMapper, [
             $this->makeQuestion(10, 42, 'First'),
             $this->makeQuestion(11, 42, 'Second'),
             $this->makeQuestion(12, 42, 'Third'),
@@ -2069,7 +2045,7 @@ class TrainingServiceTest extends TestCase {
         $question->setBackgroundFact('Background.');
         $build = function (FakeDbConnection $db) use ($question): TrainingService {
             $questionMapper = $this->createMock(QuestionMapper::class);
-            $questionMapper->method('findByPoolId')->willReturn([$question]);
+            $this->stubQuestions($questionMapper, [$question]);
             $answerMapper = $this->createMock(AnswerMapper::class);
             $answerMapper->method('findByQuestions')->willReturn([10 => [$this->makeAnswer(100, 10, 'A')]]);
             $poolMapper = $this->createMock(PoolMapper::class);
@@ -2475,7 +2451,7 @@ class TrainingServiceTest extends TestCase {
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([]);
+        $this->stubQuestions($questionMapper, []);
         $service = $this->createService(db: new FakeDbConnection(), questionMapper: $questionMapper, poolMapper: $poolMapper, lockingProvider: $locks);
 
         try {
@@ -2498,7 +2474,7 @@ class TrainingServiceTest extends TestCase {
         $poolMapper = $this->createMock(PoolMapper::class);
         $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
         $questionMapper = $this->createMock(QuestionMapper::class);
-        $questionMapper->method('findByPoolId')->willReturn([]);
+        $this->stubQuestions($questionMapper, []);
         $service = $this->createService(db: new FakeDbConnection(), questionMapper: $questionMapper, poolMapper: $poolMapper, lockingProvider: $locks);
         try {
             $service->startSession(42, 'alice', null, 'training');
@@ -2506,6 +2482,66 @@ class TrainingServiceTest extends TestCase {
         }
         $this->assertLessThanOrEqual(64, strlen(TrainingService::examStartLockKey(str_repeat('u', 64), PHP_INT_MAX)));
         $this->assertNotSame(TrainingService::examStartLockKey('alice', 42), TrainingService::examStartLockKey('alice', 43));
+    }
+
+    /**
+     * A 20-question start on a large pool read every row of the pool twice. The draw reads the
+     * columns it needs, the full rows come once and only for the drawn questions.
+     */
+    public function testAStartReadsFullRowsOnlyForTheDrawnQuestions(): void {
+        $questions = [];
+        for ($i = 1; $i <= 300; $i++) {
+            $q = $this->makeQuestion($i, 42, 'Q' . $i);
+            $q->setDifficulty(['easy', 'medium', 'hard'][$i % 3]);
+            $q->setQuestionType($i <= 2 ? 'pbq' : 'single');
+            $questions[] = $q;
+        }
+        $loaded = [];
+        $questionMapper = $this->createMock(QuestionMapper::class);
+        $questionMapper->method('findByIds')->willReturnCallback(static function (array $ids) use ($questions, &$loaded): array {
+            $loaded[] = $ids;
+            return array_map(static fn(int $id): Question => $questions[$id - 1], $ids);
+        });
+        $this->stubQuestions($questionMapper, $questions);
+        $answerMapper = $this->createMock(AnswerMapper::class);
+        $answerMapper->method('findByQuestions')->willReturn([]);
+        $poolMapper = $this->createMock(PoolMapper::class);
+        $poolMapper->method('find')->willReturn(new \OCA\Learning\Db\Pool());
+        $db = new FakeDbConnection([
+            new FakeQueryBuilder(FakeResult::fromFetch(false)),
+            new FakeQueryBuilder(FakeResult::fromFetchOne(0)),
+            new FakeQueryBuilder(FakeResult::fromFetchOne(0)),
+            new FakeQueryBuilder(new FakeResult(), 0),
+            new FakeQueryBuilder(new FakeResult(), 0, 99),
+        ]);
+
+        $payload = $this->createService(db: $db, questionMapper: $questionMapper, answerMapper: $answerMapper, poolMapper: $poolMapper)
+            ->startSession(42, 'alice', 20, 'exam');
+
+        $drawn = array_column($payload['questions'], 'id');
+        $this->assertSame([$drawn], $loaded, 'one read, of the drawn questions, in their order');
+        $this->assertSame([1, 2], array_slice($drawn, 0, 2), 'every PBQ is in, first, in pool order');
+        $buckets = array_count_values(array_map(static fn(int $id): int => $id % 3, array_slice($drawn, 2)));
+        // 18 slots at 30/40/30 are 5/7/5, the one left over goes to any difficulty
+        $this->assertGreaterThanOrEqual(5, $buckets[0]);
+        $this->assertGreaterThanOrEqual(7, $buckets[1]);
+        $this->assertGreaterThanOrEqual(5, $buckets[2]);
+        $this->assertSame($drawn, array_column($payload['questions'], 'pool_position'), 'the position in the whole pool');
+        $this->assertSame('Q' . $drawn[5], $payload['questions'][5]['text']);
+    }
+
+    /** Sessions stored without a question list show their whole pool, by id. */
+    public function testASessionWithoutAStoredListStillShowsItsPoolById(): void {
+        $questionMapper = $this->createMock(QuestionMapper::class);
+        $this->stubQuestions($questionMapper, [$this->makeQuestion(12, 42, 'Later id first'), $this->makeQuestion(10, 42, 'B'), $this->makeQuestion(11, 43, 'Elsewhere')]);
+        $answerMapper = $this->createMock(AnswerMapper::class);
+        $answerMapper->method('findByQuestions')->willReturn([]);
+        $service = $this->createService(db: new FakeDbConnection(), questionMapper: $questionMapper, answerMapper: $answerMapper);
+
+        $rows = (new \ReflectionMethod(TrainingService::class, 'getSessionQuestionsWithAnswers'))
+            ->invoke($service, ['id' => 1, 'pool_id' => 42, 'user_id' => 'alice', 'mode' => 'exam', 'question_order_json' => null]);
+
+        $this->assertSame([10 => 2, 12 => 1], array_column($rows, 'pool_position', 'id'));
     }
 
     private function makeQuestion(int $id, int $poolId, string $text): Question {

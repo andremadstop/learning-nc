@@ -598,6 +598,14 @@ class BadgeService {
             return $badges;
         }
 
+        return $this->storedBadges($userId);
+    }
+
+    /**
+     * Every badge with its stored state whatever the gamification switch says, for the person's
+     * own data export: switching the display off takes no badge away.
+     */
+    public function storedBadges(string $userId): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('badge_id', 'earned_at', 'pool_id')
            ->from('learning_user_badges')
@@ -618,6 +626,32 @@ class BadgeService {
         }
 
         return $badges;
+    }
+
+    /**
+     * The badges several people have earned, of those getUserBadges() lists.
+     *
+     * @param list<string> $userIds at most 1000 (one IN list)
+     * @return array<array-key, list<string>> badge ids by user id; without a badge absent
+     */
+    public function getEarnedBadgeIds(array $userIds): array {
+        if ($this->config->getAppValue('learning', 'gamification_enabled', 'yes') !== 'yes') {
+            return [];
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('user_id', 'badge_id')
+           ->from('learning_user_badges')
+           ->where($qb->expr()->in('user_id', $qb->createNamedParameter($userIds, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $qb->executeQuery();
+        $earned = [];
+        while ($row = $result->fetch()) {
+            // one row per person and badge (unique index)
+            if (isset(self::BADGES[$row['badge_id']])) {
+                $earned[$row['user_id']][] = (string)$row['badge_id'];
+            }
+        }
+        $result->closeCursor();
+        return $earned;
     }
 
     public function getBadgeProgress(string $userId): array {

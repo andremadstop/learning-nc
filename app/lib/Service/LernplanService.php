@@ -15,7 +15,7 @@ use Psr\Log\LoggerInterface;
  *
  * PLAN-01: generateWeeklyPlan() — Gemini creates 7-day plan based on weakest topics
  * PLAN-02: Lernplan.md has - [ ] Montag: ... checklist format
- * PLAN-03: Writes to /Learning/Lernplan.md (overwrites previous)
+ * PLAN-03: Writes to /Learning/Lernplan.md (replaces the previous one; one the learner changed is kept)
  * PLAN-04: generateFortschritt() — pure-data dashboard: box stats, 4-week trend, recommendations
  *
  * Privacy: No PII sent to Gemini — only pool names and error rates.
@@ -96,8 +96,9 @@ class LernplanService {
         // 6. Check if file existed before (for 'updated' flag)
         $fileExisted = $this->noteFileExists($userId, self::LERNPLAN_FILE);
 
-        // 7. Write to /Learning/Lernplan.md (empty subfolder = directly in /Learning/)
-        $this->fileService->writeNote($userId, '', self::LERNPLAN_FILE, $bodyMarkdown, $meta);
+        // 7. Write to /Learning/Lernplan.md (empty subfolder = directly in /Learning/). The plan is
+        // a checklist: one the learner ticked or wrote in is kept under a dated name first.
+        $this->fileService->writeNote($userId, '', self::LERNPLAN_FILE, $bodyMarkdown, $meta, true);
 
         $path = '/Learning/' . self::LERNPLAN_FILE;
 

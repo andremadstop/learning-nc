@@ -400,6 +400,23 @@ describe('importPreview: CSV, the same records the server reads (ImportControlle
 		expect(parseCsv('Q;a;b;1\n'.repeat(900))[0]).toEqual(['Q', 'a', 'b', '1'])
 	})
 
+	it('an empty "correct" column means no answer is marked: no other field becomes the solution', () => {
+		const header = 'question,answer_1,answer_2,answer_3,correct,explanation\n'
+		const refused = 'Line 1: Could not determine correct answer — use a number (1-N) to indicate which answer is correct'
+		for (const explanation of ['', '2', 'b', '"Text; x; y; 1; z"']) {
+			const r = analyzeCsvImport(`${header}Q,a,b,1,,${explanation}\n`)
+			expect(r.errors, explanation).toEqual([refused])
+			expect(r.importable, explanation).toBe(0)
+		}
+		expect(analyzeCsvImport('question,answer1,answer2,correct\nQ,a,2, \n').errors).toEqual([refused])
+	})
+
+	it('one record that happens to have the width of the header does not decide the delimiter', () => {
+		const r = analyzeCsvImport('question,answer 1,answer 2,correct\nQ1;a;b;1\nQ2;a, b, c, d;x;2\nQ3;u;v;1\n')
+		expect(r.errors).toEqual([])
+		expect(r.importable).toBe(3)
+	})
+
 	it('a truncated answer is reported as a warning', () => {
 		const long = 'y'.repeat(2001)
 		const r = analyzeCsvImport(`Q,${long},b,1\nOpen?,${long},open\n`)

@@ -89,6 +89,24 @@ class CertificateMapper extends QBMapper {
     }
 
     /**
+     * Withdraw a certificate that is still open: revoked, its date and the freed idempotency slot in
+     * one UPDATE. Only the first of several callers matches the row (the others wait for its lock
+     * and then see the date), so the affected rows decide who withdrew it, not an earlier read.
+     *
+     * @return int affected rows: 1 = this caller withdrew it, 0 = it was withdrawn before
+     */
+    public function revokeIfOpen(int $certId, int $revokedAt): int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->update($this->getTableName())
+           ->set('revoked', $qb->createNamedParameter(true, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_BOOL))
+           ->set('revoked_at', $qb->createNamedParameter($revokedAt, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT))
+           ->set('active_idem_key', $qb->createNamedParameter(null, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_NULL))
+           ->where($qb->expr()->eq('id', $qb->createNamedParameter($certId, \OCP\DB\QueryBuilder\IQueryBuilder::PARAM_INT)))
+           ->andWhere($qb->expr()->isNull('revoked_at'));
+        return $qb->executeStatement();
+    }
+
+    /**
      * Retention sweep query (DSGVO-03, 164-07): certs eligible for crypto-erasure — issued
      * before the retention cutoff, not yet anonymized, and NOT the subject's current active
      * cert (active_idem_key IS NULL = superseded by a later period, closed, or revoked).

@@ -104,6 +104,7 @@ class UserDeletedListener implements IEventListener {
         // below). Instructors export the notice report before deprovisioning if they need it.
         $this->deleteByUserColumns('learning_notice_reminders', ['user_id'], $userId);
         $this->deleteByUserColumns('learning_notice_dues', ['user_id'], $userId);
+        $this->deleteByUserColumns('learning_notice_periods', ['user_id'], $userId);
         $this->deleteByUserColumns('learning_notice_assign', ['user_id'], $userId);
         // The saved course summaries, and the person's entries in course archives.
         (new CourseSnapshotEraser($this->db))->eraseUser($userId);

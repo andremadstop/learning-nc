@@ -910,11 +910,16 @@ function csvReading(text, delimiter) {
 	const columns = header === null ? null : csvColumns(header)
 	const records = header === null ? all : all.slice(1)
 	const importable = records.filter((r) => csvRecord(r, columns).error === undefined).length
-	return { delimiter, header, columns, records, importable }
+	// the records as wide as a header that names the correct column
+	const fitsHeader = columns === null ? 0 : records.filter((r) => r.length === columns.width).length
+	return { delimiter, header, columns, records, importable, fitsHeader }
 }
 
 /**
- * readCsv(): ';' or ',', whichever reads more records as questions. Only when both read the same
+ * readCsv(): ';' or ','. A header that names the correct column decides, when at least as
+ * many records have its width as the other delimiter reads as questions: questions without a marked answer import under neither, and an explanation
+ * "a; b; c; 1" must not become a question of its own. Otherwise whichever reads more records as
+ * questions. Only when both read the same
  * number (also none), the old rule decides: the delimiter that splits the first data record into
  * more fields, a tie means ','. The first occurrence of a ';' no longer decides on its own: an
  * export writes "cd;ls;pwd" unquoted, and that file must stay a comma file (GitHub #65).
@@ -925,6 +930,12 @@ function csvReading(text, delimiter) {
 export function readCsv(text) {
 	const comma = csvReading(text, ',')
 	const semicolon = csvReading(text, ';')
+	if (semicolon.fitsHeader === 0 && comma.fitsHeader > 0 && comma.fitsHeader >= semicolon.importable) {
+		return comma
+	}
+	if (comma.fitsHeader === 0 && semicolon.fitsHeader > 0 && semicolon.fitsHeader >= comma.importable) {
+		return semicolon
+	}
 	if (comma.importable !== semicolon.importable) {
 		return comma.importable > semicolon.importable ? comma : semicolon
 	}
@@ -1008,7 +1019,8 @@ function csvChoiceAsBefore(fields) {
  * for rule (ImportController::csvChoice).
  *
  *  1. With a header that names the correct column, and a record as wide as the header: the
- *     number in that column, when it is one (GitHub #65).
+ *     number in that column, when it is one (GitHub #65). An empty column means that no
+ *     answer is marked: no other field is read as the solution.
  *  2. Otherwise the reading of every version before 5.18.0 (csvChoiceAsBefore()), when it
  *     imports: the last field as the number, so "Q,1,3,2,3" is answers 1,3,2 with number 3.
  *     When "answers, number, explanation" would import too (answers 1,3, number 2,
@@ -1023,6 +1035,9 @@ function csvChoice(fields, columns = null) {
 	const lastIdx = fields.length - 1
 	if (columns !== null && fields.length === columns.width) {
 		const c = columns.correct
+		if (phpTrim(fields[c]) === '') {
+			return { answerTexts: cleanAnswers(fields.slice(1, c)), correctIndex: null, explanation: null }
+		}
 		if (isCorrectNumber(phpTrim(fields[c]), c - 1)) {
 			return { answerTexts: cleanAnswers(fields.slice(1, c)), correctIndex: phpInt(phpTrim(fields[c])) - 1, explanation: c < lastIdx ? optionalCsvText(fields[lastIdx]) : null }
 		}

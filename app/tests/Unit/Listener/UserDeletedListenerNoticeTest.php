@@ -80,7 +80,7 @@ class UserDeletedListenerNoticeTest extends TestCase {
     public function testDeletesTheNoticeRowsOfThePerson(): void {
         $deletes = $this->deletesFor('gone');
 
-        foreach (['learning_notice_reminders', 'learning_notice_dues', 'learning_notice_assign'] as $table) {
+        foreach (['learning_notice_reminders', 'learning_notice_dues', 'learning_notice_periods', 'learning_notice_assign'] as $table) {
             $this->assertArrayHasKey($table, $deletes, $table);
             $this->assertCount(1, $deletes[$table]);
             $this->assertSame(['gone'], $deletes[$table][0]['params'], $table . ' is deleted by the person only');

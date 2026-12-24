@@ -242,7 +242,7 @@ class CourseServiceNoticeTest extends TestCase {
 
     public function testDeletingACourseTakesEveryNoticeTable(): void {
         $tables = (new \ReflectionClassConstant(CourseService::class, 'COURSE_SCOPED_TABLES'))->getValue();
-        foreach (['learning_notices', 'learning_notice_versions', 'learning_notice_groups', 'learning_notice_assign', 'learning_notice_dues', 'learning_notice_reminders'] as $table) {
+        foreach (['learning_notices', 'learning_notice_versions', 'learning_notice_groups', 'learning_notice_assign', 'learning_notice_periods', 'learning_notice_dues', 'learning_notice_reminders'] as $table) {
             $this->assertContains($table, $tables);
         }
     }

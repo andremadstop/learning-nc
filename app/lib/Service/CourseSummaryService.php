@@ -18,6 +18,8 @@ use OCP\IDBConnection;
 class CourseSummaryService {
     /** learning_course_snapshots.snapshot_kind of a learner's summary (archives: CourseArchiveService). */
     public const SNAPSHOT_KIND = 'summary';
+    /** People per IN list; Nextcloud supports at most 1000 values in one. */
+    private const USER_CHUNK = 999;
 
 
     private IDBConnection $db;
@@ -70,13 +72,13 @@ class CourseSummaryService {
 
         return [
             'mastery' => $this->getMasteryStats($userId, $poolIds),
-            'sessions' => $this->getSessionStats($userId, $poolIds),
+            'sessions' => $this->getSessionStats($userId, $courseId, $poolIds),
             'xp' => $gamification ? $this->getUserStats($userId) : [],
             'badges' => $gamification ? $this->badgeService->getUserBadges($userId) : [],
             'streak' => $gamification ? $this->streakService->getStreak($userId) : [],
             'swarm' => $this->getSwarmStats($userId, $courseId),
             'duels' => $gamification ? $this->getDuelStats($userId) : [],
-            'trouble_spots' => $this->getTroubleSpots($userId, $poolIds),
+            'trouble_spots' => $this->getTroubleSpots($userId, $courseId, $poolIds),
         ];
     }
 
@@ -202,15 +204,7 @@ class CourseSummaryService {
      * @return array{students: array, class_stats: array}
      */
     public function getClassSummary(int $courseId): array {
-        $members = $this->courseMemberMapper->findByCourse($courseId);
-        $studentIds = [];
-        foreach ($members as $member) {
-            if ($member->getRole() === 'student') {
-                $studentIds[] = (string)$member->getUserId();
-            }
-        }
-        $disabled = $this->userManager !== null ? DisabledAccounts::among($this->userManager, $studentIds) : [];
-        usort($studentIds, static fn (string $a, string $b): int => isset($disabled[$a]) <=> isset($disabled[$b]));
+        [$studentIds, $disabled] = $this->classStudents($courseId);
 
         $summaries = [];
         $totalXp = 0;
@@ -240,6 +234,50 @@ class CourseSummaryService {
                 'avg_mastered' => $count > 0 ? (int)round($totalMastered / $count) : 0,
             ],
         ];
+    }
+
+    /**
+     * The course's learners, those with a disabled account last, and who of them is disabled.
+     *
+     * @return array{0: list<string>, 1: array<array-key, true>}
+     */
+    private function classStudents(int $courseId): array {
+        $studentIds = [];
+        foreach ($this->courseMemberMapper->findByCourse($courseId) as $member) {
+            if ($member->getRole() === 'student') {
+                $studentIds[] = (string)$member->getUserId();
+            }
+        }
+        $disabled = $this->userManager !== null ? DisabledAccounts::among($this->userManager, $studentIds) : [];
+        usort($studentIds, static fn (string $a, string $b): int => isset($disabled[$a]) <=> isset($disabled[$b]));
+        return [$studentIds, $disabled];
+    }
+
+    /**
+     * What the class summary CSV shows of every learner: the figures of getClassSummary(), read for
+     * the whole class at once, so the number of queries does not grow with every learner. Same keys
+     * as there, but only the values the export has a column for.
+     *
+     * @return array<array-key, array<string, mixed>> keyed by user id, disabled accounts last
+     */
+    public function getClassExport(int $courseId): array {
+        [$studentIds, $disabled] = $this->classStudents($courseId);
+        $rows = [];
+        foreach (array_chunk($studentIds, self::USER_CHUNK) as $userIds) {
+            $mastery = $this->getMasteryStatsOf($userIds, $courseId);
+            $sessions = $this->getSessionStatsOf($userIds, $courseId);
+            $games = $this->isGamificationEnabled() ? $this->getGameFiguresOf($userIds) : [];
+            $swarm = $this->ragChunkMapper->countApprovedByUsers($userIds, $courseId);
+            foreach ($userIds as $uid) {
+                $rows[$uid] = [
+                    'mastery' => $mastery[$uid] ?? self::masteryFigures(0, 0),
+                    'sessions' => $sessions[$uid] ?? self::sessionFigures(0, 0, 0),
+                    'swarm' => ['approved_contributions' => $swarm[$uid] ?? 0],
+                    'account_disabled' => isset($disabled[$uid]),
+                ] + ($games[$uid] ?? []);
+            }
+        }
+        return $rows;
     }
 
     /**
@@ -431,7 +469,7 @@ class CourseSummaryService {
 
     public function getMasteryStats(string $userId, array $poolIds): array {
         if (empty($poolIds)) {
-            return ['total_mastered' => 0, 'total_questions' => 0, 'mastery_rate' => 0];
+            return self::masteryFigures(0, 0);
         }
         $qb = $this->db->getQueryBuilder();
         // Mastered (box 5)
@@ -450,6 +488,11 @@ class CourseSummaryService {
             ->andWhere($qb2->expr()->in('pool_id', $qb2->createNamedParameter($poolIds, IQueryBuilder::PARAM_INT_ARRAY)));
         $total = (int)$qb2->executeQuery()->fetchOne();
 
+        return self::masteryFigures($mastered, $total);
+    }
+
+    /** @return array{total_mastered: int, total_questions: int, mastery_rate: float|int} */
+    private static function masteryFigures(int $mastered, int $total): array {
         return [
             'total_mastered' => $mastered,
             'total_questions' => $total,
@@ -457,9 +500,133 @@ class CourseSummaryService {
         ];
     }
 
-    private function getSessionStats(string $userId, array $poolIds): array {
+    /** @return array{total_sessions: int, total_questions: int, correct_answers: int, overall_accuracy: float|int} */
+    private static function sessionFigures(int $sessions, int $questions, int $correct): array {
+        return [
+            'total_sessions' => $sessions,
+            'total_questions' => $questions,
+            'correct_answers' => $correct,
+            'overall_accuracy' => $questions > 0 ? round($correct / $questions * 100, 1) : 0,
+        ];
+    }
+
+    /**
+     * Sessions that count for the course: started in it, or practice without a course. Several
+     * courses can share a pool, and a mixed practice attempt is stored on one of its pools only,
+     * so the pool alone would also count attempts taken in another course.
+     */
+    private static function countsForCourse(IQueryBuilder $qb, int $courseId, string $column): mixed {
+        return $qb->expr()->orX(
+            $qb->expr()->eq($column, $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)),
+            $qb->expr()->isNull($column)
+        );
+    }
+
+    /**
+     * getMasteryStats() of several people in one query.
+     *
+     * @param list<string> $userIds at most USER_CHUNK
+     * @return array<array-key, array<string, float|int>> by user id; without cards absent
+     */
+    private function getMasteryStatsOf(array $userIds, int $courseId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('l.user_id',
+                $qb->createFunction('COUNT(*) as total'),
+                $qb->createFunction('SUM(CASE WHEN l.box = 5 THEN 1 ELSE 0 END) as mastered'))
+            ->from('learning_leitner_items', 'l')
+            ->innerJoin('l', 'learning_course_pools', 'cp', $qb->expr()->eq('cp.pool_id', 'l.pool_id'))
+            ->where($qb->expr()->eq('cp.course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->in('l.user_id', $qb->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->groupBy('l.user_id');
+        $result = $qb->executeQuery();
+        $figures = [];
+        while ($row = $result->fetch()) {
+            $figures[$row['user_id']] = self::masteryFigures((int)$row['mastered'], (int)$row['total']);
+        }
+        $result->closeCursor();
+        return $figures;
+    }
+
+    /**
+     * getSessionStats() of several people in one query.
+     *
+     * @param list<string> $userIds at most USER_CHUNK
+     * @return array<array-key, array<string, float|int>> by user id; without sessions absent
+     */
+    private function getSessionStatsOf(array $userIds, int $courseId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('s.user_id',
+                $qb->createFunction('COUNT(*) as session_count'),
+                $qb->createFunction('COALESCE(SUM(s.total_questions), 0) as total_q'),
+                $qb->createFunction('COALESCE(SUM(s.correct_answers), 0) as correct'))
+            ->from('learning_sessions', 's')
+            ->innerJoin('s', 'learning_course_pools', 'cp', $qb->expr()->eq('cp.pool_id', 's.pool_id'))
+            ->where($qb->expr()->eq('cp.course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->in('s.user_id', $qb->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)))
+            ->andWhere(self::countsForCourse($qb, $courseId, 's.course_id'))
+            ->andWhere($qb->expr()->isNotNull('s.completed_at'))
+            ->groupBy('s.user_id');
+        $result = $qb->executeQuery();
+        $figures = [];
+        while ($row = $result->fetch()) {
+            $figures[$row['user_id']] = self::sessionFigures((int)$row['session_count'], (int)$row['total_q'], (int)$row['correct']);
+        }
+        $result->closeCursor();
+        return $figures;
+    }
+
+    /**
+     * XP, level, streak, earned badges and won duels of several people.
+     *
+     * @param list<string> $userIds at most USER_CHUNK
+     * @return array<array-key, array<string, array<array-key, mixed>>> by user id
+     */
+    private function getGameFiguresOf(array $userIds): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('user_id', 'total_xp', 'current_level')
+            ->from('learning_user_stats')
+            ->where($qb->expr()->in('user_id', $qb->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)));
+        $result = $qb->executeQuery();
+        $xp = [];
+        while ($row = $result->fetch()) {
+            $xp[$row['user_id']] = ['total_xp' => (int)$row['total_xp'], 'current_level' => (int)$row['current_level']];
+        }
+        $result->closeCursor();
+
+        // As in getDuelStats(): only a finished duel has a winner, the one with more points.
+        $wins = [];
+        foreach ([['creator_uid', 'creator_score', 'opponent_score'], ['opponent_uid', 'opponent_score', 'creator_score']] as [$player, $own, $other]) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($player, $qb->createFunction('COUNT(*) as wins'))
+                ->from('learning_duel_sessions')
+                ->where($qb->expr()->eq('status', $qb->createNamedParameter('finished')))
+                ->andWhere($qb->expr()->in($player, $qb->createNamedParameter($userIds, IQueryBuilder::PARAM_STR_ARRAY)))
+                ->andWhere($qb->expr()->gt($own, $other))
+                ->groupBy($player);
+            $result = $qb->executeQuery();
+            while ($row = $result->fetch()) {
+                $wins[$row[$player]] = ($wins[$row[$player]] ?? 0) + (int)$row['wins'];
+            }
+            $result->closeCursor();
+        }
+
+        $badges = $this->badgeService->getEarnedBadgeIds($userIds);
+        $streaks = $this->streakService->getCurrentStreaks($userIds);
+        $figures = [];
+        foreach ($userIds as $uid) {
+            $figures[$uid] = [
+                'xp' => $xp[$uid] ?? ['total_xp' => 0, 'current_level' => 1],
+                'streak' => ['current_streak' => $streaks[$uid] ?? 0],
+                'badges' => array_map(static fn (string $id): array => ['badge_id' => $id, 'earned' => true], $badges[$uid] ?? []),
+                'duels' => ['wins' => $wins[$uid] ?? 0],
+            ];
+        }
+        return $figures;
+    }
+
+    private function getSessionStats(string $userId, int $courseId, array $poolIds): array {
         if (empty($poolIds)) {
-            return ['total_sessions' => 0, 'total_questions' => 0, 'correct_answers' => 0, 'overall_accuracy' => 0];
+            return self::sessionFigures(0, 0, 0);
         }
         $qb = $this->db->getQueryBuilder();
         $qb->select(
@@ -470,18 +637,11 @@ class CourseSummaryService {
             ->from('learning_sessions')
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)))
             ->andWhere($qb->expr()->in('pool_id', $qb->createNamedParameter($poolIds, IQueryBuilder::PARAM_INT_ARRAY)))
+            ->andWhere(self::countsForCourse($qb, $courseId, 'course_id'))
             ->andWhere($qb->expr()->isNotNull('completed_at'));
         $row = $qb->executeQuery()->fetch();
 
-        $totalQ = (int)($row['total_q'] ?? 0);
-        $correct = (int)($row['correct'] ?? 0);
-
-        return [
-            'total_sessions' => (int)($row['session_count'] ?? 0),
-            'total_questions' => $totalQ,
-            'correct_answers' => $correct,
-            'overall_accuracy' => $totalQ > 0 ? round($correct / $totalQ * 100, 1) : 0,
-        ];
+        return self::sessionFigures((int)($row['session_count'] ?? 0), (int)($row['total_q'] ?? 0), (int)($row['correct'] ?? 0));
     }
 
     private function getUserStats(string $userId): array {
@@ -564,7 +724,7 @@ class CourseSummaryService {
         ];
     }
 
-    private function getTroubleSpots(string $userId, array $poolIds): array {
+    private function getTroubleSpots(string $userId, int $courseId, array $poolIds): array {
         if (empty($poolIds)) {
             return [];
         }
@@ -581,6 +741,7 @@ class CourseSummaryService {
             ->innerJoin('ua', 'learning_questions', 'q', $qb->expr()->eq('ua.question_id', 'q.id'))
             ->innerJoin('ua', 'learning_sessions', 's', $qb->expr()->eq('ua.session_id', 's.id'))
             ->where($qb->expr()->eq('s.user_id', $qb->createNamedParameter($userId)))
+            ->andWhere(self::countsForCourse($qb, $courseId, 's.course_id'))
             ->andWhere($qb->expr()->in('q.pool_id', $qb->createNamedParameter($poolIds, IQueryBuilder::PARAM_INT_ARRAY)))
             ->groupBy('ua.question_id')
             ->having('COUNT(*) >= 3');

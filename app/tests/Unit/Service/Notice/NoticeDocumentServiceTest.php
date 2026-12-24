@@ -57,6 +57,8 @@ use Psr\Log\LoggerInterface;
  *  - the checks that read the stored state, the file write and the rows run under the course's
  *    lock (two uploads of one name, two publishes of one document), a taken lock is 409 'busy',
  *    and a failed version puts back the bytes of the version that is the latest after the rollback;
+ *  - a file edited in Files is never overwritten unseen: the upload is refused once, the edit is
+ *    registered as a version, and a later failed upload puts back exactly that edit;
  *  - "identical" and "reconfirm" compare with the bytes the file holds now, not only with the
  *    latest row (an edit in Files is not registered before the sync job).
  */
@@ -490,6 +492,7 @@ hello"));
 
     public function testADatabaseFailureDeletesTheWrittenFile(): void {
         $file = $this->file();
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory("%PDF-1.7\n"));
         $file->expects($this->once())->method('delete');
         $folder = $this->createMock(Folder::class);
         $folder->method('nodeExists')->willReturn(false);
@@ -507,6 +510,101 @@ hello"));
             $this->assertSame('db down', $e->getMessage());
         }
         $this->assertFalse($this->inTransaction, 'rolled back');
+    }
+
+    /**
+     * A course folder that keeps one file named a.pdf: newFile() creates it, delete() removes it.
+     *
+     * @param string|null $content its bytes, null = there is none
+     * @param bool $breaks newFile() stops half-way
+     */
+    private function folderKeeping(?string &$content, bool $breaks = false): Folder&MockObject {
+        $file = $this->file(777);
+        $file->method('fopen')->willReturnCallback(static function () use (&$content) {
+            return self::memory((string)$content);
+        });
+        $file->method('delete')->willReturnCallback(static function () use (&$content): void {
+            $content = null;
+        });
+        $folder = $this->createMock(Folder::class);
+        $folder->method('nodeExists')->willReturnCallback(static function () use (&$content): bool {
+            return $content !== null;
+        });
+        $folder->method('get')->willReturn($file);
+        $folder->method('newFile')->willReturnCallback(static function (string $name, $stream) use (&$content, $breaks, $file): File {
+            $bytes = (string)stream_get_contents($stream);
+            $content = $breaks ? substr($bytes, 0, 5) : $bytes;
+            if ($breaks) {
+                throw new \RuntimeException('no space left');
+            }
+            return $file;
+        });
+        $this->homeWith($folder);
+        return $folder;
+    }
+
+    private function assertFailsWith(string $message, callable $action): void {
+        try {
+            $action();
+            $this->fail('the failure must reach the caller');
+        } catch (\RuntimeException $e) {
+            $this->assertSame($message, $e->getMessage());
+        }
+    }
+
+    /** Half a file must not stay: its name would be taken for good, though no document exists. */
+    public function testANewFileThatStopsHalfwayIsRemoved(): void {
+        $content = null;
+        $this->folderKeeping($content, true);
+        $this->assertFailsWith('no space left', fn () => $this->service()->upload(self::COURSE, 'owner', $this->upload('a.pdf', "%PDF-1.7\nneu")));
+        $this->assertNull($content);
+    }
+
+    /** Saved in Files between our write and the failing rows: the undo does not delete that save. */
+    public function testTheUndoOfAnUploadLeavesASaveThatCameAfterTheWrite(): void {
+        $content = null;
+        $this->folderKeeping($content);
+        $this->required = $this->createMock(RequiredDocumentService::class);
+        $this->required->method('changeRequired')->willReturnCallback(static function () use (&$content): array {
+            $content = 'saved meanwhile';
+            throw new \RuntimeException('db down');
+        });
+        $this->assertFailsWith('db down', fn () => $this->service()->upload(self::COURSE, 'owner', $this->upload('a.pdf', "%PDF-1.7\nneu")));
+        $this->assertSame('saved meanwhile', $content);
+    }
+
+    /** A document deleted in Files comes back with a new version; half of it must not (the sync would publish that). */
+    public function testARecreatedFileThatStopsHalfwayIsRemoved(): void {
+        $content = null;
+        $this->folderKeeping($content, true);
+        $this->documentMapper->method('findById')->willReturn($this->doc());
+        $this->versionMapper->method('findLatest')->willReturn($this->version(1, str_repeat('b', 64)));
+        $this->documentService->method('resolveMaterialFile')->willThrowException(new NotFoundException('gone'));
+        $this->assertFailsWith('no space left', fn () => $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nneu"), null));
+        $this->assertNull($content);
+    }
+
+    /** The undo needs the copy of the previous bytes: when it is missing, it is made before the file is replaced. */
+    public function testAMissingCopyOfThePreviousBytesIsMadeBeforeTheyAreReplaced(): void {
+        $a = "%PDF-1.7\npublished";
+        $content = $a;
+        $written = [];
+        $file = $this->file();
+        $this->holds($file, $content, $written);
+        $this->existing($file, hash('sha256', $a));
+        $kept = [];
+        $this->evidence->method('has')->willReturnCallback(static function (int $c, string $sha) use (&$kept): bool {
+            return isset($kept[$sha]);
+        });
+        $this->evidence->method('put')->willReturnCallback(static function (int $c, string $sha, $stream) use (&$kept): void {
+            $kept[$sha] = (string)stream_get_contents($stream);
+        });
+        $this->evidence->method('read')->willReturnCallback(static function (int $c, string $sha) use (&$kept) {
+            return self::memory($kept[$sha] ?? throw new NotFoundException($sha));
+        });
+        $this->documentMapper->method('setConfirmAfter')->willThrowException(new \RuntimeException('db down'));
+        $this->assertFailsWith('db down', fn () => $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nneu"), null));
+        $this->assertSame($a, $content);
     }
 
     // ---- publishVersion ----
@@ -536,6 +634,21 @@ hello"));
         return $v;
     }
 
+    /**
+     * Makes $file hold $content like a real file: fopen() reads it, putContent() replaces it.
+     *
+     * @param list<string> $written what was written, in order
+     */
+    private function holds(File&MockObject $file, string &$content, array &$written = []): void {
+        $file->method('fopen')->willReturnCallback(static function () use (&$content) {
+            return self::memory($content);
+        });
+        $file->method('putContent')->willReturnCallback(static function ($stream) use (&$content, &$written): void {
+            $content = (string)stream_get_contents($stream);
+            $written[] = $content;
+        });
+    }
+
     /** The existing document 7 with its file and a latest version of $latestSha. */
     private function existing(File&MockObject $file, string $latestSha, int $latestNo = 1): CourseDocument {
         $doc = $this->doc();
@@ -552,6 +665,7 @@ hello"));
         $file = $this->file();
         $new = "%PDF-1.7\nversion two";
         $file->expects($this->once())->method('putContent')->with($this->callback(static fn ($s): bool => is_resource($s) && stream_get_contents($s) === $new));
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory("%PDF-1.7\nversion one"));
         $doc = $this->existing($file, hash('sha256', "%PDF-1.7\nversion one"), 3);
         $this->documentMapper->expects($this->once())->method('setConfirmAfter')->with(self::COURSE, 7, self::NOW)->willReturn(1);
         $this->documentMapper->expects($this->once())->method('update')->with($doc);
@@ -641,9 +755,8 @@ hello"));
         $new = "%PDF-1.7\nversion two";
         $file = $this->file();
         $written = [];
-        $file->expects($this->exactly(2))->method('putContent')->willReturnCallback(static function ($stream) use (&$written): void {
-            $written[] = stream_get_contents($stream);
-        });
+        $content = $old;
+        $this->holds($file, $content, $written);
         $this->existing($file, hash('sha256', $old));
         $this->evidence->expects($this->once())->method('read')->with(self::COURSE, hash('sha256', $old))->willReturnCallback(static function () use ($old) {
             $s = fopen('php://memory', 'w+b');
@@ -694,6 +807,7 @@ hello"));
         $v1 = "%PDF-1.7\nversion one";
         $v2 = "%PDF-1.7\nversion two";
         $file = $this->file(555, 'SHA1:same-before-and-after');
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory($v1));
         $this->existing($file, hash('sha256', $v1));
         $confirmAfter = null;
         $this->documentMapper->method('setConfirmAfter')->willReturnCallback(static function (int $c, int $d, int $at) use (&$confirmAfter): int {
@@ -717,6 +831,7 @@ hello"));
         $v1 = "%PDF-1.7\nversion one";
         $file = $this->file();
         $file->expects($this->once())->method('putContent');
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory("%PDF-1.7\nversion two"));
         $this->existing($file, hash('sha256', "%PDF-1.7\nversion two"), 2);
         $this->documentMapper->expects($this->once())->method('setConfirmAfter')->with(self::COURSE, 7, self::NOW)->willReturn(1);
 
@@ -806,8 +921,9 @@ hello"));
         $this->documentMapper->method('findById')->willReturn($doc);
         $this->versionMapper->method('findLatest')->willReturnCallback(function (): NoticeVersion {
             $this->assertLocked('the read of the latest version');
-            return $this->version(1, str_repeat('a', 64));
+            return $this->version(1, hash('sha256', "%PDF-1.7\neins"));
         });
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory("%PDF-1.7\neins"));
         $file->method('getParent')->willReturn($this->createMock(Folder::class));
         $this->documentService->method('resolveMaterialFile')->willReturn([$doc, $file]);
         $this->documentMapper->method('setConfirmAfter')->willReturnCallback(function (): int {
@@ -832,9 +948,8 @@ hello"));
         $ours = "%PDF-1.7\nversion that lost";
         $file = $this->file();
         $written = [];
-        $file->method('putContent')->willReturnCallback(static function ($stream) use (&$written): void {
-            $written[] = stream_get_contents($stream);
-        });
+        $content = $v1;
+        $this->holds($file, $content, $written);
         $doc = $this->doc();
         $this->documentMapper->method('findById')->willReturn($doc);
         $file->method('getParent')->willReturn($this->createMock(Folder::class));
@@ -857,27 +972,244 @@ hello"));
     }
 
     /**
-     * v2 (bytes A) is published, then the file is edited in Files to X (not registered before the
-     * sync job). Uploading A again restores it as a new version; it is not "identical".
+     * Document 7 with $published as version 2 and $content in the file; the versions are stored,
+     * so findLatest() names what was inserted last. $failOn = the version number whose insert fails.
+     *
+     * @param list<string> $written
      */
-    public function testUploadingThePublishedBytesOverAnEditInFilesPutsThemBack(): void {
-        $a = "%PDF-1.7\npublished";
-        $x = "%PDF-1.7\nedited in Files";
+    private function editedInFiles(string $published, string &$content, array &$written, ?int $failOn = null, string $docVersion = 'as published'): File&MockObject {
         $file = $this->file();
-        $file->method('fopen')->willReturnCallback(static fn () => self::memory($x));
-        $written = [];
-        $file->expects($this->once())->method('putContent')->willReturnCallback(static function ($stream) use (&$written): void {
-            $written[] = stream_get_contents($stream);
+        $this->holds($file, $content, $written);
+        $doc = $this->doc();
+        $this->documentMapper->method('findById')->willReturn($doc);
+        $this->documentMapper->method('setConfirmAfter')->willReturn(1);
+        $file->method('getParent')->willReturn($this->createMock(Folder::class));
+        $this->documentService->method('resolveMaterialFile')->willReturn([$doc, $file]);
+        $first = $this->version(2, hash('sha256', $published));
+        $first->setDocVersion($docVersion);
+        $this->versionMapper = $this->createMock(NoticeVersionMapper::class);
+        $this->versionMapper->method('findLatest')->willReturnCallback(fn (): NoticeVersion => $this->insertedVersions === [] ? $first : $this->insertedVersions[array_key_last($this->insertedVersions)]);
+        $this->versionMapper->method('insert')->willReturnCallback(function (NoticeVersion $v) use ($failOn): NoticeVersion {
+            if ((int)$v->getVersionNo() === $failOn) {
+                throw new \RuntimeException('db down');
+            }
+            $v->setId(200 + count($this->insertedVersions));
+            $this->insertedVersions[] = $v;
+            return $v;
         });
-        $this->existing($file, hash('sha256', $a), 2);
-        $this->documentMapper->expects($this->once())->method('setConfirmAfter')->willReturn(1);
+        $kept = [];
+        $this->evidence->method('put')->willReturnCallback(static function (int $courseId, string $sha, $stream) use (&$kept): void {
+            $kept[$sha] = (string)stream_get_contents($stream);
+        });
+        $this->evidence->method('has')->willReturnCallback(static function (int $courseId, string $sha) use (&$kept): bool {
+            return isset($kept[$sha]);
+        });
+        $kept[hash('sha256', $published)] = $published;
+        $this->evidence->method('read')->willReturnCallback(static function (int $courseId, string $sha) use (&$kept) {
+            return self::memory($kept[$sha] ?? throw new NotFoundException($sha));
+        });
+        return $file;
+    }
 
-        $result = $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $a), 'zurückgesetzt');
+    /**
+     * Version 2 (bytes A) is published, then the file is edited in Files to X, which no sync has
+     * seen yet. An upload must not replace X unseen: X becomes version 3 and the instructor is
+     * told; uploading again replaces it.
+     */
+    public function testAnUploadEqualToTheEditInFilesIsPublishedAtOnce(): void {
+        $x = "%PDF-1.7\nedited in Files";
+        $content = $x;
+        $written = [];
+        $this->editedInFiles("%PDF-1.7\npublished", $content, $written);
 
+        $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $x), 'Ruhe ab 23 Uhr');
+
+        $this->assertSame([], $written, 'the file holds these bytes already');
+        $this->assertSame([[3, 'new_file', 'owner', 'Ruhe ab 23 Uhr', hash('sha256', $x)]], array_map(
+            static fn (NoticeVersion $v): array => [$v->getVersionNo(), $v->getReason(), $v->getPublishedBy(), $v->getChangeNote(), $v->getContentSha256()], $this->insertedVersions));
+    }
+
+    /** @return array<string, array{\Throwable|null}> */
+    public static function unreadable(): array {
+        return ['no stream' => [null], 'the storage throws' => [new \RuntimeException('no key')]];
+    }
+
+    /** A blob that is gone or cannot be decrypted: only a new version repairs the document. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unreadable')]
+    public function testAFileThatCannotBeReadIsReplaced(?\Throwable $error): void {
+        $new = "%PDF-1.7\nuploaded";
+        $written = [];
+        $file = $this->file();
+        $file->method('fopen')->willReturnCallback(static function () use ($error): bool {
+            if ($error !== null) {
+                throw $error;
+            }
+            return false;
+        });
+        $file->method('putContent')->willReturnCallback(static function ($stream) use (&$written): void {
+            $written[] = (string)stream_get_contents($stream);
+        });
+        $this->existing($file, hash('sha256', "%PDF-1.7\npublished"));
+        $this->documentMapper->method('setConfirmAfter')->willReturn(1);
+
+        $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $new), null);
+
+        $this->assertSame([$new], $written);
+        $this->assertCount(1, $this->insertedVersions);
+    }
+
+    public function testAFileLockedWhileReadingStopsTheUpload(): void {
+        $file = $this->file();
+        $file->method('fopen')->willThrowException(new LockedException('a.pdf'));
+        $file->expects($this->never())->method('putContent');
+        $this->existing($file, hash('sha256', "%PDF-1.7\npublished"));
+        $this->expectException(LockedException::class);
+        $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null);
+    }
+
+    public function testAnUploadOverAnEditInFilesKeepsTheEditAndSaysSoFirst(): void {
+        $x = "%PDF-1.7\nedited in Files";
+        $new = "%PDF-1.7\nuploaded";
+        $content = $x;
+        $written = [];
+        $this->editedInFiles("%PDF-1.7\npublished", $content, $written);
+
+        try {
+            $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $new), null);
+            $this->fail('expected files_edit_registered');
+        } catch (NoticeException $e) {
+            $this->assertSame(['files_edit_registered', 409, ['version_no' => 3]], [$e->errorCode(), $e->status(), $e->details()]);
+        }
+        $this->assertSame([], $written, 'the edited file is untouched');
+        $this->assertSame([[3, 'detected', null, hash('sha256', $x)]], array_map(
+            static fn (NoticeVersion $v): array => [$v->getVersionNo(), $v->getReason(), $v->getPublishedBy(), $v->getContentSha256()], $this->insertedVersions));
+
+        $result = $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $new), null);
+        $this->assertSame(4, $result['version']['version_no']);
+        $this->assertSame($new, $content);
+    }
+
+    /** The bytes decide, not the file version: an edit of the same size within the same second is one too. */
+    public function testAnEditUnderAnUnchangedFileVersionIsKeptToo(): void {
+        $content = "%PDF-1.7\nedited in Files";
+        $written = [];
+        $this->editedInFiles("%PDF-1.7\npublished", $content, $written, null, DocumentService::fileVersion($this->file()));
+        $this->assertRefused('files_edit_registered', fn () => $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null), 409);
+        $this->assertSame([], $written);
+        $this->assertCount(1, $this->insertedVersions);
+    }
+
+    /** The published bytes over an edit are no exception (and not "identical"). */
+    public function testUploadingThePublishedBytesOverAnEditInFilesPutsThemBackOnTheSecondTry(): void {
+        $a = "%PDF-1.7\npublished";
+        $content = "%PDF-1.7\nedited in Files";
+        $written = [];
+        $this->editedInFiles($a, $content, $written);
+        $this->assertRefused('files_edit_registered', fn () => $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $a), null), 409);
+
+        $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', $a), 'zurückgesetzt');
         $this->assertSame([$a], $written);
-        $v = $this->insertedVersions[0];
-        $this->assertSame([3, 'new_file', hash('sha256', $a)], [$v->getVersionNo(), $v->getReason(), $v->getContentSha256()]);
-        $this->assertSame(3, $result['version']['version_no']);
+        $v = $this->insertedVersions[1];
+        $this->assertSame([4, 'new_file', hash('sha256', $a)], [$v->getVersionNo(), $v->getReason(), $v->getContentSha256()]);
+    }
+
+    /** The undo restores what the file held before this upload: the edit, not the older published bytes. */
+    public function testAFailedUploadAfterAnEditInFilesPutsTheEditBack(): void {
+        $x = "%PDF-1.7\nedited in Files";
+        $content = $x;
+        $written = [];
+        $this->editedInFiles("%PDF-1.7\npublished", $content, $written, 4);
+        foreach (['files_edit_registered', 'db down'] as $expected) {
+            try {
+                $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null);
+                $this->fail('expected ' . $expected);
+            } catch (NoticeException $e) {
+                $this->assertSame($expected, $e->errorCode());
+            } catch (\RuntimeException $e) {
+                $this->assertSame($expected, $e->getMessage());
+            }
+            $this->assertSame($x, $content);
+        }
+    }
+
+    /** Registering the edit fails: the caller gets the error and the edited file stays. */
+    public function testAnEditThatCannotBeRegisteredStopsTheUpload(): void {
+        $x = "%PDF-1.7\nedited in Files";
+        $content = $x;
+        $written = [];
+        $this->editedInFiles("%PDF-1.7\npublished", $content, $written, 3);
+        try {
+            $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null);
+            $this->fail('the failure must reach the caller');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('db down', $e->getMessage());
+        }
+        $this->assertSame([$x, []], [$content, $written]);
+        $this->assertFalse($this->inTransaction);
+    }
+
+    /** A write that stops half-way (quota, storage) leaves half a file: the previous bytes come back. */
+    public function testAWriteThatStopsHalfwayIsUndone(): void {
+        $a = "%PDF-1.7\npublished";
+        $content = $a;
+        $file = $this->file();
+        $file->method('fopen')->willReturnCallback(static function () use (&$content) {
+            return self::memory($content);
+        });
+        $writes = 0;
+        $file->method('putContent')->willReturnCallback(static function ($stream) use (&$content, &$writes): void {
+            $bytes = (string)stream_get_contents($stream);
+            if (++$writes === 1) {
+                $content = substr($bytes, 0, 5);
+                throw new \RuntimeException('no space left');
+            }
+            $content = $bytes;
+        });
+        $this->existing($file, hash('sha256', $a));
+        $this->evidence->method('read')->willReturnCallback(static fn () => self::memory($a));
+        try {
+            $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null);
+            $this->fail('the failure must reach the caller');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('no space left', $e->getMessage());
+        }
+        $this->assertSame($a, $content);
+        $this->assertSame([], $this->insertedVersions);
+    }
+
+    /** Somebody is saving the file right now: nothing was written, so there is nothing to put back over their save. */
+    public function testALockedFileIsNotTouchedAgain(): void {
+        $a = "%PDF-1.7\npublished";
+        $file = $this->file();
+        $file->method('fopen')->willReturnCallback(static fn () => self::memory($a));
+        $file->expects($this->once())->method('putContent')->willThrowException(new LockedException('a.pdf'));
+        $this->existing($file, hash('sha256', $a));
+        $this->evidence->expects($this->never())->method('read');
+        $this->expectException(LockedException::class);
+        $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null);
+    }
+
+    /** Saved in Files between our write and the failing rows: that save stays, the next sync registers it. */
+    public function testTheUndoLeavesASaveThatCameAfterTheWrite(): void {
+        $a = "%PDF-1.7\npublished";
+        $saved = "%PDF-1.7\nsaved meanwhile";
+        $content = $a;
+        $written = [];
+        $file = $this->file();
+        $this->holds($file, $content, $written);
+        $this->existing($file, hash('sha256', $a));
+        $this->evidence->method('read')->willReturnCallback(static fn () => self::memory($a));
+        $this->documentMapper->method('setConfirmAfter')->willReturnCallback(static function () use (&$content, $saved): int {
+            $content = $saved;
+            throw new \RuntimeException('db down');
+        });
+        try {
+            $this->service()->publishVersion(self::COURSE, 7, 'owner', $this->upload('a.pdf', "%PDF-1.7\nuploaded"), null);
+            $this->fail('the failure must reach the caller');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('db down', $e->getMessage());
+        }
+        $this->assertSame($saved, $content);
     }
 
     /** Reconfirm registers the latest version again; after an edit in Files it would register bytes nobody published. */

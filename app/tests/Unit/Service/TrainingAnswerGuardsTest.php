@@ -24,6 +24,7 @@ use OCA\Learning\Tests\Support\FakeCacheFactory;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
+use OCA\Learning\Tests\Support\QuestionPoolStub;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IConfig;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -37,6 +38,8 @@ use Psr\Log\LoggerInterface;
  */
 #[AllowMockObjectsWithoutExpectations]
 final class TrainingAnswerGuardsTest extends TestCase {
+    use QuestionPoolStub;
+
     /** @param list<int> $ownedPools pools the user owns; every other pool is reachable only through a course */
     private function service(
         FakeDbConnection $db,
@@ -329,7 +332,7 @@ final class TrainingAnswerGuardsTest extends TestCase {
         $visible->setInstructorNote('remark for learners');
         $visible->setNoteVisible(true);
         $questions = $this->createMock(QuestionMapper::class);
-        $questions->method('findByPoolId')->willReturn([$hidden, $visible]);
+        $this->stubQuestions($questions, [$hidden, $visible]);
         $answers = $this->createMock(AnswerMapper::class);
         $answers->method('findByQuestions')->willReturn([]);
         $db = new FakeDbConnection([
@@ -374,7 +377,7 @@ final class TrainingAnswerGuardsTest extends TestCase {
 
     public function testTheStatusLoadsNoLiveQuestionsAfterThePoolAccessWasWithdrawn(): void {
         $questions = $this->createMock(QuestionMapper::class);
-        $questions->method('findByPoolId')->willReturn([$this->question(10, 'Q')]);
+        $this->stubQuestions($questions, [$this->question(10, 'Q')]);
         $db = new FakeDbConnection([
             new FakeQueryBuilder(FakeResult::fromFetch($this->session())),
             new FakeQueryBuilder(FakeResult::fromFetch(false)),
@@ -416,7 +419,7 @@ final class TrainingAnswerGuardsTest extends TestCase {
         $courses->method('getGatedCourseIdsForPool')->willReturn([]);
         $courses->expects($this->never())->method('isPoolLockedByRequiredPools');
         $questions = $this->createMock(QuestionMapper::class);
-        $questions->method('findByPoolId')->willReturn([]);
+        $this->stubQuestions($questions, []);
 
         $this->expectExceptionMessage('No questions in this pool');
         $this->service(new FakeDbConnection(), [42], $questions, null, $courses)->startSession(42, 'alice', null, 'training');

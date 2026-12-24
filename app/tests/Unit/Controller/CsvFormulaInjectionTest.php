@@ -108,12 +108,11 @@ class CsvFormulaInjectionTest extends TestCase {
 
     public function testClassSummaryExportNeutralisesFormulaUserIds(): void {
         $courseService = $this->createMock(CourseService::class);
-        $courseService->method('findById')->willReturn(['is_instructor' => true]);
         $summary = $this->createMock(CourseSummaryService::class);
-        $summary->method('getClassSummary')->willReturn(['students' => [
+        $summary->method('getClassExport')->willReturn([
             '-cmd' => ['xp' => ['total_xp' => 10]],
             'bob' => [],
-        ]]);
+        ]);
         $controller = new SummaryController(
             'learning',
             $this->createMock(IRequest::class),

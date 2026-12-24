@@ -11,8 +11,11 @@ use OCA\Learning\Service\IcsService;
 use OCA\Learning\Service\QuestionService;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IL10N;
 use OCP\IRequest;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 /**
  * Audit #199: both JSON exports passed json_encode()'s result straight to DataDownloadResponse,
@@ -33,6 +36,26 @@ class JsonExportEncodingTest extends TestCase {
             $this->createStub(IcsService::class),
             'alice'
         );
+    }
+
+    private function personalExport(DataExportService $service): DataExportController {
+        $l10n = $this->createStub(IL10N::class);
+        $l10n->method('t')->willReturnArgument(0);
+        return new DataExportController('learning', $this->createStub(IRequest::class), $service, 'alice', $this->createStub(LoggerInterface::class), $l10n);
+    }
+
+    /** A failed read answers with an error page that offers a retry and hides the cause; no file. */
+    public function testPersonalDataExportWithAFailedReadIsAnErrorPage(): void {
+        $service = $this->createStub(DataExportService::class);
+        $service->method('exportForUser')->willThrowException(new \RuntimeException('SQLSTATE secret detail'));
+
+        $resp = $this->personalExport($service)->myData();
+
+        self::assertInstanceOf(TemplateResponse::class, $resp);
+        self::assertSame(500, $resp->getStatus());
+        $text = json_encode($resp->getParams(), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+        self::assertStringContainsString('versuche es später erneut', $text);
+        self::assertStringNotContainsString('SQLSTATE', $text);
     }
 
     public function testPoolJsonExportSurvivesInvalidUtf8(): void {
@@ -61,7 +84,7 @@ class JsonExportEncodingTest extends TestCase {
         $service = $this->createStub(DataExportService::class);
         $service->method('exportForUser')->willReturn(['notes' => [self::BROKEN_UTF8]]);
 
-        $resp = (new DataExportController('learning', $this->createStub(IRequest::class), $service, 'alice'))->myData();
+        $resp = $this->personalExport($service)->myData();
 
         self::assertInstanceOf(DataDownloadResponse::class, $resp);
         $decoded = json_decode((string)$resp->render(), true, 512, JSON_THROW_ON_ERROR);
@@ -72,7 +95,7 @@ class JsonExportEncodingTest extends TestCase {
         $service = $this->createStub(DataExportService::class);
         $service->method('exportForUser')->willReturn(['ratio' => INF]);
 
-        $resp = (new DataExportController('learning', $this->createStub(IRequest::class), $service, 'alice'))->myData();
+        $resp = $this->personalExport($service)->myData();
 
         self::assertInstanceOf(DataResponse::class, $resp);
         self::assertSame(500, $resp->getStatus());

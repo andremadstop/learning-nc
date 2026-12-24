@@ -183,9 +183,8 @@ class CsvExportLanguageTest extends TestCase {
     /** @param array<string, array<string, mixed>> $students */
     private function classSummary(bool $gamification, array $students = ['anna' => []]): SummaryController {
         $courseService = $this->createMock(CourseService::class);
-        $courseService->method('findById')->willReturn(['is_instructor' => true]);
         $summary = $this->createMock(CourseSummaryService::class);
-        $summary->method('getClassSummary')->willReturn(['students' => $students]);
+        $summary->method('getClassExport')->willReturn($students);
         $xp = $this->createMock(XpService::class);
         $xp->method('isGamificationEnabled')->willReturn($gamification);
         return new SummaryController('learning', $this->createMock(IRequest::class), $summary, $courseService,

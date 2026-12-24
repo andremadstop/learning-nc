@@ -419,7 +419,8 @@ or `Question text,Model answer,open`, a first field of at most four words withou
 correct column (the whole column name: `correct`, `correct_answer`, `correct_number`,
 `right answer`, `richtig`, `richtige Antwort`, `korrekt`, `korrekte Antwort`, `solution`,
 `Lösung`; `Lösungsweg` or `Solution notes` does not count) as its last or second-last column,
-the number is read from that column. Without such a header, the last field is the number of the
+the number is read from that column; a question whose field there is empty has no marked answer
+and is refused. Without such a header, the last field is the number of the
 correct answer whenever that reading can be imported, as in every earlier version: a row like
 `Q,a,b,1,2` is three answers `a`, `b`, `1` with `b` correct and no explanation. Only when that
 reading cannot be imported is the second-last field the number and the last field the
@@ -428,7 +429,8 @@ also mean two answers with explanation "2", the import warns for such a row ("Am
 numbers — read as correct answer 2 without explanation"): if the last number is an
 explanation, give the file a header row with a `correct` column before it, such as
 `question,answer1,answer2,correct,explanation`. Comma or
-semicolon as separator: the one under which more rows can be imported; on a tie, the one that
+semicolon as separator: the one that fits a header with a correct column; otherwise the one
+under which more rows can be imported; on a tie, the one that
 splits the first question into more fields. A field in double quotes may contain the separator and line
 breaks, and `""` stands for one quote character — the format spreadsheet programs write.
 A backslash is an ordinary character, also in front of a quote. "Line N" in the import
@@ -438,7 +440,8 @@ uses the same quoting, so its texts come back as they were. It starts with a hea
 (`question,answer_1,…,answer_N,correct,explanation`) and pads every row with empty answer
 fields to that width, so numeric answers and explanations come back unchanged. It carries
 only text, answers, one correct answer (the first one of a multiple-choice question) and the
-explanation — for a complete round trip use the JSON export. The three-field form `question,model_answer,open` creates a free-text question. A
+explanation; the `correct` field stays empty for a question without a marked answer, and such a
+row is not imported again. For a complete round trip use the JSON export. The three-field form `question,model_answer,open` creates a free-text question. A
 CSV question always has exactly one correct answer.
 
 **JSON** — the importer accepts:
@@ -1001,21 +1004,24 @@ certificate and no game modes, and it cannot be turned into a normal course late
    up to 20,000 characters) that learners see above the documents and in their notifications.
 3. **Assign** in **Assignment & report**: people directly, or groups. A group is synced
    continuously: whoever joins is assigned, whoever leaves the group leaves the notice. Changes
-   from a directory service (LDAP, SAML) arrive with the next sync, at the latest after
-   15 minutes, or at once with **Sync now**. A group above 5,000 members (`notice_max_group_members`)
-   pauses the sync of that notice and shows a banner.
+   from a directory service (LDAP, SAML) arrive with the next sync, normally within
+   15 minutes (later when many notices are waiting), or at once with **Sync now**. A group
+   above 5,000 members (`notice_max_group_members`) pauses the sync of that notice and shows a banner.
 4. **Publish.** From now on every assigned person has a **round** per document with a frozen
    due date: the end of the day, *deadline* calendar days after the round started, in the
    notice's time zone (app setting `notice_timezone`, otherwise the server's `default_timezone`,
-   otherwise UTC; shown in the report). A changed deadline applies only to rounds that start
-   afterwards; due dates already given never change.
+   otherwise UTC; shown in the report). Someone whose access could not be set up is shown as
+   still without access; every sync tries again, and their round starts with the access. A changed
+   deadline applies only to rounds that start afterwards; due dates already given never change.
 5. **New version:** **Upload new version** replaces the file's content (same file, same
    link). Everyone must open and confirm again, with a new deadline. If the file did not change,
    Learning offers to ask everyone to confirm again anyway. An edit made directly in Files is
-   registered as a version by the next sync ("changed in Files"). Until then learners keep
-   getting the latest registered version: **Open document** serves Learning's copy of that
+   registered as a version by the next sync ("changed in Files"), or by an upload that would
+   replace it: that upload is then refused once, and uploading again replaces the edit. Until
+   the edit is registered, learners keep getting the latest registered version: **Open
+   document** serves Learning's copy of that
    version, not the file in Files, so an edit reaches them only once the sync has made it a
-   version (at the latest after 15 minutes, or at once with **Sync now**). Every open and every
+   version (normally within 15 minutes, or at once with **Sync now**). Every open and every
    confirmation records the number of the version it was for, and only a confirmation of the
    latest version counts.
 6. **Report:** per person and document *on time*, *late* (with days late), *open*, *overdue*,
@@ -1049,7 +1055,7 @@ What is stored per assigned person:
 
 | Data | Where | Deleted |
 |---|---|---|
-| Assignment periods (from, until, direct or through a group, reason for leaving), name as shown when assigned | `learning_notice_assign` | with the account; after leaving, when the retention period ends (`retention_years`, default 3) |
+| Assignment periods (from, until, direct or through a group, reason for leaving), name as shown when assigned | `learning_notice_assign` (the current or last period), `learning_notice_periods` (from, until and reason of the periods before someone came back) | with the account; after leaving, when the retention period ends (`retention_years`, default 3), counted for each period from its own end |
 | Rounds with due date, deadline and time zone as they were when the round started | `learning_notice_dues` | as above |
 | Reminders sent (time, delivered or not) | `learning_notice_reminders` | as above |
 | When which version was opened | `learning_doc_opens` | with the account, or when the retention period ends; leaving the notice does **not** delete it |

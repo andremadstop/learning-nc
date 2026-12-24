@@ -9,6 +9,12 @@ use OCP\IDBConnection;
 
 /** @extends QBMapper<Question> */
 class QuestionMapper extends QBMapper {
+    /** What an exam or training draw needs to know about a question. */
+    private const DRAW_COLUMNS = ['id', 'pool_id', 'question_type', 'difficulty'];
+
+    /** Ids per IN list; Nextcloud logs an error above this. */
+    private const IDS_PER_QUERY = 1000;
+
     public function __construct(IDBConnection $db) {
         parent::__construct($db, 'learning_questions', Question::class);
     }
@@ -39,6 +45,31 @@ class QuestionMapper extends QBMapper {
         return $this->findEntities($qb);
     }
 
+    /**
+     * The questions of a pool to draw from, in pool order, with DRAW_COLUMNS only: a large pool must
+     * not be read in full to pick a few questions. Never serialize or save these; load the drawn
+     * ones with findByIds().
+     *
+     * @return list<Question>
+     */
+    public function findDrawCandidatesByPoolId(int $poolId): array {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select(...self::DRAW_COLUMNS)
+           ->from($this->getTableName())
+           ->where($qb->expr()->eq('pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)));
+        $this->applyBookQuestionOrder($qb);
+        return array_values($this->findEntities($qb));
+    }
+
+    /**
+     * Like findDrawCandidatesByPoolId(), for the given questions in the given order.
+     *
+     * @return list<Question>
+     */
+    public function findDrawCandidatesByIds(array $questionIds): array {
+        return $this->loadByIds($questionIds, self::DRAW_COLUMNS);
+    }
+
     public function findByPoolIdPaged(int $poolId, int $limit = 50, int $offset = 0): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('*')
@@ -51,20 +82,28 @@ class QuestionMapper extends QBMapper {
     }
 
     public function findByIds(array $questionIds): array {
+        return $this->loadByIds($questionIds, ['*']);
+    }
+
+    /**
+     * @param non-empty-list<string> $columns
+     * @return list<Question> in the order of the ids
+     */
+    private function loadByIds(array $questionIds, array $columns): array {
         $questionIds = array_values(array_unique(array_filter(array_map('intval', $questionIds), static fn(int $id): bool => $id > 0)));
         if ($questionIds === []) {
             return [];
         }
 
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-           ->from($this->getTableName())
-           ->where($qb->expr()->in('id', $qb->createNamedParameter($questionIds, IQueryBuilder::PARAM_INT_ARRAY)));
-        $entities = $this->findEntities($qb);
-
         $byId = [];
-        foreach ($entities as $entity) {
-            $byId[$entity->getId()] = $entity;
+        foreach (array_chunk($questionIds, self::IDS_PER_QUERY) as $chunk) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select(...$columns)
+               ->from($this->getTableName())
+               ->where($qb->expr()->in('id', $qb->createNamedParameter($chunk, IQueryBuilder::PARAM_INT_ARRAY)));
+            foreach ($this->findEntities($qb) as $entity) {
+                $byId[$entity->getId()] = $entity;
+            }
         }
 
         $ordered = [];

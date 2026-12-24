@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\Learning\Service\Notice;
 
 use OCA\Learning\Db\CourseDocumentMapper;
+use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\Notice;
 use OCA\Learning\Db\NoticeAssignment;
 use OCA\Learning\Db\NoticeAssignmentMapper;
@@ -19,7 +20,9 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * version and assignment period, with the due date frozen when the round starts.
  *
  * A round starts at the latest of: the start of the person's assignment period, the publication
- * of the document version and the publication of the notice. Its due date is the end of the
+ * of the document version and the publication of the notice; for someone whose access could only be
+ * set up later (publishing failed for them), with that access: days without it never count. Who has
+ * no access yet gets no round, also not of a new version. Its due date is the end of the
  * day deadline_days calendar days later in the notice's timezone, both taken from the notice
  * when the round is created (a later change of the deadline applies to new rounds only).
  *
@@ -35,6 +38,7 @@ class NoticeDueService {
         private NoticeVersionMapper $versionMapper,
         private CourseDocumentMapper $documentMapper,
         private NoticeMapper $noticeMapper,
+        private CourseMemberMapper $memberMapper,
     ) {
     }
 
@@ -88,9 +92,11 @@ class NoticeDueService {
      *
      * @param list<NoticeAssignment> $assignments closed periods are skipped
      * @param array<int, NoticeVersion> $versions document id => the version the rounds are for
+     * @param int|null $accessAt the access of these people was set up just now, at this time: their new
+     *        rounds start no earlier. Null = they had access already. Existing rounds never change.
      * @return int rounds inserted
      */
-    public function createFor(Notice $notice, array $assignments, array $versions, int $now): int {
+    public function createFor(Notice $notice, array $assignments, array $versions, int $now, ?int $accessAt = null): int {
         $publishedAt = $notice->getPublishedAt();
         if ($publishedAt === null || $versions === []) {
             return 0;
@@ -116,7 +122,7 @@ class NoticeDueService {
                 if (isset($existing[$key])) {
                     continue;
                 }
-                $startsAt = self::startsAt($periodStart, (int)$version->getPublishedAt(), (int)$publishedAt);
+                $startsAt = max(self::startsAt($periodStart, (int)$version->getPublishedAt(), (int)$publishedAt), $accessAt ?? 0);
                 $due = new NoticeDue();
                 $due->setCourseId($courseId);
                 $due->setUserId($uid);
@@ -137,8 +143,10 @@ class NoticeDueService {
     }
 
     /**
-     * The rounds of a new document version for everyone assigned now (upload into a published
-     * notice, new version). Runs inside the caller's transaction and under its lock.
+     * The rounds of a new document version for everyone assigned now who has access (upload into a
+     * published notice, new version). Who still waits for access gets the round together with it
+     * (NoticeAssignmentService::completeOpenPeriod()); it would run unseen otherwise.
+     * Runs inside the caller's transaction and under its lock.
      *
      * @return int rounds inserted
      */
@@ -151,9 +159,13 @@ class NoticeDueService {
         if ($notice->getPublishedAt() === null) {
             return 0;
         }
+        $access = [];
+        foreach ($this->memberMapper->findByCourse($courseId) as $member) {
+            $access[(string)$member->getUserId()] = true;
+        }
         $active = array_values(array_filter(
             $this->assignmentMapper->findByCourse($courseId),
-            static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null,
+            static fn (NoticeAssignment $a): bool => $a->getLeftAt() === null && isset($access[(string)$a->getUserId()]),
         ));
         return $this->createFor($notice, $active, [(int)$version->getDocumentId() => $version], $now);
     }

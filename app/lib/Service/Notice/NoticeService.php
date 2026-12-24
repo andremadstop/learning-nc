@@ -309,7 +309,8 @@ class NoticeService {
 
     /**
      * Everything the instructors of the notice edit: text, deadline, reminder days, state, the
-     * documents with their current version, and how many people are assigned.
+     * documents with their current version, how many people are assigned and how many of them still
+     * wait for their access.
      *
      * @return array<string, mixed>
      */
@@ -351,6 +352,8 @@ class NoticeService {
             'published_at' => $notice->getPublishedAt(),
             'sync_error' => $notice->getSyncError(),
             'active_assignees' => $this->assignmentMapper->countActive($courseId),
+            // of these: no access yet, setting it up failed and is tried again
+            'pending_access' => count($this->assignments->pendingAccess($notice)),
             'max_upload_mb' => $this->documents->uploadLimitMb(),
             'max_body_length' => self::MAX_BODY_LENGTH,
             'documents' => $documents,

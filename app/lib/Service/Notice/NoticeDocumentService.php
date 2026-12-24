@@ -27,6 +27,7 @@ use OCP\Files\NotFoundException;
 use OCP\IAppConfig;
 use OCP\IDBConnection;
 use OCP\IUserManager;
+use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -47,6 +48,8 @@ use Psr\Log\LoggerInterface;
  * error it caught inside our transaction would turn the COMMIT into a silent rollback on
  * PostgreSQL. When the rows fail, the file write is undone (a new file deleted, the previous
  * bytes put back from the evidence copy) and the caller gets the error, never a fake success.
+ * Bytes nobody registered yet (an edit in Files) are never overwritten: they become a version first
+ * and the upload is refused once, so the instructor knows.
  * Upload and new version run under the course's lock (NoticeLock), from the checks that depend on
  * the stored state to the commit.
  */
@@ -174,12 +177,9 @@ class NoticeDocumentService {
 
         $this->storeEvidence($courseId, $sha, $upload->tmpPath, $size);
         try {
-            $file = $folder->newFile($name, self::openRead($upload->tmpPath));
+            $file = $this->createFile($folder, $name, $upload->tmpPath, $courseId);
         } catch (InvalidPathException $e) {
             throw new NoticeException('invalid_name');
-        }
-        if (!$file instanceof File) {
-            throw new \RuntimeException('The new notice document is not a file');
         }
 
         $now = $this->timeFactory->getTime();
@@ -213,7 +213,7 @@ class NoticeDocumentService {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            $this->deleteQuietly($file, $courseId);
+            $this->deleteQuietly($file, $courseId, $sha);
             $this->logger->error('Notice upload failed and was undone: {msg}', ['app' => 'learning', 'msg' => $e->getMessage()]);
             throw $e;
         }
@@ -228,8 +228,11 @@ class NoticeDocumentService {
      * earlier confirmations of the document stop counting.
      *
      * A document whose file was deleted in Files gets it back with new_file. An upload equal to
-     * the latest version is 'identical' only while the file still holds those bytes: after an
-     * edit in Files the upload puts them back as a new version. Reconfirm asks everyone to
+     * the latest version is 'identical' only while the file still holds those bytes. After an edit
+     * in Files nothing is uploaded at first: the edit is registered as a version (as the sync would)
+     * and the call answers 'files_edit_registered' with its number; uploading again replaces it. An
+     * upload equal to that edit is published at once. A file that cannot be read is replaced.
+     * Reconfirm asks everyone to
      * confirm the latest version, so it is refused while the file holds other bytes.
      *
      * Everything from reading the latest version to the commit runs under the course's lock
@@ -238,7 +241,8 @@ class NoticeDocumentService {
      *
      * @return array<string, mixed> the document with its new version (projectDocument())
      * @throws NoticeException invalid_reason, note_too_long, no_file, type_mismatch, invalid_pdf,
-     *         empty_file, too_large (413), identical (409), file_changed (409), file_missing (409),
+     *         empty_file, too_large (413), identical (409), files_edit_registered (409),
+     *         file_changed (409), file_missing (409),
      *         version_conflict (409), busy (409), not_found (404)
      */
     public function publishVersion(int $courseId, int $documentId, string $actor, ?NoticeUpload $upload, ?string $note, string $reason = self::REASON_NEW_FILE): array {
@@ -281,7 +285,8 @@ class NoticeDocumentService {
         [$folder, $file] = $this->currentFile($course, $doc);
         $latestSha = (string)$latest->getContentSha256();
 
-        $written = null; // 'replaced' | 'created': what to undo when the rows fail
+        $written = null; // 'replaced' | 'created': what to undo when the rows fail; 'kept': the file holds the bytes already
+        $fileVersion = null;
         if ($reason === self::REASON_RECONFIRM) {
             if ($file === null) {
                 throw new NoticeException('file_missing', 409);
@@ -292,43 +297,55 @@ class NoticeDocumentService {
                 // would register bytes nobody published. Upload the valid content instead.
                 throw new NoticeException('file_changed', 409, ['version_no' => (int)$latest->getVersionNo()]);
             }
-            if (!$this->evidence->has($courseId, $sha, $size)) {
-                $stream = $file->fopen('r');
-                if (!is_resource($stream)) {
-                    throw new \RuntimeException('The notice document cannot be read');
-                }
-                try {
-                    $this->evidence->put($courseId, $sha, $stream, $size);
-                } finally {
-                    if (is_resource($stream)) {
-                        fclose($stream);
-                    }
-                }
-            }
+            $this->keepEvidence($file, $courseId, $sha, $size);
         } else {
             if ($upload === null) {
                 throw new NoticeException('no_file');
             }
-            if (hash_equals($latestSha, $sha) && $file !== null && hash_equals($this->hashNode($file)[0], $sha)) {
-                throw new NoticeException('identical', 409, ['version_no' => (int)$latest->getVersionNo()]);
-            }
             $this->storeEvidence($courseId, $sha, $upload->tmpPath, $size);
             if ($file !== null) {
-                $file->putContent(self::openRead($upload->tmpPath));
-                $written = 'replaced';
-            } else {
-                $created = $folder->newFile((string)$doc->getFileName(), self::openRead($upload->tmpPath));
-                if (!$created instanceof File) {
-                    throw new \RuntimeException('The notice document is not a file');
+                // The bytes decide, not the file version (the same for an edit of the same size within
+                // the same second on a storage without checksums).
+                $fileVersion = DocumentService::fileVersion($file);
+                try {
+                    [$fileSha, $fileSize] = $this->hashNode($file);
+                } catch (LockedException $e) {
+                    throw $e;
+                } catch (\Throwable $e) {
+                    // The content is gone or cannot be decrypted: there is no edit to keep, and only
+                    // a new version brings the document back.
+                    $this->logger->warning('Notice {course}: the current file of document {document} cannot be read, the new version replaces it: {msg}', [
+                        'app' => 'learning', 'course' => $courseId, 'document' => $documentId, 'msg' => $e->getMessage(),
+                    ]);
+                    [$fileSha, $fileSize] = [null, 0];
                 }
-                $file = $created;
+                $edited = $fileSha !== null && !hash_equals($latestSha, $fileSha);
+                if ($edited && !hash_equals($fileSha, $sha)) {
+                    $edit = $this->registerDetected($courseId, $documentId, $latest, $file, $fileVersion, $fileSha, $fileSize);
+                    throw new NoticeException('files_edit_registered', 409, ['version_no' => (int)$edit->getVersionNo()]);
+                }
+                if ($edited) {
+                    $written = 'kept'; // the edit in Files is what is being uploaded: nothing to write
+                } else {
+                    if ($fileSha !== null) {
+                        if (hash_equals($latestSha, $sha)) {
+                            throw new NoticeException('identical', 409, ['version_no' => (int)$latest->getVersionNo()]);
+                        }
+                        $this->keepEvidence($file, $courseId, $fileSha, $fileSize); // what an undo puts back
+                    }
+                    $this->replaceContent($file, $upload->tmpPath, $courseId, $latest);
+                    $written = 'replaced';
+                }
+            } else {
+                $file = $this->createFile($folder, (string)$doc->getFileName(), $upload->tmpPath, $courseId);
                 $written = 'created';
             }
         }
 
         $now = $this->timeFactory->getTime();
         try {
-            $docVersion = DocumentService::fileVersion($file);
+            // 'kept': the version from before the bytes were read, so that a later save still shows
+            $docVersion = $written === 'kept' && $fileVersion !== null ? $fileVersion : DocumentService::fileVersion($file);
             $this->db->beginTransaction();
             if ($this->documentMapper->setConfirmAfter($courseId, $documentId, $now) === 0) {
                 throw new NoticeException('not_found', 404);
@@ -356,7 +373,7 @@ class NoticeDocumentService {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
-            $this->undoWrite($written, $file, $courseId, $latest);
+            $this->undoWrite($written, $file, $courseId, $latest, $sha);
             if ($e instanceof \OCP\DB\Exception && $e->getReason() === \OCP\DB\Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
                 // Another publish of this document took the number first; the user retries.
                 throw new NoticeException('version_conflict', 409);
@@ -445,19 +462,16 @@ class NoticeDocumentService {
             $this->documentMapper->setNoticeSeenVersion($courseId, $documentId, $seenMarker);
             return false;
         }
-        if (!$this->evidence->has($courseId, $sha, $size)) {
-            $stream = $file->fopen('r');
-            if (!is_resource($stream)) {
-                throw new \RuntimeException('The notice document cannot be read');
-            }
-            try {
-                $this->evidence->put($courseId, $sha, $stream, $size);
-            } finally {
-                if (is_resource($stream)) {
-                    fclose($stream);
-                }
-            }
-        }
+        $this->registerDetected($courseId, $documentId, $latest, $file, $docVersion, $sha, $size);
+        return true;
+    }
+
+    /**
+     * Bytes found in Files that no version has: they become one (reason 'detected'), kept as
+     * evidence, with new rounds and the audit event. The caller holds the lock and has hashed them.
+     */
+    private function registerDetected(int $courseId, int $documentId, NoticeVersion $latest, File $file, string $docVersion, string $sha, int $size): NoticeVersion {
+        $this->keepEvidence($file, $courseId, $sha, $size);
 
         $now = $this->timeFactory->getTime();
         $doc = $this->documentOf($courseId, $documentId);
@@ -496,7 +510,7 @@ class NoticeDocumentService {
             throw $e;
         }
         $this->noteVersion($version, $rounds);
-        return true;
+        return $version;
     }
 
     /**
@@ -806,6 +820,24 @@ class NoticeDocumentService {
         return $handle;
     }
 
+    /** Keeps the file's current bytes (already hashed) as an evidence copy, unless there is one. */
+    private function keepEvidence(File $file, int $courseId, string $sha, int $size): void {
+        if ($this->evidence->has($courseId, $sha, $size)) {
+            return;
+        }
+        $stream = $file->fopen('r');
+        if (!is_resource($stream)) {
+            throw new \RuntimeException('The notice document cannot be read');
+        }
+        try {
+            $this->evidence->put($courseId, $sha, $stream, $size);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+    }
+
     private function storeEvidence(int $courseId, string $sha, string $tmpPath, int $size): void {
         $handle = self::openRead($tmpPath);
         try {
@@ -817,14 +849,75 @@ class NoticeDocumentService {
         }
     }
 
-    /** Compensation of a failed upload: the file nobody's row points at goes again. */
-    private function deleteQuietly(File $file, int $courseId): void {
+    /**
+     * Compensation of a failed upload: the file nobody's row points at goes again, unless somebody
+     * saved other bytes into it since.
+     *
+     * @param string|null $writtenSha the bytes written; null = the write itself stopped half-way
+     */
+    private function deleteQuietly(File $file, int $courseId, ?string $writtenSha): void {
         try {
+            if ($writtenSha !== null && !hash_equals($writtenSha, $this->hashNode($file)[0])) {
+                $this->logger->warning('Notice {course}: a new file was saved in Files while its upload failed; that save is kept', [
+                    'app' => 'learning', 'course' => $courseId,
+                ]);
+                return;
+            }
             $file->delete();
         } catch (\Throwable $e) {
             $this->logger->error('Notice {course}: an uploaded file without its rows could not be removed: {msg}', [
                 'app' => 'learning', 'course' => $courseId, 'msg' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * The uploaded bytes as a new file; the caller has checked that there is none. A write that
+     * stops half-way leaves no half file behind: it would block the name, or the sync would take it
+     * for an edit. A locked name belongs to somebody else's write and is left alone.
+     *
+     * @throws InvalidPathException the name is not possible
+     */
+    private function createFile(Folder $folder, string $name, string $tmpPath, int $courseId): File {
+        $source = self::openRead($tmpPath);
+        try {
+            $file = $folder->newFile($name, $source);
+        } catch (\Throwable $e) {
+            if ($e instanceof InvalidPathException || $e instanceof LockedException) {
+                throw $e; // nothing of ours was written
+            }
+            try {
+                $half = $folder->nodeExists($name) ? $folder->get($name) : null;
+            } catch (\Throwable $lookup) {
+                $half = null;
+                $this->logger->error('Notice {course}: whether a failed upload left a file could not be read: {msg}', [
+                    'app' => 'learning', 'course' => $courseId, 'msg' => $lookup->getMessage(),
+                ]);
+            }
+            if ($half instanceof File) {
+                $this->deleteQuietly($half, $courseId, null);
+            }
+            throw $e;
+        }
+        if (!$file instanceof File) {
+            throw new \RuntimeException('The notice document is not a file');
+        }
+        return $file;
+    }
+
+    /**
+     * Puts the uploaded bytes into the file. A write that stops half-way is undone; a file somebody
+     * is saving right now (locked) was not written at all, and their save must not be overwritten.
+     */
+    private function replaceContent(File $file, string $tmpPath, int $courseId, NoticeVersion $latest): void {
+        $source = self::openRead($tmpPath);
+        try {
+            $file->putContent($source);
+        } catch (LockedException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            $this->undoWrite('replaced', $file, $courseId, $latest, null);
+            throw $e;
         }
     }
 
@@ -836,10 +929,15 @@ class NoticeDocumentService {
      * are the ones the file must show, never the older ones. If the restore fails, the file shows
      * the new bytes without a version row: learners then see the document as updated since their
      * confirmation (the safe direction), and the log says so.
+     *
+     * A file that no longer holds the bytes written was saved in Files since: that save stays, and
+     * the next sync registers it.
+     *
+     * @param string|null $writtenSha the bytes written; null = the write itself stopped half-way
      */
-    private function undoWrite(?string $written, File $file, int $courseId, NoticeVersion $latest): void {
+    private function undoWrite(?string $written, File $file, int $courseId, NoticeVersion $latest, ?string $writtenSha): void {
         if ($written === 'created') {
-            $this->deleteQuietly($file, $courseId);
+            $this->deleteQuietly($file, $courseId, $writtenSha);
             return;
         }
         if ($written !== 'replaced') {
@@ -852,6 +950,12 @@ class NoticeDocumentService {
             // the database is the reason we are here: restore what was the latest under the lock
         }
         try {
+            if ($writtenSha !== null && !hash_equals($writtenSha, $this->hashNode($file)[0])) {
+                $this->logger->warning('Notice {course}: document {document} was saved in Files while a version failed; that save is kept', [
+                    'app' => 'learning', 'course' => $courseId, 'document' => (int)$latest->getDocumentId(),
+                ]);
+                return;
+            }
             $file->putContent($this->evidence->read($courseId, (string)($current->getBlobRef() ?? $current->getContentSha256())));
         } catch (\Throwable $e) {
             $this->logger->error('Notice {course}: the previous bytes of document {document} could not be restored: {msg}', [

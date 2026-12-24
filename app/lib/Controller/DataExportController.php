@@ -9,10 +9,13 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+use Psr\Log\LoggerInterface;
 
 #[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
 class DataExportController extends Controller {
@@ -23,7 +26,9 @@ class DataExportController extends Controller {
         string $appName,
         IRequest $request,
         DataExportService $dataExportService,
-        ?string $userId
+        ?string $userId,
+        private LoggerInterface $logger,
+        private IL10N $l10n,
     ) {
         parent::__construct($appName, $request);
         $this->dataExportService = $dataExportService;
@@ -43,7 +48,17 @@ class DataExportController extends Controller {
             return new DataResponse(['error' => 'Not authenticated'], Http::STATUS_UNAUTHORIZED);
         }
 
-        $payload = $this->dataExportService->exportForUser($this->userId);
+        try {
+            $payload = $this->dataExportService->exportForUser($this->userId);
+        } catch (\Throwable $e) {
+            // No file at all rather than one with silent gaps. A page, not JSON: the browser
+            // navigates here.
+            $this->logger->error('Personal data export failed: ' . $e->getMessage(), ['app' => 'learning', 'exception' => $e]);
+            return new TemplateResponse('core', 'error', ['errors' => [[
+                'error' => $this->l10n->t('Dein Datenexport konnte nicht erstellt werden, weil nicht alle Daten gelesen werden konnten.'),
+                'hint' => $this->l10n->t('Es wurde keine Datei erstellt. Bitte versuche es später erneut. Bleibt der Fehler bestehen, wende dich an die Administration.'),
+            ]]], TemplateResponse::RENDER_AS_ERROR, Http::STATUS_INTERNAL_SERVER_ERROR);
+        }
         // invalid UTF-8 in stored text becomes U+FFFD instead of failing the whole export; anything
         // json_encode still refuses is a 500 with a message, not a TypeError (audit #199)
         $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);

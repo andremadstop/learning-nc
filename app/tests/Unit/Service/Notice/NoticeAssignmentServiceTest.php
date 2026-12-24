@@ -66,6 +66,10 @@ class NoticeAssignmentServiceTest extends TestCase {
     private array $events = [];
     /** @var list<array{list<string>, list<int>}> who got rounds for which documents */
     private array $roundCalls = [];
+    /** @var list<int|null> since when the access exists, as told to each createFor() (null = it was there) */
+    private array $accessAt = [];
+    /** createFor() fails (the database), like a publish that skips a person */
+    private bool $roundsFail = false;
     private Notice $notice;
     private FakeDbConnection $db;
     private bool $locked = false;
@@ -164,7 +168,11 @@ class NoticeAssignmentServiceTest extends TestCase {
         $dues = $this->createMock(NoticeDueService::class);
         $version = NoticeVersion::fromRow(['id' => 5, 'course_id' => 42, 'document_id' => 7, 'version_no' => 1, 'published_at' => 50]);
         $dues->method('currentVersions')->willReturn([7 => $version]);
-        $dues->method('createFor')->willReturnCallback(function (Notice $notice, array $rows, array $versions): int {
+        $dues->method('createFor')->willReturnCallback(function (Notice $notice, array $rows, array $versions, int $now, ?int $accessAt = null): int {
+            if ($this->roundsFail) {
+                throw new \RuntimeException('db down');
+            }
+            $this->accessAt[] = $accessAt;
             $this->assertNotNull($notice->getPublishedAt(), 'rounds only for a published notice');
             $this->roundCalls[] = [array_map(static fn (NoticeAssignment $a): string => (string)$a->getUserId(), $rows), array_keys($versions)];
             return $this->roundsInserted;
@@ -407,6 +415,43 @@ class NoticeAssignmentServiceTest extends TestCase {
         $this->assertSame([[['lea'], [7]]], $this->roundCalls, 'and the round of the current version');
         $this->assertSame(100, $this->ledger['lea']->getAssignedAt(), 'the period keeps its start');
         $this->assertSame([], $this->events, 'no new period, no event');
+    }
+
+    /** Their deadline starts with the access, not with the publication they missed. */
+    public function testARepairThatGivesTheAccessStartsTheRoundsNow(): void {
+        $this->publish();
+        $this->row('lea');
+        $this->service()->reconcile($this->course());
+        $this->assertSame([self::NOW], $this->accessAt);
+    }
+
+    public function testCompletingSomeoneWhoHasAccessDoesNotMoveTheStart(): void {
+        $this->publish();
+        $this->row('lea');
+        $this->member('lea', 'student');
+        $this->service()->reconcile($this->course());
+        $this->assertSame([null], $this->accessAt);
+    }
+
+    /** Without the access row a person sees nothing: the overview names them, the next run tries again. */
+    public function testWhoStillHasNoAccessIsNamedUntilARunGivesIt(): void {
+        $this->row('lea');
+        $this->row('tom', ['id' => 4, 'direct' => false, 'left_at' => 150]);
+        $this->assertSame([], $this->service()->pendingAccess($this->notice), 'nobody has access to a draft yet');
+        $this->assertSame([false, false], array_column($this->service()->listAssignees(42, 'owner')['assignees'], 'access_pending'));
+
+        $this->publish();
+        $this->roundsFail = true;
+        $this->service()->reconcile($this->course());
+        $this->assertSame(1, $this->db->rollBackCalls);
+        $this->members = []; // the rollback
+        $this->assertSame(['lea'], $this->service()->pendingAccess($this->notice), 'who left waits for nothing');
+        $this->assertSame([true, false], array_column($this->service()->listAssignees(42, 'owner')['assignees'], 'access_pending'));
+
+        $this->roundsFail = false;
+        $this->service()->reconcile($this->course(), NoticeAssignmentService::DETECTED_JOB);
+        $this->assertSame([], $this->service()->pendingAccess($this->notice));
+        $this->assertSame([self::NOW], $this->accessAt);
     }
 
     public function testAssigningAgainThroughAGroupRowAlsoCompletesIt(): void {

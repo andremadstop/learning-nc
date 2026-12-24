@@ -15,6 +15,7 @@ use OCA\Learning\Service\NoteGeneratorService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
+use OCP\IConfig;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -46,6 +47,10 @@ class WeeklyLernplanJobConsentTest extends TestCase {
     }
 
     private function makeJob(NoteGeneratorService $notes, LernprofilService $profile, LlmGateway $gateway): WeeklyLernplanJob {
+        $account = $this->createMock(ConsentTestAccount::class);
+        $account->method('isEnabled')->willReturn(true);
+        $users = $this->createMock(\OCP\IUserManager::class);
+        $users->method('get')->willReturn($account);
         return new WeeklyLernplanJob(
             $this->createMock(ITimeFactory::class),
             new FakeDbConnection(),
@@ -53,7 +58,9 @@ class WeeklyLernplanJobConsentTest extends TestCase {
             $profile,
             $this->createMock(LoggerInterface::class),
             $gateway,
-            $this->createMock(IAppConfig::class)
+            $this->createMock(IAppConfig::class),
+            $this->createMock(IConfig::class),
+            $users
         );
     }
 
@@ -157,4 +164,9 @@ class WeeklyLernplanJobConsentTest extends TestCase {
         $method = new \ReflectionMethod(WeeklyLernplanJob::class, 'processUser');
         $this->assertSame('skipped', $method->invoke($this->makeJob($notes, $profile, $gateway), 'gina'));
     }
+}
+
+/** The unit stub of IUser has no isEnabled(). */
+interface ConsentTestAccount extends \OCP\IUser {
+    public function isEnabled();
 }

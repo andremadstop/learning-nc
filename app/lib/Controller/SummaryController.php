@@ -4,6 +4,7 @@ namespace OCA\Learning\Controller;
 
 use OCA\Learning\Service\Llm\LlmConsentException;
 use OCA\Learning\Service\CourseSummaryService;
+use OCA\Learning\Service\ForbiddenException;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\CsvFormulaGuard;
 use OCA\Learning\Service\TelosService;
@@ -133,18 +134,16 @@ class SummaryController extends Controller {
     #[NoAdminRequired]
     public function exportCsv(int $courseId): Http\Response {
         try {
-            $course = $this->courseService->findById($courseId, $this->userId);
-            if (empty($course['is_instructor'])) {
-                return new DataResponse(['error' => 'Instructor only'], Http::STATUS_FORBIDDEN);
-            }
+            // not findById(): it reads the pools and every member's display name, too
+            $this->courseService->assertInstructorOfCourse($courseId, $this->userId);
 
-            $data = $this->summaryService->getClassSummary($courseId);
+            $students = $this->summaryService->getClassExport($courseId);
             $columns = $this->classSummaryColumns($this->xpService->isGamificationEnabled());
             $handle = fopen('php://temp', 'r+');
             // GitHub #48: headers in the exporting user's language
             CsvFormulaGuard::writeRow($handle, array_column($columns, 0));
 
-            foreach ($data['students'] as $uid => $s) {
+            foreach ($students as $uid => $s) {
                 $row = [];
                 foreach ($columns as [, $value]) {
                     $row[] = $value((string)$uid, $s);
@@ -157,6 +156,8 @@ class SummaryController extends Controller {
             fclose($handle);
 
             return new DataDownloadResponse(\OCA\Learning\Service\CsvExportL10n::BOM . $csv, 'class-summary-course-' . $courseId . '.csv', \OCA\Learning\Service\CsvExportL10n::CONTENT_TYPE);
+        } catch (ForbiddenException $e) {
+            return new DataResponse(['error' => 'Instructor only'], Http::STATUS_FORBIDDEN);
         } catch (\Exception $e) {
             return new DataResponse(['error' => $e->getMessage()], Http::STATUS_FORBIDDEN);
         }

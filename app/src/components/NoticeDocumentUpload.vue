@@ -133,7 +133,9 @@ import { fetchNoticeVersions, publishNoticeVersion, uploadNoticeDocument } from 
  * A new version replaces the file's content (same file in the owner's Files, which keeps the old
  * bytes as a file version) and asks everyone assigned to confirm again, with a new deadline. The
  * same bytes once more are refused (409 identical); the form then offers "everyone confirm
- * again" without a new file (reason reconfirm). The history is collapsed until asked for.
+ * again" without a new file (reason reconfirm). A document edited in Files meanwhile is not
+ * overwritten: the server registers the edit as a version (409 files_edit_registered), the form
+ * stays filled and says so, and sending it again replaces the edit. The history is collapsed until asked for.
  */
 export default {
 	name: 'NoticeDocumentUpload',
@@ -285,6 +287,11 @@ export default {
 				} else {
 					this.identical = false
 					this.error = noticeErrorText(e)
+					if (e?.response?.data?.error === 'files_edit_registered') {
+						// nothing uploaded, but there is a new version (the edit): show it, keep the form
+						if (this.openHistory === doc.document_id) this.openHistory = null
+						this.$emit('changed')
+					}
 				}
 			} finally {
 				this.busy = false

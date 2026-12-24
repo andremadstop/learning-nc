@@ -123,7 +123,7 @@ class LernbotFileService {
      * @param string $bodyMarkdown  The note body. Wiki-Links [[...]] and Tags #tag are preserved.
      * @param array  $meta          YAML frontmatter fields (see buildFrontmatter).
      * @param bool   $keepEdited    A note the learner changed is kept under another name first
-     *                              (see keepEditedNote()); for notes the app writes on its own.
+     *                              (see keepEditedNote()); for notes the app generates.
      * @throws \InvalidArgumentException  On invalid filename
      * @throws \OCP\Files\NotPermittedException
      */
@@ -170,8 +170,8 @@ class LernbotFileService {
                 'app' => 'learning',
             ]);
         } else {
-            $file = $targetFolder->newFile($filename);
-            $file->putContent($fullContent);
+            // in one call: with a full quota a separate write left an empty file behind
+            $targetFolder->newFile($filename, $fullContent);
             // the folder, never the file name: it is derived from the pool name the note was generated for
             $this->logger->debug('LernbotFileService: created note in {folder}', [
                 'folder' => '/Learning/' . $subfolder,
@@ -259,8 +259,12 @@ class LernbotFileService {
             return;
         }
         $file = $folder->get($filename);
-        if (!$file instanceof \OCP\Files\File || self::isUnchanged($file->getContent())) {
+        if (!$file instanceof \OCP\Files\File) {
             return;
+        }
+        $content = $file->getContent();
+        if ($content === '' || self::isUnchanged($content)) {
+            return; // empty: left by a write that failed
         }
         $base = substr($filename, 0, -strlen('.md')) . '-bearbeitet-' . date('Y-m-d');
         $name = $base . '.md';

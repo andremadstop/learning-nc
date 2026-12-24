@@ -17,6 +17,13 @@
 			{{ t('learning', 'Eine zugewiesene Gruppe hat mehr als {max} Mitglieder. Der Abgleich ist angehalten, bis die Gruppe kleiner ist oder nicht mehr zugewiesen wird.', { max: maxGroupMembers }) }}
 		</p>
 
+		<p v-if="pendingAccess > 0"
+			class="notice-assignment__banner"
+			role="status"
+			data-test="notice-pending-access">
+			{{ t('learning', 'Zugewiesen, aber noch ohne Zugang: {n}. Jeder Abgleich versucht es erneut, die Frist beginnt erst mit dem Zugang.', { n: pendingAccess }) }}
+		</p>
+
 		<div class="notice-assignment__row">
 			<NcSelect
 				v-model="selected"
@@ -109,6 +116,9 @@
 							? t('learning', 'direkt und über Gruppe {groups}', { groups: viaGroups(person).join(', ') })
 							: t('learning', 'über Gruppe {groups}', { groups: viaGroups(person).join(', ') }) }}
 					</span>
+					<span v-if="person.access_pending" class="notice-assignment__via" :data-test="'notice-assignee-pending-' + person.member_ref">
+						{{ t('learning', 'noch ohne Zugang') }}
+					</span>
 					<NcButton
 						v-if="person.via && person.via.direct"
 						variant="tertiary"
@@ -195,6 +205,10 @@ export default {
 	computed: {
 		active() {
 			return this.assignees.filter((person) => !person.left_at)
+		},
+		// assigned to the published notice, but setting up the access failed
+		pendingAccess() {
+			return this.active.filter((person) => person.access_pending === true).length
 		},
 		left() {
 			return this.assignees.filter((person) => person.left_at)
