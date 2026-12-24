@@ -13,6 +13,9 @@ vi.mock('@nextcloud/l10n', () => ({
 	translatePlural: (_app, one, many, count) => (count === 1 ? one : many).split('%n').join(String(count)),
 }))
 vi.mock('@nextcloud/vue/components/NcButton', () => ({ default: { name: 'NcButton', props: { disabled: Boolean }, emits: ['click'], template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' } }))
+vi.mock('@nextcloud/vue/components/NcActions', () => ({ default: { name: 'NcActions', props: { menuName: String }, template: '<div><span class="menu-name">{{ menuName }}</span><slot /></div>' } }))
+vi.mock('@nextcloud/vue/components/NcActionSeparator', () => ({ default: { name: 'NcActionSeparator', template: '<hr>' } }))
+vi.mock('@nextcloud/vue/components/NcActionCheckbox', () => ({ default: { name: 'NcActionCheckbox', props: { modelValue: Boolean }, emits: ['update:modelValue'], template: '<label><input type="checkbox" :checked="modelValue" @change="$emit(\'update:modelValue\', $event.target.checked)"><slot /></label>' } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url, p = {}) => '/index.php' + url.replace(/\{(\w+)\}/g, (_, k) => String(p[k])) }))
 // the real URL builder of the CSV, the requests mocked
 vi.mock('../../src/services/noticeApi.js', async (importOriginal) => ({ ...(await importOriginal()), fetchNoticeReport: vi.fn(), remindNotice: vi.fn(), downloadNoticeReportPdf: vi.fn() }))
@@ -68,6 +71,17 @@ async function mount() {
 	return (sel) => host.querySelector(`[data-test="${sel}"]`)
 }
 
+async function tick(q, value) {
+	q(value === 'all' ? 'notice-report-status-all' : 'notice-report-status-option-' + value).querySelector('input').click()
+	await flush()
+}
+
+async function only(q, value) {
+	if (!q('notice-report-status-all').querySelector('input').checked) await tick(q, 'all')
+	await tick(q, 'all')
+	await tick(q, value)
+}
+
 describe('NoticeReport', () => {
 	it('shows counts per document and one line per person and document', async () => {
 		fetchNoticeReport.mockResolvedValue(REPORT)
@@ -91,18 +105,52 @@ describe('NoticeReport', () => {
 		expect(q('notice-report-disabled-r1')).toBeNull()
 		expect(q('notice-report-disabled-r2').textContent).toBe('Konto deaktiviert')
 		expect(q('notice-report-disabled-r3').textContent).toBe('Konto deaktiviert')
-		expect(q('notice-report-status-r2-7').textContent.trim()).toBe('Überfällig')
-		const options = [...q('notice-report-status').options].map((o) => [o.value, o.textContent])
-		expect(options).toContainEqual(['disabled', 'Konto deaktiviert'])
+		// the badge says what the filter says, not the state of the document
+		expect(q('notice-report-status-r2-7').textContent.trim()).toBe('Konto deaktiviert')
+		expect(q('notice-report-status-r2-7').className).toContain('notice-report__chip--disabled')
+		expect(q('notice-report-status-option-disabled').textContent).toContain('Konto deaktiviert')
+	})
+
+	it('shows who left as left, also when their account is disabled', async () => {
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, rows: [{ ...REPORT.rows[1], left_at: 1_772_500_000, account_disabled: true }] })
+		const q = await mount()
+		expect(q('notice-report-status-r2-7').textContent.trim()).toBe('Ausgeschieden')
+	})
+
+	it('leaves out two statuses with two clicks', async () => {
+		fetchNoticeReport.mockResolvedValue(REPORT)
+		const q = await mount()
+		const name = () => q('notice-report-status').querySelector('.menu-name').textContent
+		expect(name()).toBe('Alle')
+		await tick(q, 'on_time')
+		await tick(q, 'disabled')
+		expect(fetchNoticeReport).toHaveBeenLastCalledWith(42, { status: 'overdue,open,late,left', documentId: null })
+		expect(name()).toBe('4 von 6 ausgewählt')
+		// ticked again: no filter, and the order of the clicks does not matter
+		await tick(q, 'disabled')
+		await tick(q, 'on_time')
+		expect(fetchNoticeReport).toHaveBeenLastCalledWith(42, { status: '', documentId: null })
+	})
+
+	it('lists nobody and exports nothing while no status is ticked', async () => {
+		fetchNoticeReport.mockResolvedValue({ ...REPORT, pdf_available: true })
+		const q = await mount()
+		await tick(q, 'all')
+		expect(fetchNoticeReport).toHaveBeenCalledTimes(1)
+		expect(q('notice-report-no-status').textContent).toContain('Kein Status ausgewählt.')
+		expect(q('notice-report-table')).toBeNull()
+		expect(q('notice-report-csv').disabled).toBe(true)
+		expect(q('notice-report-pdf').disabled).toBe(true)
+		await tick(q, 'late')
+		expect(fetchNoticeReport).toHaveBeenLastCalledWith(42, { status: 'late', documentId: null })
+		expect(q('notice-report-table')).not.toBeNull()
+		expect(q('notice-report-csv').disabled).toBe(false)
 	})
 
 	it('asks the server again with the chosen status and document', async () => {
 		fetchNoticeReport.mockResolvedValue(REPORT)
 		const q = await mount()
-		const status = q('notice-report-status')
-		status.value = 'overdue'
-		status.dispatchEvent(new Event('change'))
-		await flush()
+		await only(q, 'overdue')
 		expect(fetchNoticeReport).toHaveBeenLastCalledWith(42, { status: 'overdue', documentId: null })
 		const doc = q('notice-report-document')
 		doc.value = doc.options[1].value
@@ -123,10 +171,7 @@ describe('NoticeReport', () => {
 			q('notice-report-csv').click()
 			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv')
 
-			const status = q('notice-report-status')
-			status.value = 'late'
-			status.dispatchEvent(new Event('change'))
-			await flush()
+			await only(q, 'late')
 			const doc = q('notice-report-document')
 			doc.value = doc.options[1].value
 			doc.dispatchEvent(new Event('change'))
@@ -135,10 +180,8 @@ describe('NoticeReport', () => {
 			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
 
 			// a filter whose list did not load is not the list on screen: the CSV keeps the last one
-			fetchNoticeReport.mockImplementationOnce(() => new Promise(() => {}))
-			status.value = 'overdue'
-			status.dispatchEvent(new Event('change'))
-			await flush()
+			fetchNoticeReport.mockImplementation(() => new Promise(() => {}))
+			await only(q, 'overdue')
 			q('notice-report-csv').click()
 			expect(window.location.href).toBe('/index.php/apps/learning/api/notices/42/report/export/csv?status=late&document_id=7')
 		} finally {
@@ -181,10 +224,7 @@ describe('NoticeReport', () => {
 			expect(clicked).toEqual([{ href: 'blob:pdf', download: 'learning-notice-42-20261215.pdf' }])
 			// a download, never a navigation away from the report
 			expect(window.location.href).toBe('')
-			const status = q('notice-report-status')
-			status.value = 'late'
-			status.dispatchEvent(new Event('change'))
-			await flush()
+			await only(q, 'late')
 			q('notice-report-pdf').click()
 			await flush()
 			expect(downloadNoticeReportPdf).toHaveBeenLastCalledWith(42, { status: 'late', documentId: null })
@@ -286,10 +326,7 @@ describe('NoticeReport', () => {
 		fetchNoticeReport.mockResolvedValueOnce(REPORT).mockRejectedValueOnce(new Error('500'))
 		const q = await mount()
 		expect(q('notice-report-table')).not.toBeNull()
-		const status = q('notice-report-status')
-		status.value = 'late'
-		status.dispatchEvent(new Event('change'))
-		await flush()
+		await only(q, 'late')
 		expect(q('notice-report-error')).not.toBeNull()
 		expect(q('notice-report-table')).toBeNull()
 	})

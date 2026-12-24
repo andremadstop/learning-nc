@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Report of a notice: tick several statuses.** The status filter is a list of checkboxes, so two
+  clicks hide, for example, disabled accounts and everyone who confirmed on time. CSV and PDF follow
+  the same selection. A person is listed with all their documents as soon as one of them matches.
+
+### Changed
+- **Report of a notice: the status badge says what the filter says.** People with a disabled account
+  show "Account disabled" and people who left show "Left", instead of "Open" or "Overdue". The date
+  of an earlier confirmation stays, and the CSV keeps the state of the document itself.
+
 ## [5.25.0] - 2026-12-23 — Fairer exam results, disabled accounts, a clearer start
 
 > **Administrators:** no migration. Exam results are now rounded down, so a result just below the pass

@@ -121,6 +121,19 @@ export function noticeStatusLabel(status) {
 }
 
 /**
+ * The state the report shows and filters by for one document of a person: who left is 'left' and
+ * a disabled account 'disabled', whatever the document says (as the server counts and filters).
+ *
+ * @param {object} row - a person of the report
+ * @param {object} cell - one of their documents
+ * @return {string|null}
+ */
+export function noticeReportStatus(row, cell) {
+	if (row.left_at) return 'left'
+	return row.account_disabled ? 'disabled' : cell.status
+}
+
+/**
  * Why a person left a notice (left_reason of the ledger).
  *
  * @param {string|null} reason - removed, group_left, group_unlinked, group_deleted, instructor

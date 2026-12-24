@@ -74,7 +74,7 @@ class NoticeReportService {
      * can. Their rows keep the state, carry account_disabled and come last. Who left is 'left',
      * also with a disabled account.
      *
-     * @param string|null $status only people with a document in this state (FILTERS; 'left' = people who left, 'disabled' = assigned, account disabled)
+     * @param string|null $status only people with a document in one of these states (FILTERS, comma separated; 'left' = people who left, 'disabled' = assigned, account disabled)
      * @param int|null $documentId only this document
      * remind: for the instructors' reminder button, independent of the filters: how many people
      * a manual reminder would reach now (remindTargets(): assigned now, something open or
@@ -89,9 +89,7 @@ class NoticeReportService {
         if (!NoticePolicy::isNotice($course)) {
             throw new NoticeException('not_a_notice', 404);
         }
-        if ($status !== null && !in_array($status, self::FILTERS, true)) {
-            throw new NoticeException('invalid_status');
-        }
+        $wanted = self::statuses($status);
         // A failed read is an error, never an empty report: the empty one says "nobody assigned yet",
         // and its export is an evidence file without a single person (controller: 500).
         $notice = $this->noticeOf($courseId);
@@ -175,15 +173,10 @@ class NoticeReportService {
             }
             $left = $assignment->getLeftAt() !== null;
             $overall = NoticeStatus::overall(array_column($cells, 'status'));
-            if ($status === NoticeStatus::LEFT && !$left) {
-                continue;
-            }
             $isDisabled = isset($disabled[$uid]);
-            if ($status === NoticeStatus::DISABLED && !$isDisabled) {
-                continue;
-            }
-            if ($status !== null && $status !== NoticeStatus::LEFT && $status !== NoticeStatus::DISABLED
-                && ($left || $isDisabled || !in_array($status, array_column($cells, 'status'), true))) {
+            // as in the counts: who left is 'left', a disabled account 'disabled', whatever the documents say
+            $is = $left ? [NoticeStatus::LEFT] : ($isDisabled ? [NoticeStatus::DISABLED] : array_column($cells, 'status'));
+            if ($wanted !== null && array_intersect($wanted, $is) === []) {
                 continue;
             }
             $rows[] = [
@@ -206,6 +199,25 @@ class NoticeReportService {
             static fn (array $g): array => ['group_id' => $g['group_id'], 'display_name' => $g['display_name']],
             $groups,
         )] + $head;
+    }
+
+    /**
+     * The status filter as a list: "open,overdue" => both, in the order of FILTERS. Null = no
+     * filter: nothing given, or every state named (that also lists people without a state yet).
+     *
+     * @return list<string>|null
+     * @throws NoticeException invalid_status (400) when any of them is unknown
+     */
+    public static function statuses(?string $status): ?array {
+        if ($status === null || $status === '') {
+            return null;
+        }
+        $given = explode(',', $status);
+        if (array_diff($given, self::FILTERS) !== []) {
+            throw new NoticeException('invalid_status');
+        }
+        $wanted = array_values(array_intersect(self::FILTERS, $given));
+        return count($wanted) === count(self::FILTERS) ? null : $wanted;
     }
 
     /**

@@ -170,7 +170,7 @@ export async function removeNoticeAssignee(courseId, memberRef) {
  * The report: counts per document and the state of every person. Filters are optional.
  *
  * @param {number} courseId - the notice course
- * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, left; one document
+ * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, disabled, left (several: comma separated); one document
  * @return {Promise<object>} the report
  */
 export async function fetchNoticeReport(courseId, { status = '', documentId = null } = {}) {
@@ -186,7 +186,7 @@ export async function fetchNoticeReport(courseId, { status = '', documentId = nu
  * The browser downloads it by navigation; the route needs no request token.
  *
  * @param {number} courseId - the notice course
- * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, left; one document
+ * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, disabled, left (several: comma separated); one document
  * @return {string} the download URL
  */
 export function noticeReportCsvUrl(courseId, { status = '', documentId = null } = {}) {
@@ -204,7 +204,7 @@ export function noticeReportCsvUrl(courseId, { status = '', documentId = null } 
  * route answers 503 pdf_unavailable. Fetched by downloadNoticeReportPdf().
  *
  * @param {number} courseId - the notice course
- * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, left; one document
+ * @param {{status?: string, documentId?: number|null}} [filters] - on_time, late, open, overdue, disabled, left (several: comma separated); one document
  * @return {string} the download URL
  */
 export function noticeReportPdfUrl(courseId, { status = '', documentId = null } = {}) {

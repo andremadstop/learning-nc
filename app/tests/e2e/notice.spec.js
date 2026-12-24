@@ -169,8 +169,8 @@ test.describe('notice: assign, open, confirm, report', () => {
 			const report = page.locator('[data-test="notice-report"]')
 			await expect(report.locator('.notice-report__chip').first()).toHaveText('Confirmed on time')
 			await expect(report.locator('[data-test^="notice-report-counts-"]').first()).toContainText('1 assigned: 1 on time')
-			const status = report.locator('[data-test="notice-report-status"]')
-			await status.selectOption('overdue')
+			await report.locator('[data-test="notice-report-status"] button').first().click()
+			await page.locator('[data-test="notice-report-status-option-on_time"]').click()
 			await expect(report.locator('[data-test="notice-report-empty"]')).toBeVisible()
 			await shot(page, '5-instructor-report')
 		} finally {

@@ -19,7 +19,7 @@ vi.mock('@nextcloud/router', () => ({
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: vi.fn(() => ({ uid: 'teacher' })) }))
 vi.mock('@nextcloud/dialogs', () => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 // translatePlural: NoticeReport (imported through the compliance report) uses plural forms
-vi.mock('@nextcloud/l10n', () => ({ translate: (_app, text) => text, translatePlural: (_app, one, many, count) => (count === 1 ? one : many).split('%n').join(String(count)), getCanonicalLocale: () => 'de-DE', getLanguage: () => 'de' }))
+vi.mock('@nextcloud/l10n', () => ({ isRTL: () => false, translate: (_app, text) => text, translatePlural: (_app, one, many, count) => (count === 1 ? one : many).split('%n').join(String(count)), getCanonicalLocale: () => 'de-DE', getLanguage: () => 'de' }))
 
 vi.mock('@nextcloud/vue/components/NcButton', () => ({
 	default: { name: 'NcButton', inheritAttrs: true, template: '<button><slot /></button>' },

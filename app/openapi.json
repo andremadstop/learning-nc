@@ -24295,7 +24295,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
+                        "description": "only people with a document in one of these states, comma separated: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
                         "schema": {
                             "type": "string",
                             "default": ""
@@ -24448,7 +24448,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
+                        "description": "only people with a document in one of these states, comma separated: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
                         "schema": {
                             "type": "string",
                             "default": ""
@@ -24589,7 +24589,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "only people with a document in this state: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
+                        "description": "only people with a document in one of these states, comma separated: on_time, late, open, overdue, disabled (assigned, account disabled), left; empty = all",
                         "schema": {
                             "type": "string",
                             "default": ""

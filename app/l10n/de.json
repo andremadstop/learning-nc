@@ -3705,6 +3705,8 @@
         "Abdeckung: alle eingeschriebenen Lernenden": "Abdeckung: alle eingeschriebenen Lernenden",
         "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten.": "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten.",
         "Niemand mit diesem Status.": "Niemand mit diesem Status.",
+        "{n} von {total} ausgewählt": "{n} von {total} ausgewählt",
+        "Kein Status ausgewählt.": "Kein Status ausgewählt.",
         "Keine Lernenden eingeschrieben.": "Keine Lernenden eingeschrieben.",
         "Abdeckungsbericht konnte nicht geladen werden.": "Abdeckungsbericht konnte nicht geladen werden.",
         "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht.": "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht.",

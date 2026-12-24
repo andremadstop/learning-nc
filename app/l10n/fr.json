@@ -3705,6 +3705,8 @@
         "Abdeckung: alle eingeschriebenen Lernenden": "Couverture : tous les apprenants inscrits",
         "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten.": "Une ligne par personne, avec ou sans certificat. Les formateurs ne sont pas inclus.",
         "Niemand mit diesem Status.": "Personne n'a ce statut.",
+        "{n} von {total} ausgewählt": "{n} sur {total} sélectionnés",
+        "Kein Status ausgewählt.": "Aucun statut sélectionné.",
         "Keine Lernenden eingeschrieben.": "Aucun apprenant inscrit.",
         "Abdeckungsbericht konnte nicht geladen werden.": "Le rapport de couverture n'a pas pu être chargé.",
         "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht.": "Des documents que les apprenants confirment avoir lus et des vidéos qu’ils regardent. Les apprenants les trouvent dans l’espace d’apprentissage sous « Contenu obligatoire ». Les confirmations figurent dans le rapport de couverture.",

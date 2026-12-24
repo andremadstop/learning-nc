@@ -5,13 +5,31 @@
 				{{ t('learning', 'Bericht') }}
 			</h4>
 			<div class="notice-report__filters">
-				<label class="notice-report__filter">
+				<div class="notice-report__filter">
 					<span>{{ t('learning', 'Status') }}</span>
-					<select v-model="status" data-test="notice-report-status" @change="load">
-						<option value="">{{ t('learning', 'Alle') }}</option>
-						<option v-for="value in filters" :key="value" :value="value">{{ statusLabel(value) }}</option>
-					</select>
-				</label>
+					<NcActions
+						force-menu
+						variant="secondary"
+						:menu-name="statusSummary"
+						:aria-label="t('learning', 'Status') + ': ' + statusSummary"
+						data-test="notice-report-status">
+						<NcActionCheckbox
+							:model-value="allStatuses"
+							data-test="notice-report-status-all"
+							@update:model-value="toggleAll">
+							{{ t('learning', 'Alle') }}
+						</NcActionCheckbox>
+						<NcActionSeparator />
+						<NcActionCheckbox
+							v-for="value in filters"
+							:key="value"
+							:model-value="statuses.includes(value)"
+							:data-test="'notice-report-status-option-' + value"
+							@update:model-value="toggleStatus(value, $event)">
+							{{ statusLabel(value) }}
+						</NcActionCheckbox>
+					</NcActions>
+				</div>
 				<label v-if="allDocuments.length > 1" class="notice-report__filter">
 					<span>{{ t('learning', 'Dokument') }}</span>
 					<select v-model="documentId" data-test="notice-report-document" @change="load">
@@ -66,13 +84,17 @@
 			</div>
 
 			<div class="notice-report__export">
-				<NcButton variant="tertiary" data-test="notice-report-csv" @click="exportCsv">
+				<NcButton
+					variant="tertiary"
+					:disabled="statuses.length === 0"
+					data-test="notice-report-csv"
+					@click="exportCsv">
 					{{ t('learning', 'Als CSV exportieren') }}
 				</NcButton>
 				<NcButton
 					v-if="report.pdf_available === true"
 					variant="tertiary"
-					:disabled="pdfBusy || pdfTooMany"
+					:disabled="pdfBusy || pdfTooMany || statuses.length === 0"
 					data-test="notice-report-pdf"
 					@click="exportPdf">
 					{{ pdfBusy ? t('learning', 'PDF wird erstellt …') : t('learning', 'Als PDF exportieren') }}
@@ -104,8 +126,11 @@
 				</p>
 			</div>
 
-			<p v-if="report.rows.length === 0" class="notice-report__muted" data-test="notice-report-empty">
-				{{ status ? t('learning', 'Niemand mit diesem Status.') : t('learning', 'Noch niemand zugewiesen.') }}
+			<p v-if="statuses.length === 0" class="notice-report__muted" role="status" data-test="notice-report-no-status">
+				{{ t('learning', 'Kein Status ausgewählt.') }}
+			</p>
+			<p v-else-if="report.rows.length === 0" class="notice-report__muted" data-test="notice-report-empty">
+				{{ loadedFilters.status ? t('learning', 'Niemand in dieser Auswahl.') : t('learning', 'Noch niemand zugewiesen.') }}
 			</p>
 			<div
 				v-else
@@ -164,8 +189,8 @@
 								<td>{{ documentTitle(cell.document_id) }}</td>
 								<td>{{ formatDate(cell.due_at) }}</td>
 								<td>
-									<span class="notice-report__chip" :class="'notice-report__chip--' + cell.status" :data-test="'notice-report-status-' + row.member_ref + '-' + cell.document_id">
-										{{ statusLabel(cell.status) }}
+									<span class="notice-report__chip" :class="'notice-report__chip--' + rowStatus(row, cell)" :data-test="'notice-report-status-' + row.member_ref + '-' + cell.document_id">
+										{{ statusLabel(rowStatus(row, cell)) }}
 									</span>
 									<span v-if="cell.days_late" class="notice-report__muted">{{ t('learning', 'Tage zu spät: {n}', { n: cell.days_late }) }}</span>
 								</td>
@@ -192,8 +217,11 @@
 <script>
 import { translate as t, translatePlural as n } from '@nextcloud/l10n'
 import { showSuccess } from '@nextcloud/dialogs'
+import NcActionCheckbox from '@nextcloud/vue/components/NcActionCheckbox'
+import NcActions from '@nextcloud/vue/components/NcActions'
+import NcActionSeparator from '@nextcloud/vue/components/NcActionSeparator'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import { NOTICE_REPORT_FILTERS, formatNoticeDate, formatNoticeDateTime, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeStatusLabel } from '../utils/noticeView.js'
+import { NOTICE_REPORT_FILTERS, formatNoticeDate, formatNoticeDateTime, noticeBarParts, noticeGroupNames, noticeLeftReasonLabel, noticeReportStatus, noticeStatusLabel } from '../utils/noticeView.js'
 import { noticeErrorText } from '../utils/noticeErrors.js'
 import { downloadNoticeReportPdf, fetchNoticeReport, noticeReportCsvUrl, remindNotice } from '../services/noticeApi.js'
 
@@ -206,7 +234,7 @@ import { downloadNoticeReportPdf, fetchNoticeReport, noticeReportCsvUrl, remindN
 export default {
 	name: 'NoticeReport',
 
-	components: { NcButton },
+	components: { NcActionCheckbox, NcActions, NcActionSeparator, NcButton },
 
 	props: {
 		courseId: {
@@ -224,7 +252,8 @@ export default {
 		return {
 			report: null,
 			loadFailed: false,
-			status: '',
+			// the ticked states; all of them = no filter
+			statuses: [...NOTICE_REPORT_FILTERS],
 			documentId: null,
 			// every document of the notice, also while a document filter is set
 			allDocuments: [],
@@ -244,6 +273,18 @@ export default {
 	},
 
 	computed: {
+		allStatuses() {
+			return this.statuses.length === this.filters.length
+		},
+		// the filter as the server reads it: comma separated, empty = everyone
+		statusFilter() {
+			return this.allStatuses ? '' : this.statuses.join(',')
+		},
+		statusSummary() {
+			if (this.allStatuses) return t('learning', 'Alle')
+			if (this.statuses.length === 1) return noticeStatusLabel(this.statuses[0])
+			return t('learning', '{n} von {total} ausgewählt', { n: this.statuses.length, total: this.filters.length })
+		},
 		// people assigned now with something open or overdue, whatever the filters show
 		openToRemind() {
 			return this.report?.remind?.open ?? 0
@@ -294,6 +335,22 @@ export default {
 		n,
 		statusLabel: noticeStatusLabel,
 		barParts: noticeBarParts,
+		rowStatus: noticeReportStatus,
+
+		toggleStatus(value, ticked) {
+			// in the order of the list, whatever the order of the clicks
+			this.setStatuses(this.filters.filter((status) => (status === value ? ticked : this.statuses.includes(status))))
+		},
+
+		toggleAll(ticked) {
+			this.setStatuses(ticked ? [...this.filters] : [])
+		},
+
+		// nothing ticked lists nobody; there is nothing to ask the server for
+		setStatuses(statuses) {
+			this.statuses = statuses
+			if (statuses.length > 0) this.load()
+		},
 
 		// every time of the report is shown in the notice's timezone, as the line below the table says
 		formatDate(seconds) {
@@ -430,7 +487,7 @@ export default {
 		async load() {
 			const seq = ++this.seq
 			this.loadFailed = false
-			const filters = { status: this.status, documentId: this.documentId }
+			const filters = { status: this.statusFilter, documentId: this.documentId }
 			try {
 				const report = await fetchNoticeReport(this.courseId, filters)
 				if (seq !== this.seq) return

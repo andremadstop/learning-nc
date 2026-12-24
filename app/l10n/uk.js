@@ -3705,6 +3705,8 @@ OC.L10N.register(
     "Abdeckung: alle eingeschriebenen Lernenden" : "Охоплення: усі зараховані слухачі",
     "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten." : "Один рядок на особу, із сертифікатом чи без. Викладачів не включено.",
     "Niemand mit diesem Status." : "Немає нікого з цим статусом.",
+    "{n} von {total} ausgewählt" : "Вибрано: {n} із {total}",
+    "Kein Status ausgewählt." : "Статус не вибрано.",
     "Keine Lernenden eingeschrieben." : "Немає зарахованих слухачів.",
     "Abdeckungsbericht konnte nicht geladen werden." : "Не вдалося завантажити звіт про охоплення.",
     "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht." : "Документи, прочитання яких учні підтверджують, і відео, які вони переглядають. Учні знаходять їх у навчальному розділі в пункті «Обов'язкові матеріали». Підтвердження наведено у звіті про охоплення.",

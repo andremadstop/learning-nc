@@ -11,6 +11,7 @@ use OCA\Learning\Service\Notice\NoticeException;
 use OCA\Learning\Service\Notice\NoticePdfRenderer;
 use OCA\Learning\Service\Notice\NoticeReportCsv;
 use OCA\Learning\Service\Notice\NoticeReportPdf;
+use OCA\Learning\Service\Notice\NoticeReportService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
@@ -171,6 +172,16 @@ class NoticeReportPdfTest extends TestCase {
         $this->assertSame(['Confirmed late', '2'], [$privacy['rows'][0][4], $privacy['rows'][0][7]], 'late with the days');
         $this->assertSame(['2026-07-25 19:20', 'group deleted'], array_slice($house['rows'][2], 9), 'who left: the day and the reason');
         $this->assertContains('File cannot be read right now', $privacy['lines'], 'an unreadable file is named');
+    }
+
+    public function testTheHeadNamesEveryStateOfTheFilter(): void {
+        $filter = function (?string $status): string {
+            self::service($this, self::catalogue('en', $this), null, $this->drawn)->export(42, 'owner', self::report(), $status, null, 1);
+            $meta = array_column(end($this->drawn)['meta'], 1);
+            return (string)end($meta);
+        };
+        $this->assertStringContainsString('Open, Overdue', $filter('overdue,open'));
+        $this->assertSame($filter(null), $filter(implode(',', NoticeReportService::FILTERS)), 'every state = all');
     }
 
     public function testDisabledAccountsAreNamedInTheSummaryAndTheRow(): void {

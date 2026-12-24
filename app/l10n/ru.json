@@ -3705,6 +3705,8 @@
         "Abdeckung: alle eingeschriebenen Lernenden": "Охват: все записанные учащиеся",
         "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten.": "Одна строка на человека, с сертификатом или без. Преподаватели не включены.",
         "Niemand mit diesem Status.": "Нет никого с этим статусом.",
+        "{n} von {total} ausgewählt": "Выбрано: {n} из {total}",
+        "Kein Status ausgewählt.": "Статус не выбран.",
         "Keine Lernenden eingeschrieben.": "Нет записанных учащихся.",
         "Abdeckungsbericht konnte nicht geladen werden.": "Не удалось загрузить отчёт об охвате.",
         "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht.": "Документы, прочтение которых учащиеся подтверждают, и видео, которые они смотрят. Учащиеся находят их в учебном разделе в пункте «Обязательные материалы». Подтверждения указаны в отчёте об охвате.",

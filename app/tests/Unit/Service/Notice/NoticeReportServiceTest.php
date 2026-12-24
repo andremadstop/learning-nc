@@ -465,6 +465,36 @@ class NoticeReportServiceTest extends TestCase {
         foreach (NoticeReportService::FILTERS as $filter) {
             $this->assertCount($counts[$filter], $this->service()->build(42, 'owner', $filter)['rows'], $filter);
         }
+        // several: the sum of their numbers, so nobody is lost or listed twice
+        foreach ([['on_time', 'late'], ['overdue', 'disabled'], ['late', 'open', 'overdue', 'left']] as $filters) {
+            $this->assertCount(array_sum(array_intersect_key($counts, array_flip($filters))), $this->service()->build(42, 'owner', implode(',', $filters))['rows'], implode(',', $filters));
+        }
+        $everyone = array_column($this->service()->build(42, 'owner')['rows'], 'member_ref');
+        $this->assertSame($everyone, array_column($this->service()->build(42, 'owner', implode(',', NoticeReportService::FILTERS))['rows'], 'member_ref'));
+    }
+
+    public function testTheStatusFilterIsAListInTheOrderOfTheReport(): void {
+        $this->assertNull(NoticeReportService::statuses(null));
+        $this->assertNull(NoticeReportService::statuses(''));
+        $this->assertNull(NoticeReportService::statuses('left,disabled,overdue,open,late,on_time'), 'every state = no filter');
+        $this->assertSame(['late'], NoticeReportService::statuses('late'), 'one state, as before');
+        $this->assertSame(['open', 'overdue'], NoticeReportService::statuses('overdue,open,overdue'));
+        foreach (['late,everything', 'late,', ',', 'late, open'] as $bad) {
+            try {
+                NoticeReportService::statuses($bad);
+                $this->fail('expected invalid_status for "' . $bad . '"');
+            } catch (NoticeException $e) {
+                $this->assertSame(['invalid_status', 400], [$e->errorCode(), $e->status()]);
+            }
+        }
+    }
+
+    /** All states ticked also lists people without a state yet: a draft has none. */
+    public function testEveryStateNamedAlsoListsPeopleWithoutAState(): void {
+        $this->notice->setPublishedAt(null);
+        $this->assign('lea');
+        $this->assertCount(1, $this->service()->build(42, 'owner', implode(',', NoticeReportService::FILTERS))['rows']);
+        $this->assertSame([], $this->service()->build(42, 'owner', 'open,overdue')['rows']);
     }
 
     public function testAnAccountThatCannotBeFoundIsNotDisabled(): void {

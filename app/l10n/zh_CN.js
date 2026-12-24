@@ -3705,6 +3705,8 @@ OC.L10N.register(
     "Abdeckung: alle eingeschriebenen Lernenden" : "覆盖范围：所有已注册的学习者",
     "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten." : "每人一行，无论是否持有证书。不包括教师。",
     "Niemand mit diesem Status." : "没有处于此状态的人员。",
+    "{n} von {total} ausgewählt" : "已选择 {n}/{total}",
+    "Kein Status ausgewählt." : "未选择任何状态。",
     "Keine Lernenden eingeschrieben." : "没有注册的学习者。",
     "Abdeckungsbericht konnte nicht geladen werden." : "覆盖报告无法加载。",
     "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht." : "学习者确认已读的文档，以及他们观看的视频。学习者可在学习区的\"必修内容\"下找到它们。确认记录列在覆盖报告中。",

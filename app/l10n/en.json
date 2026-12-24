@@ -3705,6 +3705,8 @@
         "Abdeckung: alle eingeschriebenen Lernenden": "Coverage: all enrolled learners",
         "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten.": "One row per person, with or without a certificate. Instructors are not included.",
         "Niemand mit diesem Status.": "No one with this status.",
+        "{n} von {total} ausgewählt": "{n} of {total} selected",
+        "Kein Status ausgewählt.": "No status selected.",
         "Keine Lernenden eingeschrieben.": "No learners enrolled.",
         "Abdeckungsbericht konnte nicht geladen werden.": "The coverage report could not be loaded.",
         "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht.": "Documents that learners confirm as read, and videos they watch. Learners find them in the learning area under \"Required content\". The confirmations are listed in the coverage report.",

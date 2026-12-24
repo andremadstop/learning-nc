@@ -76,6 +76,7 @@ class NoticeReportPdf {
         $course = $this->documents->managedNotice($courseId, $actor);
         $zone = new \DateTimeZone(NoticeDeadline::timezone((string)($report['timezone'] ?? '')));
         $all = $this->t('alle');
+        $statuses = NoticeReportService::statuses($status);
 
         $documentTitles = [];
         foreach ((array)($report['documents'] ?? []) as $doc) {
@@ -93,7 +94,7 @@ class NoticeReportPdf {
             [$this->t('Erstellt am'), self::time($now, $zone)],
             [$this->t('Erstellt von'), $actorName],
             [$this->t('Filter'), $this->t('Status: %1$s · Dokument: %2$s', [
-                $status !== null ? $csvL10n->noticeStatus($status) : $all,
+                $statuses !== null ? implode(', ', array_map($csvL10n->noticeStatus(...), $statuses)) : $all,
                 $documentId !== null ? ($documentTitles[$documentId] ?? (string)$documentId) : $all,
             ])],
         ];

@@ -3705,6 +3705,8 @@
         "Abdeckung: alle eingeschriebenen Lernenden": "التغطية: جميع المتعلمين المسجلين",
         "Eine Zeile pro Person, mit oder ohne Zertifikat. Dozierende sind nicht enthalten.": "صف واحد لكل شخص، مع شهادة أو بدونها. المدرّسون غير مشمولين.",
         "Niemand mit diesem Status.": "لا أحد بهذه الحالة.",
+        "{n} von {total} ausgewählt": "تم تحديد {n} من {total}",
+        "Kein Status ausgewählt.": "لم يتم تحديد أي حالة.",
         "Keine Lernenden eingeschrieben.": "لا يوجد متعلمون مسجلون.",
         "Abdeckungsbericht konnte nicht geladen werden.": "تعذّر تحميل تقرير التغطية.",
         "Dokumente, die Lernende als gelesen bestätigen, und Videos, die sie ansehen. Lernende finden sie im Lernraum unter „Pflichtinhalte“. Die Bestätigungen stehen im Abdeckungsbericht.": "مستندات يؤكد المتعلمون قراءتها، ومقاطع فيديو يشاهدونها. يجدها المتعلمون في مساحة التعلّم ضمن «المحتوى الإلزامي». تظهر التأكيدات في تقرير التغطية.",
