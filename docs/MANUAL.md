@@ -779,7 +779,7 @@ not shown to students. The modes are:
 | **Training** | quick quiz, immediate feedback | everyday practice |
 | **Leitner** | 5-box spaced repetition, due cards only | long-term retention |
 | **Exam** | timed, no feedback until the end, scored | the actual assessment |
-| **Arena** | duels and multiplayer game shows | engagement, optional |
+| **Arena** | duels and multiplayer game shows, single-choice questions only | engagement, optional |
 
 For a corporate knowledge assessment, a common setup is: Training and Leitner on, Arena
 off, Exam on.
@@ -835,6 +835,10 @@ The exam itself is deliberately exam-like:
 - hotkeys 1–8 select an answer, Enter confirms
 - the attempt is locked to one browser tab; a second tab is read-only
 - an interrupted attempt resumes from server state — closing the laptop does not lose it
+- if sending the answers fails, they stay in the browser and come back when the exam is
+  opened again; **Try again** sends them
+- while a counting exam runs on a pool, training, practice runs, Leitner and Arena on that
+  pool show no right or wrong and no score until the exam ends
 
 At the end the student sees **Passed** / **Not passed**, the score against the passing
 score, the number of correct answers, and the time taken.
@@ -852,6 +856,8 @@ The two stricter levels are enforced on the server: the correct answers are neve
 browser, and no automatic weakness note is written from them. Practice runs keep their full
 review. Training, practice runs and the AI assistant on the same questions still show
 solutions; use separate pools if the exam questions must stay closed.
+The learner's own data export follows the same rule: with **Score only** it leaves out
+right or wrong per answer, and while a counting exam runs it leaves out results on that pool.
 
 **Training mode** is the opposite: immediate feedback and the explanation text after every
 question. **Leitner** shows only cards that are due, moving them between five boxes.
@@ -1040,8 +1046,8 @@ after the deadline (it then counts as late). A new version needs a new open and 
 confirmation. Learners get a notification with the beginning of the notice's text and an
 activity entry with the same excerpt. Nextcloud also sends the activity by e-mail unless they
 switch it off under *Personal settings → Activity → Notices to read and confirm*; the e-mail
-carries only the subject (course title and due date), **not the text**. The text is in the
-notification bell, the activity stream and the notice itself.
+carries only the subject: course title, due date and a short excerpt of the text. The full
+text is in the notification bell, the activity stream and the notice itself.
 
 #### Data protection
 
