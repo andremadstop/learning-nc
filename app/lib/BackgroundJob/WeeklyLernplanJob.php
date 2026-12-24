@@ -4,6 +4,7 @@ namespace OCA\Learning\BackgroundJob;
 
 use OCA\Learning\Service\NoteGeneratorService;
 use OCA\Learning\Service\LernprofilService;
+use OCA\Learning\Service\Llm\LlmBudgetExceededException;
 use OCA\Learning\Service\Llm\LlmConsentException;
 use OCA\Learning\Service\Llm\LlmGateway;
 use OCA\Learning\Service\Llm\LlmProviderException;
@@ -24,9 +25,11 @@ use Psr\Log\LoggerInterface;
  *
  * The job runs hourly and does a bounded share of the work each time. A pass goes through all
  * active users once; the app value weekly_lernplan_cursor holds the last user it took up, '' between
- * passes. Whoever got a note carries the week in the user value weekly_note_week and is left out for
- * the rest of it. Skipped and failed users carry nothing: the next pass, at the earliest a day after
- * the previous one began or in a new week, tries them again. A pass that is still running when the
+ * passes. The week is stored in the user value weekly_note_week before the note is sent, and the user is
+ * left out for the rest of it, also when the attempt failed: the consent text promises that data goes to
+ * the AI provider once a week. Users for whom nothing was sent (skipped, refused by our own limit) carry
+ * nothing: the next pass, at the earliest a day after the previous one began or in a new week, tries
+ * them again. A pass that is still running when the
  * week changes goes on to the end of the list first, so nobody at the end is left out for good.
  */
 class WeeklyLernplanJob extends TimedJob {
@@ -45,12 +48,12 @@ class WeeklyLernplanJob extends TimedJob {
     /** App value: when the current or latest pass began (Unix time). */
     public const PASS_STARTED_KEY = 'weekly_lernplan_pass_started';
 
-    /** User value: the week of the user's latest weekly note, e.g. 2026-W52. */
+    /** User value: the week of the latest attempt to send a weekly note, e.g. 2026-W52. */
     public const USER_WEEK_KEY = 'weekly_note_week';
 
     private const INTERVAL = 3600;
 
-    /** Earliest start of another pass in the same week, for those skipped or failed. */
+    /** Earliest start of another pass in the same week, for those skipped. */
     private const PASS_INTERVAL = 86400;
 
     /** Users read per query. */
@@ -124,7 +127,7 @@ class WeeklyLernplanJob extends TimedJob {
                 // Before the work: a user who brings the whole process down must not be the first
                 // of every following run.
                 $this->appConfig->setValueString('learning', self::CURSOR_KEY, $cursor);
-                $counts[$this->tryUser($userId, $week)]++;
+                $counts[$this->tryUser($userId)]++;
             }
         } while (count($users) >= self::BATCH_SIZE);
 
@@ -133,13 +136,9 @@ class WeeklyLernplanJob extends TimedJob {
     }
 
     /** @return 'generated'|'skipped'|'skipped_consent'|'error' */
-    private function tryUser(string $userId, string $week): string {
+    private function tryUser(string $userId): string {
         try {
-            $outcome = $this->processUser($userId);
-            if ($outcome === 'generated') {
-                $this->config->setUserValue($userId, 'learning', self::USER_WEEK_KEY, $week);
-            }
-            return $outcome;
+            return $this->processUser($userId);
         } catch (\Throwable $e) {
             $this->logger->warning('WeeklyLernplanJob: failed for user {user}: {error}', [
                 'user' => $userId,
@@ -213,10 +212,18 @@ class WeeklyLernplanJob extends TimedJob {
         // topic's name; a note the learner changed is kept under a dated name.
         // 5.7.0 (spec 2.4): sent as weekly_note. Consent revoked (or the recipient changed) after the
         // check above: the gateway sent nothing — a consent skip, not an error.
+        // The week is stored first: should the attempt fail or the process die, nothing goes out twice.
+        $this->config->setUserValue($userId, 'learning', self::USER_WEEK_KEY, self::weekOf($this->clock->getTime()));
         try {
             $this->noteGeneratorService->generateSummary($userId, $poolId, null, LlmPurpose::WeeklyNote, $session);
         } catch (LlmConsentException $e) {
+            $this->forgetAttempt($userId);
             return 'skipped_consent';
+        } catch (LlmProviderException $e) {
+            if ($e instanceof LlmBudgetExceededException || $e->category === 'disabled') {
+                $this->forgetAttempt($userId);
+            }
+            throw $e;
         }
 
         $this->logger->debug('WeeklyLernplanJob: generated note for user {user} pool {pool}', [
@@ -226,6 +233,11 @@ class WeeklyLernplanJob extends TimedJob {
         ]);
 
         return 'generated';
+    }
+
+    /** Refused before anything was sent: the user may be tried again this week. */
+    private function forgetAttempt(string $userId): void {
+        $this->config->deleteUserValue($userId, 'learning', self::USER_WEEK_KEY);
     }
 
     /**

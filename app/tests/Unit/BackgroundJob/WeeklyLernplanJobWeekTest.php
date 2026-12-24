@@ -6,7 +6,9 @@ namespace OCA\Learning\Tests\Unit\BackgroundJob;
 use OCA\Learning\BackgroundJob\WeeklyLernplanJob;
 use OCA\Learning\Service\LernprofilService;
 use OCA\Learning\Service\Llm\ConnectionStore;
+use OCA\Learning\Service\Llm\LlmBudgetExceededException;
 use OCA\Learning\Service\Llm\LlmConsentException;
+use OCA\Learning\Service\Llm\LlmProviderException;
 use OCA\Learning\Service\Llm\LlmGateway;
 use OCA\Learning\Service\Llm\LlmPurpose;
 use OCA\Learning\Service\Llm\LlmSession;
@@ -52,6 +54,10 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
     private array $disabled = [];
     /** @var list<string> learning data without an account */
     private array $deleted = [];
+    /** What a failing user's note throws; null = provider down. */
+    private ?\Throwable $failure = null;
+    /** @var array<string, list<string>> uid => one entry per call of the note generator */
+    private array $attempts = [];
     private int $secondsPerNote = 1;
     /** @var list<string|null> the stored cursor while a note is being written */
     private array $cursorDuringWork = [];
@@ -93,7 +99,7 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
         $this->assertSame(self::HOUR, $this->job()->getInterval());
     }
 
-    public function testSkippedAndFailedUsersBlockNobodyAndAreTriedAgain(): void {
+    public function testSkippedAndFailedUsersBlockNobody(): void {
         $this->active = self::users(300);
         $this->withoutConsent = array_slice($this->active, 0, 250);
         $this->failing = [$this->active[260]];
@@ -101,27 +107,58 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
         $this->runHourly(1);
         $this->assertCount(49, $this->notes, 'the skipped ones take no slot from the others');
         $this->assertArrayNotHasKey($this->active[0], $this->weeks);
-        $this->assertArrayNotHasKey($this->active[260], $this->weeks);
 
-        // consent given and the failure gone: caught up in the same week
+        // consent given: caught up in the same week; the failed one has had its attempt
         $granted = $this->active[0];
         array_shift($this->withoutConsent);
         $recovered = $this->active[260];
         $this->failing = [];
         $this->notes = [];
         $this->runHourly(2 * 24);
-        $this->assertSame([$granted, $recovered], $this->notes);
+        $this->assertSame([$granted], $this->notes);
+
+        $this->runHourly(7 * 24);
+        $this->assertContains($recovered, $this->notes, 'tried again in the next week');
     }
 
-    /** A user who fails every time is not tried every hour. */
-    public function testAFailingUserIsTriedOnceADay(): void {
+    /** The consent text says once a week: a failed attempt may have sent the data already. */
+    public function testAFailingUserIsTriedOnceAWeek(): void {
         $this->active = ['anna', 'ben'];
         $this->failing = ['anna'];
 
         $this->runHourly(7 * 24);
 
-        $this->assertSame(7, count(array_keys($this->asked, 'anna', true)));
+        $this->assertSame(['anna'], $this->attempts['anna']);
         $this->assertSame(['ben'], $this->notes);
+
+        $this->runHourly(24);
+        $this->assertSame(['anna', 'anna'], $this->attempts['anna'], 'one more in the next week');
+    }
+
+    /** Refused before anything was sent (daily limit, AI switched off, consent gone): the attempt is not used up. */
+    public function testARefusalBeforeSendingLeavesTheAttemptOfTheWeek(): void {
+        foreach ([new LlmBudgetExceededException(), new LlmProviderException('disabled'), new LlmConsentException()] as $refusal) {
+            $this->setUp();
+            $this->weeks = $this->notes = [];
+            $this->active = ['anna'];
+            $this->failing = ['anna'];
+            $this->failure = $refusal;
+            $this->runHourly(1);
+            $this->assertSame([], $this->notes);
+
+            $this->failing = [];
+            $this->runHourly(2 * 24);
+            $this->assertSame(['anna'], $this->notes, $refusal::class);
+        }
+    }
+
+    /** The limit of the provider answers a request that was sent. */
+    public function testARateLimitOfTheProviderUsesUpTheAttempt(): void {
+        $this->active = ['anna'];
+        $this->failing = ['anna'];
+        $this->failure = new LlmProviderException('rate_limit');
+        $this->runHourly(7 * 24);
+        $this->assertSame(['anna'], $this->attempts['anna']);
     }
 
     /** The process may die on one user; the next run then goes on after them. */
@@ -163,7 +200,7 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
         $this->assertSame(array_slice($this->active, 0, 50), $this->notes, 'one each in the new week');
     }
 
-    public function testANoteWhoseWeekCannotBeStoredCountsAsAnError(): void {
+    public function testNothingIsSentWhenTheWeekCannotBeStored(): void {
         $this->active = ['anna', 'ben'];
         $this->unwritable = ['anna'];
         $logged = [];
@@ -176,6 +213,7 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
 
         $this->assertSame([1, 1], [$logged['processed'], $logged['errors']]);
         $this->assertSame(['ben'], array_keys($this->weeks));
+        $this->assertSame(['ben'], array_keys($this->attempts));
     }
 
     /** @param list<string> $expected */
@@ -217,6 +255,9 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
             }
             $this->weeks[$uid] = $value;
         });
+        $config->method('deleteUserValue')->willReturnCallback(function (string $uid): void {
+            unset($this->weeks[$uid]);
+        });
         $gateway = $this->createMock(LlmGateway::class);
         $gateway->method('begin')->willReturnCallback(function (?string $uid): LlmSession {
             $this->asked[] = (string)$uid;
@@ -231,8 +272,9 @@ final class WeeklyLernplanJobWeekTest extends TestCase {
         $notes->method('generateSummary')->willReturnCallback(function (string $uid): array {
             $this->cursorDuringWork[] = $this->values->get('learning', 'weekly_lernplan_cursor');
             $this->now += $this->secondsPerNote;
+            $this->attempts[$uid][] = $uid;
             if (in_array($uid, $this->failing, true)) {
-                throw new \RuntimeException('provider down');
+                throw $this->failure ?? new \RuntimeException('provider down');
             }
             $this->notes[] = $uid;
             return [];

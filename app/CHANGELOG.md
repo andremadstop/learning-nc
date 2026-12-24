@@ -58,9 +58,9 @@ All notable changes to this project will be documented in this file.
   preview refuse such a row instead of reading a number from the explanation.
 - **The weekly note comes every week, also with many learners.** The job took at most 200 accounts per
   run and ran once in seven days. It now runs hourly in small portions, and every learner who qualifies
-  gets one note per calendar week. Learners who were skipped or whose note failed are tried again the
-  next day and hold up nobody else. Disabled accounts get no note, and nothing of theirs goes to the AI
-  provider.
+  gets one note per calendar week. A failed attempt waits for the next week, so data goes to the AI
+  provider at most once a week, as the consent text says. Disabled accounts get no note, and nothing of
+  theirs goes to the AI provider.
 - **A new study plan no longer wipes the old one.** Ticked boxes and own text in `Lernplan.md` were lost
   when a new plan was made. A plan you changed is now kept as `Lernplan-bearbeitet-<date>.md`; an
   untouched one is replaced as before.

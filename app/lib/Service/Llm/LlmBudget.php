@@ -85,14 +85,14 @@ class LlmBudget {
         try {
             foreach ($counts as [$bucket, $window, $length, $limit]) {
                 if (!$this->store->tryIncrementCount($bucket, $window, $length, $limit, $now)) {
-                    throw new LlmProviderException('rate_limit');
+                    throw new LlmBudgetExceededException();
                 }
                 $taken[] = [$bucket, $window];
             }
             if ($slot !== null) {
                 $held = $this->store->tryAcquireSlot($slot, self::USER_INFLIGHT, $now, self::INFLIGHT_TTL);
                 if ($held === null) {
-                    throw new LlmProviderException('rate_limit');
+                    throw new LlmBudgetExceededException();
                 }
             }
         } catch (\Throwable $e) {
