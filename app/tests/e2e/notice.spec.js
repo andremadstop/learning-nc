@@ -135,7 +135,7 @@ test.describe('notice: assign, open, confirm, report', () => {
 			await card.locator('.course-card-open').click()
 			await page.locator('.mega-tab-selector [role=tab]').first().waitFor({ timeout: 15000 })
 			await openArea(page, 'Notice')
-			await expect(page.getByText('Please read the house rules and confirm.')).toBeVisible()
+			await expect(page.getByText('Please read the house rules and confirm.').filter({ visible: true })).toBeVisible()
 			const status = page.locator('[data-test^="notice-document-status-"]').first()
 			await expect(status).toHaveText('Open')
 			await expect(page.locator('[data-test^="notice-document-due-"]').first()).toContainText('Due on')
