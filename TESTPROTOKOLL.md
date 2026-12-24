@@ -21,9 +21,10 @@ Leitner off. One run in German, one in Arabic (right to left), one at 390 px wid
 | N7 | **Upload new version** of the PDF; then upload the same bytes again | A is open again with a new deadline and must open and confirm again. The same bytes offer "ask everyone to confirm again". | |
 | N8 | Edit the Markdown file directly in Files | After the next sync the version list shows a new version "changed in Files"; learners must confirm again. | |
 | N9 | **Remind** twice in a row | The first sends reminders to people with something open; the second says when reminding is possible again. | |
-| N10 | **Export as CSV** and **Export as PDF** with the status filter "Open" and "Overdue" ticked | Both contain only the filtered rows; the PDF names both states. A person with a disabled account has the badge "Account disabled", someone who left "Left". The CSV opens in a spreadsheet without formulas being run. The PDF footer shows the CSV's sha256 and the audit chain head. Arabic and Chinese names are readable in the PDF. | |
+| N10 | **Export as CSV** and **Export as PDF** with the status filter "Open" and "Overdue" ticked | Both contain only the filtered rows; the PDF names both states. The CSV opens in a spreadsheet without formulas being run. The PDF footer shows the CSV's sha256 and the audit chain head. Arabic and Chinese names are readable in the PDF. | |
 | N11 | As learner A: open the export URL of the report | 403, no file. | |
 | N12 | `occ learning:notices:verify <id>` | Exit 0, "is consistent". After N8 before the sync: exit 0 with a warning about the changed file. | |
 | N13 | In the database, add one second to a `due_at` of `learning_notice_dues`, run N12 again, then undo it | Exit 1 naming that round; after undoing, exit 0. | |
 | N14 | Delete learner A's account | A's rows disappear from the report; `occ learning:audit:verify` still says the chain is intact. | |
 | N15 | 390 px width and Arabic | The notice, the report table and the assignment search can be used without horizontal scrolling of the page; texts run right to left. | |
+| N16 | Disable learner B's account, then open the report with every status ticked; untick "Account disabled" and "Left" | First B has the badge "Account disabled" and C (left in N6) "Left"; after the two clicks both are gone and the button says "4 of 6 selected". Enable B again afterwards. | |

@@ -122,6 +122,9 @@ describe('NoticeReport', () => {
 		const q = await mount()
 		const name = () => q('notice-report-status').querySelector('.menu-name').textContent
 		expect(name()).toBe('Alle')
+		// the button only says "Alle"; the group around it says what it filters
+		const group = q('notice-report-status').closest('[role="group"]')
+		expect(host.querySelector('#' + group.getAttribute('aria-labelledby')).textContent).toBe('Status')
 		await tick(q, 'on_time')
 		await tick(q, 'disabled')
 		expect(fetchNoticeReport).toHaveBeenLastCalledWith(42, { status: 'overdue,open,late,left', documentId: null })

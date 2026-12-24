@@ -12,7 +12,8 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Report of a notice: the status badge says what the filter says.** People with a disabled account
   show "Account disabled" and people who left show "Left", instead of "Open" or "Overdue". The date
-  of an earlier confirmation stays, and the CSV keeps the state of the document itself.
+  of an earlier confirmation stays. CSV and PDF keep the state of the document itself, next to the note
+  that the account is disabled or the day the person left.
 
 ## [5.25.0] - 2026-12-23 — Fairer exam results, disabled accounts, a clearer start
 

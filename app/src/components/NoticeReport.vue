@@ -5,13 +5,13 @@
 				{{ t('learning', 'Bericht') }}
 			</h4>
 			<div class="notice-report__filters">
-				<div class="notice-report__filter">
-					<span>{{ t('learning', 'Status') }}</span>
+				<!-- a group, because NcActions drops its aria-label as soon as it has a menu name -->
+				<div class="notice-report__filter" role="group" :aria-labelledby="'notice-report-status-label-' + courseId">
+					<span :id="'notice-report-status-label-' + courseId">{{ t('learning', 'Status') }}</span>
 					<NcActions
 						force-menu
 						variant="secondary"
 						:menu-name="statusSummary"
-						:aria-label="t('learning', 'Status') + ': ' + statusSummary"
 						data-test="notice-report-status">
 						<NcActionCheckbox
 							:model-value="allStatuses"
