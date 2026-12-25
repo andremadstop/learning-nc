@@ -69,6 +69,8 @@ Made by [André Stiebitz](https://souverain-systems.de), who runs Stiebitz Souve
   — one course, a yearly exam, certificates with renewal and audit evidence; no AI, no gamification.
 - [Bulk question import from PDF](docs/import-pool-workflow.md) — get an existing question
   catalogue into the app without typing it.
+- [Training kit](examples/training-kit/): build your own mandatory training, with a checklist, 20 sample
+  questions on data protection and prompts for any AI (English and German)
 - [Example course: How to learn with this app](examples/app-tour/) — 18 questions about the app
   itself in English and German, with hints, feedback per option and audio; two `occ` commands
   import it (CC BY 4.0).

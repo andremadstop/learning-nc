@@ -1,0 +1,515 @@
+{
+  "_meta": {
+    "source": "Learning training kit, CC BY 4.0, André Stiebitz",
+    "default_difficulty": "easy"
+  },
+  "pools": [
+    {
+      "name": "Data protection basics",
+      "description": "Sample pool from the training kit. Adapt it to your organisation and have it checked by an expert before use.",
+      "exam_key_prefix": "kit-privacy-en",
+      "questions": [
+        {
+          "original_number": 1,
+          "text": "Which of these are personal data?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "Personal data is anything that relates to an identified or identifiable natural person, also indirectly through a number (Art. 4 GDPR).",
+          "answers": [
+            {
+              "text": "A work e-mail address with first and last name",
+              "is_correct": true
+            },
+            {
+              "text": "A private customer's licence plate",
+              "is_correct": true
+            },
+            {
+              "text": "The total number of orders last year",
+              "is_correct": false
+            },
+            {
+              "text": "A staff number",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 2,
+          "text": "Which of these is covered by especially strict rules?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Health data is a special category (Art. 9 GDPR), as are details on religion or trade union membership.",
+          "answers": [
+            {
+              "text": "A colleague's extension number",
+              "is_correct": false
+            },
+            {
+              "text": "A customer's delivery address",
+              "is_correct": false
+            },
+            {
+              "text": "The reason for someone's sick leave",
+              "is_correct": true
+            },
+            {
+              "text": "The name of a department",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 3,
+          "text": "A colleague wants to use addresses from delivery orders for a newsletter. What is right?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Data is collected for a specific purpose and must not simply be used for another one (purpose limitation, Art. 5 GDPR).",
+          "answers": [
+            {
+              "text": "Fine, because we already have the addresses stored in our system",
+              "is_correct": false
+            },
+            {
+              "text": "Ask [[PRIVACY-CONTACT]] first whether this is allowed",
+              "is_correct": true
+            },
+            {
+              "text": "Fine, if the newsletter is free of charge",
+              "is_correct": false
+            },
+            {
+              "text": "Fine, for up to 100 addresses",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 4,
+          "text": "You are building a sign-up form for an event held on site and online; the confirmation comes by e-mail. Which field usually does not belong in it?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Only ask for data you need for the purpose (data minimisation, Art. 5 GDPR).",
+          "answers": [
+            {
+              "text": "Name",
+              "is_correct": false
+            },
+            {
+              "text": "E-mail address",
+              "is_correct": false
+            },
+            {
+              "text": "Attending on site or online",
+              "is_correct": false
+            },
+            {
+              "text": "Date of birth",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 5,
+          "text": "The system lets you open your neighbour's record. When may you do so?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Having access is not permission. What counts is whether you are in charge and need the data for the task.",
+          "answers": [
+            {
+              "text": "Only if it is my job and the task requires it",
+              "is_correct": true
+            },
+            {
+              "text": "Any time, since I have access",
+              "is_correct": false
+            },
+            {
+              "text": "If I tell nobody about it",
+              "is_correct": false
+            },
+            {
+              "text": "If my neighbour would not mind",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 6,
+          "text": "You are sending one e-mail to 40 customers who do not know each other. Where do the addresses go?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "With \"To\" and \"Cc\" everyone sees everyone else's address. We may not disclose them without a legal basis.",
+          "answers": [
+            {
+              "text": "In the \"To\" field",
+              "is_correct": false
+            },
+            {
+              "text": "In the \"Cc\" field",
+              "is_correct": false
+            },
+            {
+              "text": "In the \"Bcc\" field",
+              "is_correct": true
+            },
+            {
+              "text": "In the body of the e-mail",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 7,
+          "text": "You sent a list of customer data to the wrong address. What do you do first?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "The company has to report a notifiable breach to the supervisory authority without undue delay, where feasible within 72 hours of becoming aware of it (Art. 33 GDPR). Every hour counts, even if the mistake is embarrassing.",
+          "answers": [
+            {
+              "text": "Wait and see whether anyone complains",
+              "is_correct": false
+            },
+            {
+              "text": "Tell [[PRIVACY-CONTACT]] straight away",
+              "is_correct": true
+            },
+            {
+              "text": "Delete the sent e-mail and carry on",
+              "is_correct": false
+            },
+            {
+              "text": "Bring it up at the next team meeting",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 8,
+          "text": "Which of these are data breaches that you report?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "It is a breach when personal data is lost or altered, falls into the wrong hands or is no longer available. Whether the authority has to be told is not your decision.",
+          "answers": [
+            {
+              "text": "A work phone with customer contacts has disappeared",
+              "is_correct": true
+            },
+            {
+              "text": "A general price list without customer data is lying in the corridor",
+              "is_correct": false
+            },
+            {
+              "text": "A payslip went to the wrong person",
+              "is_correct": true
+            },
+            {
+              "text": "Malware has encrypted the customer file",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 9,
+          "text": "A customer calls and wants to know what data we hold about them. What do you do?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Everyone has a right of access, and no particular form is needed (Art. 15 GDPR). The answer is due without undue delay, generally within one month at the latest (Art. 12). If there is doubt about who is asking, that is checked first.",
+          "answers": [
+            {
+              "text": "Read out everything in the system",
+              "is_correct": false
+            },
+            {
+              "text": "Tell them they first have to fill in the form on our website for this",
+              "is_correct": false
+            },
+            {
+              "text": "Tell them we do not give that out",
+              "is_correct": false
+            },
+            {
+              "text": "Take down the request and pass it to [[PRIVACY-CONTACT]] straight away",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 10,
+          "text": "Someone calls, says they are a colleague's partner and urgently need her private number. What do you do?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "The claim proves neither who is calling nor that the number may be given out. Pressure and urgency are also a common trick.",
+          "answers": [
+            {
+              "text": "Take a message and pass it on to her",
+              "is_correct": true
+            },
+            {
+              "text": "Give the number, because it is urgent",
+              "is_correct": false
+            },
+            {
+              "text": "Give the number if they know her date of birth",
+              "is_correct": false
+            },
+            {
+              "text": "Send the number by e-mail",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 11,
+          "text": "You are going to the kitchen for five minutes. What do you do with your computer?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "A lock with sign-in stops others from reading along or acting in your name.",
+          "answers": [
+            {
+              "text": "Switch off the monitor",
+              "is_correct": false
+            },
+            {
+              "text": "Nothing, it is only five minutes",
+              "is_correct": false
+            },
+            {
+              "text": "Lock the screen",
+              "is_correct": true
+            },
+            {
+              "text": "Minimise the window",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 12,
+          "text": "A colleague is covering for you during your holiday and asks for your password. What is right?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Passwords are never shared. Otherwise nobody can tell who did what.",
+          "answers": [
+            {
+              "text": "Leave the password on a note",
+              "is_correct": false
+            },
+            {
+              "text": "Have a delegation or shared access set up",
+              "is_correct": true
+            },
+            {
+              "text": "Give the password and change it afterwards",
+              "is_correct": false
+            },
+            {
+              "text": "Pass the password on verbally only",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 13,
+          "text": "What can give away a phishing e-mail?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "Pressure, mismatched links and unexpected attachments are warning signs. Your name alone means nothing; attackers know it too.",
+          "answers": [
+            {
+              "text": "It puts you under time pressure",
+              "is_correct": true
+            },
+            {
+              "text": "The link leads to a different address than shown",
+              "is_correct": true
+            },
+            {
+              "text": "It has an attachment you did not expect",
+              "is_correct": true
+            },
+            {
+              "text": "It addresses you by name",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 14,
+          "text": "You want an AI chatbot to summarise a customer complaint. What applies?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Depending on the tool, your input goes to an outside provider. Approved tools: [[APPROVED-AI-TOOLS]].",
+          "answers": [
+            {
+              "text": "Always fine, the AI is not a person",
+              "is_correct": false
+            },
+            {
+              "text": "Fine, if the chatbot is free",
+              "is_correct": false
+            },
+            {
+              "text": "Fine, if I delete the whole chat history again right afterwards",
+              "is_correct": false
+            },
+            {
+              "text": "Only with an AI tool that is approved for this here",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 15,
+          "text": "Your team wants to use a free online tool and upload customer data. What comes first?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "If a provider processes data for us, it has to be checked first and usually needs a data processing agreement (Art. 28 GDPR).",
+          "answers": [
+            {
+              "text": "Have the tool checked and approved",
+              "is_correct": true
+            },
+            {
+              "text": "Start with a few records",
+              "is_correct": false
+            },
+            {
+              "text": "Create one shared account for everyone",
+              "is_correct": false
+            },
+            {
+              "text": "Accept the terms of use",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 16,
+          "text": "What applies when you work at home or on the road?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "The same rules apply outside the office. Private mailboxes are beyond our control.",
+          "answers": [
+            {
+              "text": "Others cannot see my screen",
+              "is_correct": true
+            },
+            {
+              "text": "I have confidential conversations where nobody can listen in",
+              "is_correct": true
+            },
+            {
+              "text": "I send files to my private e-mail address",
+              "is_correct": false
+            },
+            {
+              "text": "I do not leave paper documents lying open",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 17,
+          "text": "A printout with names and addresses is no longer needed. Where does it go?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Paper with personal data has to be destroyed so that nobody can read it again.",
+          "answers": [
+            {
+              "text": "Into the recycling bin",
+              "is_correct": false
+            },
+            {
+              "text": "Into the shredder or the confidential waste bin",
+              "is_correct": true
+            },
+            {
+              "text": "Into the tray for scrap paper",
+              "is_correct": false
+            },
+            {
+              "text": "Torn up, into the waste basket",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 18,
+          "text": "A position has been filled. There is no dispute, and nobody agreed to longer storage. What happens to the documents of the rejected applicants?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Data is kept only as long as necessary (Art. 5 GDPR). Our period for applications: [[RETENTION-APPLICATIONS]]. Keeping them longer needs a reason of its own, such as consent or a legal dispute.",
+          "answers": [
+            {
+              "text": "They stay on file for later vacancies",
+              "is_correct": false
+            },
+            {
+              "text": "They are passed on to other companies nearby",
+              "is_correct": false
+            },
+            {
+              "text": "They are deleted when our retention period ends",
+              "is_correct": true
+            },
+            {
+              "text": "Each manager decides for themselves",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 19,
+          "text": "You want to put a photo of the summer party on the company website; colleagues are clearly recognisable. What applies?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "A photo of recognisable people is personal data. Consent is voluntary and can be withdrawn.",
+          "answers": [
+            {
+              "text": "Fine, it was a company event",
+              "is_correct": false
+            },
+            {
+              "text": "Fine, as long as the names of the people are not given below the photo",
+              "is_correct": false
+            },
+            {
+              "text": "Fine, if the manager is in it too",
+              "is_correct": false
+            },
+            {
+              "text": "First check whether everyone shown has consented to publication online",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 20,
+          "text": "Who is responsible for data protection here?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "The company is the controller (Art. 4 and 24 GDPR). It can only meet its duties if everyone plays their part. [[PRIVACY-CONTACT]] answers questions.",
+          "answers": [
+            {
+              "text": "The company, and everyone follows the rules in daily work",
+              "is_correct": true
+            },
+            {
+              "text": "The data protection officer alone, because that is what the role is for",
+              "is_correct": false
+            },
+            {
+              "text": "The IT department alone",
+              "is_correct": false
+            },
+            {
+              "text": "The customers alone",
+              "is_correct": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
