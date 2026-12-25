@@ -325,6 +325,12 @@ export default {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
+	max-inline-size: 100%;
+}
+
+/* the file input is wider than the card on a phone */
+.notice-docs__field input {
+	max-inline-size: 100%;
 }
 
 .notice-docs__label {

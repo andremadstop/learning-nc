@@ -71,6 +71,7 @@ All notable changes to this project will be documented in this file.
   verify.
 - **Two people revoking the same certificate at the same moment** now make one revocation: the first
   date stays, with one entry in the audit trail and one notification to the learner.
+- On a phone, the file field for a new version of a notice document no longer sticks out of its box.
 
 ## [5.25.0] - 2026-12-23 — Fairer exam results, disabled accounts, a clearer start
 
