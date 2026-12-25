@@ -547,6 +547,30 @@ class VirtuProfControllerTest extends TestCase {
         $this->assertSame(200, $resp->getStatus());
     }
 
+    /** @return array<string, array{?int}> */
+    public static function poolIdsOfTheChat(): array {
+        return ['no pool' => [null], 'another pool' => [5]];
+    }
+
+    /** The last wrong question brings its answer along, so its own pool decides about a running exam. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('poolIdsOfTheChat')]
+    public function testChatChecksThePoolOfTheLastWrongQuestion(?int $poolId): void {
+        $this->enableAi();
+        $this->telosMock->method('hasAiConsent')->willReturn(true);
+        $this->poolMock->method('findByIdWithShareAccess')->willReturn(['id' => 5]);
+        $this->questionMock->method('find')->willReturn(['id' => 3]);
+        $this->questionMock->method('isExamActiveOnPool')->willReturn(false);
+        $this->questionMock->method('isExamActiveForQuestion')->willReturnCallback(static fn (int $id): bool => $id === 3);
+        $this->ragMock->expects($this->once())->method('buildContext')
+            ->with('user-A', $poolId, null, 3, 'was ist ein vlan', true)
+            ->willReturn(['chunks' => []]);
+        $this->chatMemoryMock->method('loadMemory')->willReturn([]);
+        $this->telosMock->method('getTelos')->willReturn(['telos' => null]);
+        $this->geminiMock->method('chat')->willReturn(['answer' => 'ok', 'fallback' => false, 'reason' => '']);
+
+        $this->assertSame(200, $this->makeController('user-A')->chat('was ist ein vlan', $poolId, null, 3)->getStatus());
+    }
+
     // ---- 5.7.0 review finding: consent that disappears after the early check ----------------
 
     /** Revoked between the early check and the send: nothing left, the client must re-ask. */

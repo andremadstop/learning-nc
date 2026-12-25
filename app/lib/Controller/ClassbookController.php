@@ -4,6 +4,7 @@ namespace OCA\Learning\Controller;
 
 use OCA\Learning\Service\ClassbookService;
 use OCA\Learning\Service\CourseService;
+use OCA\Learning\Service\EncryptionService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\DataDownloadResponse;
@@ -30,7 +31,8 @@ class ClassbookController extends Controller {
         CourseService $courseService,
         ClassbookService $classbookService,
         \OCA\Learning\Db\UserTelosMapper $telosMapper,
-        IUserManager $userManager
+        IUserManager $userManager,
+        private EncryptionService $encryptionService
     ) {
         parent::__construct($appName, $request);
         $this->userId = $userId;
@@ -130,7 +132,7 @@ class ClassbookController extends Controller {
         $email = $user ? ($user->getEMailAddress() ?? '') : '';
 
         $telos = $this->telosMapper->findByUserIdOrNull($this->userId);
-        $bio = $telos ? ($telos->getBio() ?? '') : '';
+        $bio = $telos ? ($this->encryptionService->decrypt($telos->getBio()) ?? '') : '';
 
         $vcard = "BEGIN:VCARD\r\n";
         $vcard .= "VERSION:3.0\r\n";

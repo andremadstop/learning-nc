@@ -19,7 +19,6 @@ use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCP\AppFramework\Db\DoesNotExistException;
-use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -77,7 +76,6 @@ class CourseLearnerProjection90Test extends TestCase {
             $members,
             $roles,
             new FakeDbConnection(),
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

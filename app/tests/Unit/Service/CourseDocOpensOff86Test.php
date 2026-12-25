@@ -15,7 +15,6 @@ use OCA\Learning\Service\RoleService;
 use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -50,7 +49,6 @@ class CourseDocOpensOff86Test extends TestCase {
             $this->createMock(CourseMemberMapper::class),
             $this->createMock(RoleService::class),
             $this->db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

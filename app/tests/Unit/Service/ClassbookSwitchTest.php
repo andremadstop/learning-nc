@@ -59,7 +59,7 @@ class ClassbookSwitchTest extends TestCase {
         $this->kudos->method('countGivenSince')->willReturn(0);
 
         $db = new FakeDbConnection([new FakeQueryBuilder(new FakeResult([], []))]);
-        return new ClassbookService($courseService, $memberMapper, $pools, $telosMapper, $this->kudos, $db, $this->createMock(IUserManager::class), $xpService);
+        return new ClassbookService($courseService, $memberMapper, $pools, $telosMapper, $this->kudos, $db, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class), $xpService);
     }
 
     /** @return list<string> */

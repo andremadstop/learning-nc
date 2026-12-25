@@ -58,11 +58,15 @@ class RetentionService {
      * lost their user_id.
      */
     public function cutoff(): ?int {
-        $years = $this->retentionYears();
+        return self::cutoffAt($this->timeFactory->getTime(), $this->retentionYears());
+    }
+
+    /** The cutoff at $now for a retention of $years; null: retention is off. */
+    public static function cutoffAt(int $now, int $years): ?int {
         if ($years <= 0) {
             return null;
         }
-        return (new \DateTimeImmutable('@' . $this->timeFactory->getTime()))
+        return (new \DateTimeImmutable('@' . $now))
             ->setTimezone(new \DateTimeZone(date_default_timezone_get()))
             ->modify('-' . $years . ' years')
             ->getTimestamp();

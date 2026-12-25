@@ -11,6 +11,7 @@ use OCA\Learning\Service\AssignmentService;
 use OCA\Learning\Service\KeyService;
 use OCA\Learning\Service\PassCriteriaService;
 use OCA\Learning\Service\RecertReminderService;
+use OCA\Learning\Service\RetentionService;
 use OCP\App\IAppManager;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IConfig;
@@ -18,6 +19,7 @@ use OCP\IDBConnection;
 use OCP\IUserManager;
 use OCP\Notification\IManager;
 use OCP\Server;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -188,6 +190,41 @@ final class CertificateYearTest extends TestCase {
         $this->dayWith($new, 29.5);
         $this->cron();
         $this->assertCount(2, $this->bells());
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function retakes(): array {
+        return ['only the exam of the certificate' => [false], 'and a retake two months later' => [true]];
+    }
+
+    /** Retention takes the name off an old certificate; the exams it covered earn no second one. */
+    #[DataProvider('retakes')]
+    public function testAnAnonymisedCertificateIsNotIssuedAgain(bool $retake): void {
+        $cert = $this->passFirstExam();
+        if ($retake) {
+            $this->dayWith($cert, 305);
+            $this->insertExam();
+            $this->evaluate();
+            $this->assertCount(1, $this->certificates(), 'the certificate is still valid, the retake issues none');
+        }
+        $this->dayWith($cert, -15.5);
+        $this->cron();
+        // Issued three years and 30 days ago: past the retention period, the retake is not.
+        $this->dayWith($cert, -760);
+        $this->assertSame(1, Server::get(RetentionService::class)->anonymizeExpired(), 'setup: the certificate has aged out');
+        $this->assertCount(0, $this->certificates());
+
+        $result = $this->evaluate();
+        $this->assertFalse($result['passed'], 'the old exams do not count for the open period');
+        $this->assertCount(0, $this->certificates());
+
+        $this->insertExam();
+        $this->assertTrue($this->evaluate()['certificate_issued'], 'a new exam does');
+    }
+
+    /** @return array<string, mixed> */
+    private function evaluate(): array {
+        return Server::get(PassCriteriaService::class)->evaluate(self::USER, $this->courseId)->toArray();
     }
 
     private function passFirstExam(): Certificate {

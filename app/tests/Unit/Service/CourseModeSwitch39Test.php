@@ -29,7 +29,6 @@ use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IConfig;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -224,7 +223,6 @@ final class CourseModeSwitch39Test extends TestCase {
             $memberMapper ?? $this->createMock(CourseMemberMapper::class),
             $this->createMock(RoleService::class),
             $db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

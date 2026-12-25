@@ -22,7 +22,6 @@ use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
 use OCP\AppFramework\Db\DoesNotExistException;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -58,7 +57,6 @@ class CourseAnnouncementEditTest extends TestCase {
             $this->courseMemberMapper,
             $this->createMock(RoleService::class),
             $db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

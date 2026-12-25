@@ -653,8 +653,10 @@ class PassCriteriaService {
      * (assigned_at) count. Without it, the exam that earned the previous certificate renewed it:
      * once the daily RecertPeriodCloseJob opened the next period, merely opening the completion
      * tab issued a new certificate for another validity term, with no new exam. The same holds
-     * for revoke-and-reassign: exams from before the revoke must not reissue. null = no limit
-     * (Branch A, or no issuance possible at all).
+     * for revoke-and-reassign: exams from before the revoke must not reissue. In Branch A the
+     * limit is the retention cutoff, or the start of the follow-up period the system opened: the
+     * learner may have held a certificate that retention anonymised. null = no limit (retention
+     * switched off, or no issuance possible at all).
      *
      * Renewal (GitHub #35): the reminders invite a renewal 30 and 7 days before expiry, but the
      * next period only opens after expiry + recert_grace_days. So, independent of the assignment
@@ -676,8 +678,16 @@ class PassCriteriaService {
     private function issuanceWindow(string $userId, int $courseId, ?Certificate $newestCertificate): array {
         // Branch A: student has no certificate history at all — always allow.
         // $newestCertificate is the UNFILTERED findByUserAndCourse() row read by evaluate().
+        // The retention job takes the name off an old certificate, which then looks like none was
+        // ever issued. An exam from before the cutoff may have earned such a certificate already
+        // and does not earn a second one.
         if ($newestCertificate === null) {
-            return ['may_issue' => true, 'completed_after' => null, 'renewing' => null];
+            $years = (int)$this->config->getAppValue('learning', 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT);
+            $cutoff = RetentionService::cutoffAt(time(), $years);
+            // The period the system opened when a certificate ran out says so even without the
+            // name on that certificate: exams from before it belong to the old one.
+            $followUp = $this->assignmentService->followUpPeriodStart($courseId, $userId);
+            return ['may_issue' => true, 'completed_after' => $followUp === null ? $cutoff : max($followUp, (int)$cutoff), 'renewing' => null];
         }
         // Renewal: the current certificate's window is open (see above).
         $opensAt = $this->renewalOpensAt($newestCertificate);

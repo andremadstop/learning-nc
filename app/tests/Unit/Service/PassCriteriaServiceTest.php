@@ -1280,10 +1280,21 @@ class PassCriteriaServiceTest extends TestCase {
         $this->assertSame([self::PERIOD_OPENED_AT], $windows);
     }
 
-    // Branch A (never certified) still counts every counting exam of the course.
-    public function testFirstCertificationCountsEveryExam(): void {
+    /** @return array<string, array{string, int, bool}> retention years, age of the exam in days, passed */
+    public static function firstCertificationExams(): array {
+        return [
+            'within the retention period' => ['3', 1000, true],
+            'older than the retention period' => ['3', 1200, false],
+            'retention switched off' => ['0', 4000, true],
+        ];
+    }
+
+    // Branch A (no certificate known) counts every counting exam of the retention period: an older
+    // one may have earned a certificate that retention has anonymised.
+    #[\PHPUnit\Framework\Attributes\DataProvider('firstCertificationExams')]
+    public function testFirstCertificationCountsEveryExamOfTheRetentionPeriod(string $years, int $ageDays, bool $passed): void {
         $windows = [];
-        $summary = $this->summaryWithExams([[1, 90, 1_600_000_000]], [1], $windows);
+        $summary = $this->summaryWithExams([[1, 90, time() - $ageDays * 86400]], [1], $windows);
         $courseMapper = $this->createMock(CourseMapper::class);
         $courseMapper->method('findById')->willReturn($this->makeCourse(true, 75, json_encode([1])));
         $certMapper = $this->createMock(CertificateMapper::class);
@@ -1291,13 +1302,16 @@ class PassCriteriaServiceTest extends TestCase {
         $assignment = $this->createMock(AssignmentService::class);
         $assignment->method('getStatesForCourseAndUsers')->willReturn([]);
         $issuance = $this->createMock(IssuanceService::class);
-        $issuance->expects($this->once())->method('issueIfPassedResult')->willReturn(new IssueResult(new Certificate(), true));
+        $issuance->expects($this->exactly($passed ? 1 : 0))->method('issueIfPassedResult')->willReturn(new IssueResult(new Certificate(), true));
+        $config = $this->createMock(IConfig::class);
+        $config->method('getAppValue')->willReturnCallback(
+            static fn (string $app, string $key, mixed $default = ''): string => $key === 'retention_years' ? $years : (string)$default
+        );
         $service = new PassCriteriaService($courseMapper, $summary, $this->createMock(AuditService::class),
             new FakeDbConnection($this->passingBuilders()), $issuance,
-            $this->createMock(LoggerInterface::class), $certMapper, $assignment, $this->members([]), $this->config());
+            $this->createMock(LoggerInterface::class), $certMapper, $assignment, $this->members([]), $config);
 
-        $this->assertTrue($service->evaluate(self::USER, self::COURSE_ID)->isPassed());
-        $this->assertSame([null], $windows);
+        $this->assertSame($passed, $service->evaluate(self::USER, self::COURSE_ID)->isPassed());
     }
 
     // ---- GitHub #35: the first reminder opens renewal ---------------------------------------
@@ -1701,7 +1715,8 @@ class PassCriteriaServiceTest extends TestCase {
         $payload = $this->cycleService(null, $states, $this->summaryWithExams([], [1], $windows), $this->createMock(IssuanceService::class))
             ->evaluate(self::USER, self::COURSE_ID)->toArray();
         $this->assertSame(['reason' => 'attempts', 'since' => self::PERIOD_OPENED_AT], $payload['new_cycle']);
-        $this->assertSame([], array_filter($windows, static fn(?int $w): bool => $w !== null), 'Branch A keeps counting every exam');
+        $this->assertNotSame([], $windows);
+        $this->assertNotContains(self::PERIOD_OPENED_AT, $windows, 'Branch A keeps counting the exams from before the new cycle');
 
         $closed = [self::USER => ['status' => 'passed', 'due_date' => null, 'assigned_at' => self::PERIOD_OPENED_AT, 'reopen_reason' => 'attempts']];
         $windows = [];

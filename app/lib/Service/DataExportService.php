@@ -31,7 +31,8 @@ class DataExportService {
         BadgeService $badgeService,
         CertificateMapper $certificateMapper,
         ConsentService $consentService,
-        AiChatMemoryMapper $chatMemoryMapper
+        AiChatMemoryMapper $chatMemoryMapper,
+        private EncryptionService $encryptionService
     ) {
         $this->db = $db;
         $this->userTelosMapper = $userTelosMapper;
@@ -67,9 +68,9 @@ class DataExportService {
             'telos_profile' => [
                 'help_offer' => $telos ? $telos->getHelpOfferList() : [],
                 'help_wanted' => $telos ? $telos->getHelpWantedList() : [],
-                'bio' => $telos ? (string)($telos->getBio() ?? '') : '',
+                'bio' => $telos ? (string)$this->encryptionService->decrypt($telos->getBio()) : '',
                 'visibility' => $telos ? $telos->getVisibility() : 'private',
-                'telos' => $telos ? $telos->getTelosData() : [],
+                'telos' => $telos ? (json_decode((string)$this->encryptionService->decrypt($telos->getTelosJson()), true) ?? []) : [],
             ],
             'ai_consent' => $this->exportAiConsent($telos),
             // Server-side chat memory: the learner's own messages, the answers and the summaries that

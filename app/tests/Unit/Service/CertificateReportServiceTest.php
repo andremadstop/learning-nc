@@ -71,7 +71,6 @@ class CertificateReportServiceTest extends TestCase {
             $courseMemberMapper,
             $this->createMock(RoleService::class),
             $this->createMock(IDBConnection::class),
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

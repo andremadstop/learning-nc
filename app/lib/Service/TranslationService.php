@@ -516,7 +516,8 @@ class TranslationService {
             if (($translation['text'] ?? '') !== '') {
                 $questionData['text'] = $translation['text'];
             }
-            if (($translation['explanation'] ?? null) !== null && $translation['explanation'] !== '') {
+            // Only where the payload carries one: a question sent before the answer has none.
+            if (array_key_exists('explanation', $questionData) && ($translation['explanation'] ?? null) !== null && $translation['explanation'] !== '') {
                 $questionData['explanation'] = $translation['explanation'];
             }
             // An untranslated scenario keeps the original rather than vanishing.

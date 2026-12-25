@@ -7,7 +7,6 @@ use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\CoursePool;
 use OCA\Learning\Db\CoursePoolMapper;
-use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CurriculumScope;
 use OCA\Learning\Db\CurriculumScopeMapper;
@@ -16,7 +15,6 @@ use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IDBConnection;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use OCA\Learning\Service\FeedService;
 use OCA\Learning\Service\NotFoundException;
@@ -135,7 +133,6 @@ class CourseService {
     private CourseMemberMapper $courseMemberMapper;
     private RoleService $roleService;
     private IDBConnection $db;
-    private IGroupManager $groupManager;
     private IUserManager $userManager;
     private XpService $xpService;
     private BadgeService $badgeService;
@@ -161,7 +158,6 @@ class CourseService {
         CourseMemberMapper $courseMemberMapper,
         RoleService $roleService,
         IDBConnection $db,
-        IGroupManager $groupManager,
         IUserManager $userManager,
         XpService $xpService,
         BadgeService $badgeService,
@@ -177,7 +173,6 @@ class CourseService {
         $this->courseMemberMapper = $courseMemberMapper;
         $this->roleService = $roleService;
         $this->db = $db;
-        $this->groupManager = $groupManager;
         $this->userManager = $userManager;
         $this->xpService = $xpService;
         $this->badgeService = $badgeService;
@@ -1778,38 +1773,6 @@ class CourseService {
             $this->db->rollBack();
             throw $e;
         }
-    }
-
-    /**
-     * Self-enroll in a course (if it has an NC group, user must be in that group)
-     */
-    public function enroll(int $courseId, string $userId): CourseMember {
-        $course = $this->courseMapper->findById($courseId);
-        // A notice is assigned by its instructors; nobody assigns themselves.
-        NoticePolicy::assertNotNotice($course);
-
-        // Return early if already enrolled (idempotent enrollment)
-        try {
-            return $this->courseMemberMapper->findByCourseAndUser($courseId, $userId);
-        } catch (DoesNotExistException $e) {
-            // proceed to new enrollment
-        }
-
-        // SEC-HIGH-1: If course has an NC group restriction, verify membership (only for new enrollments)
-        $ncGroupId = $course->getNcGroupId();
-        if ($ncGroupId !== null && $ncGroupId !== '') {
-            if (!$this->groupManager->isInGroup($userId, $ncGroupId)) {
-                throw new \Exception('You are not in the required group for this course');
-            }
-        }
-
-        $member = new CourseMember();
-        $member->setCourseId($courseId);
-        $member->setUserId($userId);
-        $member->setRole('student');
-        $member->setEnrolledAt(time());
-
-        return $this->courseMemberMapper->insert($member);
     }
 
     /** @var array<string, string> Request-local display name cache */

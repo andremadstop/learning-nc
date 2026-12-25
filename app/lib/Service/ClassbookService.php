@@ -35,6 +35,7 @@ class ClassbookService {
         KudosMapper $kudosMapper,
         IDBConnection $db,
         IUserManager $userManager,
+        private EncryptionService $encryptionService,
         ?XpService $xpService = null
     ) {
         $this->courseService = $courseService;
@@ -113,7 +114,7 @@ class ClassbookService {
                 'role' => $role,
                 'level' => (int)($statsMap[$uid]['current_level'] ?? 1),
                 'xp' => (int)($statsMap[$uid]['total_xp'] ?? 0),
-                'bio' => $telos ? $telos->getBio() : null,
+                'bio' => $telos ? $this->encryptionService->decrypt($telos->getBio()) : null,
                 'help_offer' => $telos ? $telos->getHelpOfferList() : [],
                 'help_wanted' => $telos ? $telos->getHelpWantedList() : [],
                 'superpower' => $superpower['label'],

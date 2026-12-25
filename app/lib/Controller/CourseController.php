@@ -431,26 +431,6 @@ class CourseController extends Controller {
     }
 
     #[NoAdminRequired]
-    #[UserRateLimit(limit: 10, period: 60)]
-    public function enroll(int $courseId): DataResponse {
-        try {
-            $member = $this->courseService->enroll($courseId, $this->userId);
-            return new DataResponse($member, Http::STATUS_CREATED);
-        } catch (\OCP\AppFramework\Db\DoesNotExistException $e) {
-            return new DataResponse(['error' => 'Course not found'], Http::STATUS_NOT_FOUND);
-        } catch (CourseTypeException $e) {
-            return $this->notForNotice();
-        } catch (\Exception $e) {
-            // FIX-LO-1: Return 403 for auth/group errors, 400 for others
-            $msg = $e->getMessage();
-            if (strpos($msg, 'not in the required group') !== false) {
-                return new DataResponse(['error' => 'Not authorized to enroll'], Http::STATUS_FORBIDDEN);
-            }
-            return new DataResponse(['error' => 'Failed to enroll in course'], Http::STATUS_BAD_REQUEST);
-        }
-    }
-
-    #[NoAdminRequired]
     public function progress(
         int $courseId,
         int $limit = 25,

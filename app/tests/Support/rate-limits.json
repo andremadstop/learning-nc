@@ -303,12 +303,6 @@
    "period": 60,
    "group": "destructive"
   },
-  "CourseController::enroll": {
-   "kind": "user",
-   "limit": 10,
-   "period": 60,
-   "group": "costly"
-  },
   "CourseController::exportAtRiskCsv": {
    "kind": "user",
    "limit": 10,

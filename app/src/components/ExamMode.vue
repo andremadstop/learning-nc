@@ -92,7 +92,7 @@
           :disabled="screen !== 'exam' || lockDenied"
           @change="(ans) => { pbqAnswers[currentQuestion.id] = ans }"
           @submit="(ans) => { pbqAnswers[currentQuestion.id] = ans; userAnswers[currentQuestion.id] = 'pbq_submitted'; advanceToNext() }"
-          @skip="advanceToNext()"
+          @skip="skipQuestion"
         />
         <div v-else-if="isCurrentOpen" class="open-answer-area">
           <textarea
@@ -1740,7 +1740,20 @@ export default {
           return;
         }
       }
-      // All questions touched — check if all answered
+      // Every question was seen. Skipped ones come round again; only an exam without open
+      // questions is submitted by itself.
+      for (let i = 1; i <= this.questions.length; i++) {
+        const idx = (this.currentQuestionIndex + i) % this.questions.length;
+        if (this.userAnswers[this.questions[idx].id] === null) {
+          if (idx === this.currentQuestionIndex) {
+            // The last open question was skipped again: the learner decides whether to stop here.
+            this.confirmEndExam();
+          } else {
+            this.currentQuestionIndex = idx;
+          }
+          return;
+        }
+      }
       if (Object.keys(this.userAnswers).length >= this.questions.length) {
         this.finishExam();
       }

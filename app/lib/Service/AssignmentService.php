@@ -428,6 +428,23 @@ class AssignmentService {
     }
 
     /**
+     * When the learner's current period opened, if closePeriod() opened it after a certificate ran
+     * out (assigned_by = 'system'); null for an assignment by a person or none.
+     */
+    public function followUpPeriodStart(int $courseId, string $userId): ?int {
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('assigned_at')
+            ->from('learning_assignments')
+            ->where($qb->expr()->eq('active_period_key', $qb->createNamedParameter("{$courseId}:user:{$userId}")))
+            ->andWhere($qb->expr()->eq('assigned_by', $qb->createNamedParameter('system')))
+            ->setMaxResults(1);
+        $result = $qb->executeQuery();
+        $at = $result->fetchOne();
+        $result->closeCursor();
+        return $at === false || $at === null ? null : (int)$at;
+    }
+
+    /**
      * Assignment state for each user in the given list for a course.
      *
      * Only active periods (active_period_key IS NOT NULL) are returned.

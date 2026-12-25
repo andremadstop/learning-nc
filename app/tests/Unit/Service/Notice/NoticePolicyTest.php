@@ -11,7 +11,6 @@ use OCA\Learning\Controller\DocumentController;
 use OCA\Learning\Db\Course;
 use OCA\Learning\Db\CourseDocumentMapper;
 use OCA\Learning\Db\CourseMapper;
-use OCA\Learning\Db\CourseMember;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CoursePoolMapper;
 use OCA\Learning\Db\CourseVideo;
@@ -89,13 +88,12 @@ class NoticePolicyTest extends TestCase {
         NoticePolicy::assertNotNotice($this->course('notice'));
     }
 
-    // ---- CourseService (pools, self-enrolment, required-content switches, modes) -----------
+    // ---- CourseService (pools, required-content switches, modes) ---------------------------
 
     /** @return array<string, array{\Closure(CourseService): mixed}> */
     public static function courseServiceGuards(): array {
         return [
             'attach a pool' => [static fn (CourseService $s) => $s->addPool(self::COURSE_ID, 1, 0, true, self::OWNER)],
-            'self-enrolment' => [static fn (CourseService $s) => $s->enroll(self::COURSE_ID, 'lea')],
             'open before confirm off' => [static fn (CourseService $s) => $s->setRequiredContentOptions(self::COURSE_ID, self::OWNER, null, null, false)],
             'exam gate on' => [static fn (CourseService $s) => $s->setRequiredContentOptions(self::COURSE_ID, self::OWNER, true, null, null)],
             'learning modes' => [static fn (CourseService $s) => $s->updateModeConfig(self::COURSE_ID, self::OWNER, ['training' => true])],
@@ -115,7 +113,6 @@ class NoticePolicyTest extends TestCase {
             $members,
             $this->createMock(RoleService::class),
             $db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),
@@ -155,10 +152,9 @@ class NoticePolicyTest extends TestCase {
     }
 
     public function testNormalCourseKeepsItsBehaviour(): void {
-        // The three that complete on the fakes, checked for their real result.
+        // The two that complete on the fakes, checked for their real result.
         $db = new FakeDbConnection();
         $service = $this->courseService($this->course('course'), $db);
-        $this->assertSame('lea', $service->enroll(self::COURSE_ID, 'lea')->getUserId());
         $this->assertTrue($service->updateModeConfig(self::COURSE_ID, self::OWNER, ['training' => true])['training']);
         $service->setRequiredContentOptions(self::COURSE_ID, self::OWNER, null, null, false);
         // switching open-before-confirm off still deletes the opens of a normal course
@@ -318,7 +314,6 @@ class NoticePolicyTest extends TestCase {
         return [
             'required-content switches' => ['setRequiredContentOptions', static fn (CourseController $c) => $c->setVideoGate(self::COURSE_ID, null, null, false), 'course', 200],
             'attach a pool' => ['addPool', static fn (CourseController $c) => $c->addPool(self::COURSE_ID, 3), 'pool', 201],
-            'self-enrolment' => ['enroll', static fn (CourseController $c) => $c->enroll(self::COURSE_ID), 'member', 201],
             'learning modes' => ['updateModeConfig', static fn (CourseController $c) => $c->updateModeConfig(self::COURSE_ID, ['training' => true]), 'config', 200],
         ];
     }
@@ -338,7 +333,6 @@ class NoticePolicyTest extends TestCase {
         $result = match ($ok) {
             'course' => $this->course('course'),
             'pool' => new \OCA\Learning\Db\CoursePool(),
-            'member' => new CourseMember(),
             default => ['training' => true],
         };
         $service->method($method)->willReturn($result);

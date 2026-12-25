@@ -392,13 +392,6 @@
     60
    ]
   },
-  "CourseController::enroll": {
-   "NoAdminRequired": true,
-   "userRateLimit": [
-    10,
-    60
-   ]
-  },
   "CourseController::exportAtRiskCsv": {
    "NoAdminRequired": true,
    "NoCSRFRequired": true,

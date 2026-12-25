@@ -227,6 +227,21 @@ class QuestionScenarioTest extends TestCase {
         $this->assertNull($out['scenario']);
     }
 
+    public function testATranslatedExplanationIsOnlyWrittenWhereThePayloadHasOne(): void {
+        $translation = $this->translation(null);
+        $translation->setExplanation('Because of this');
+        $service = $this->translationService($translation);
+
+        $out = $service->translateQuestion(['id' => 42, 'text' => 'Frage'], 'en');
+        $this->assertSame('Translated question', $out['text']);
+        $this->assertArrayNotHasKey('explanation', $out, 'a question sent before the answer stays without one');
+
+        foreach (['Darum', null] as $original) {
+            $out = $service->translateQuestion(['id' => 42, 'text' => 'Frage', 'explanation' => $original], 'en');
+            $this->assertSame('Because of this', $out['explanation']);
+        }
+    }
+
     /** Codex review: an import must not silently cut a case off — the item is rejected instead. */
     public function testImportRejectsOverlongScenarioInsteadOfTruncating(): void {
         $tooLong = new \ReflectionMethod(\OCA\Learning\Controller\ImportController::class, 'scenarioTooLong');

@@ -55,6 +55,7 @@ class ClassbookControllerTest extends TestCase {
             $this->classbookServiceMock,
             $this->telosMapperMock,
             $this->userManagerMock,
+            $this->createMock(\OCA\Learning\Service\EncryptionService::class),
         );
     }
 
