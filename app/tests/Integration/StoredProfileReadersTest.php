@@ -9,6 +9,7 @@ use OCA\Learning\Service\DataExportService;
 use OCA\Learning\Service\TelosService;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Http\DataDownloadResponse;
+use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 use OCP\IUserManager;
 use OCP\Server;
@@ -70,6 +71,30 @@ final class StoredProfileReadersTest extends TestCase {
         $this->assertSame(self::BIO, $this->bioInRegister());
     }
 
+    /** A co-instructor is always listed, but a private profile stays with its owner. */
+    public function testAPrivateInstructorProfileIsNotShownToOthers(): void {
+        $qb = $this->db->getQueryBuilder();
+        $qb->insert('learning_course_members')->values([
+            'course_id' => $qb->createNamedParameter($this->courseId),
+            'user_id' => $qb->createNamedParameter(self::TEACHER),
+            'role' => $qb->createNamedParameter('instructor'),
+            'enrolled_at' => $qb->createNamedParameter(time()),
+        ])->executeStatement();
+        $extra = ['bio' => 'Nur für mich', 'help_offer' => ['Netzwerke'], 'help_wanted' => ['Linux']];
+        $row = function (string $viewer): array {
+            return array_column(Server::get(ClassbookService::class)->getClassbook($this->courseId, $viewer)['profiles'], null, 'user_id')[self::TEACHER];
+        };
+
+        Server::get(TelosService::class)->saveTelos(self::TEACHER, self::GOALS, $extra + ['visibility' => 'private']);
+        $seen = $row(self::LEARNER);
+        $this->assertSame('instructor', $seen['role'], 'still listed');
+        $this->assertSame([null, [], [], null], [$seen['bio'], $seen['help_offer'], $seen['help_wanted'], $seen['superpower']]);
+        $this->assertSame('Nur für mich', $row(self::TEACHER)['bio'], 'the owner sees it');
+
+        Server::get(TelosService::class)->saveTelos(self::TEACHER, self::GOALS, $extra + ['visibility' => 'course']);
+        $this->assertSame('Nur für mich', $row(self::LEARNER)['bio']);
+    }
+
     public function testTheVcardCarriesTheBio(): void {
         $this->assertStringContainsString('NOTE:' . self::BIO . "\r\n", $this->vcard());
     }
@@ -109,7 +134,7 @@ final class StoredProfileReadersTest extends TestCase {
     private function cleanUp(): void {
         foreach (['learning_user_telos' => 'user_id', 'learning_course_members' => 'user_id'] as $table => $column) {
             $qb = $this->db->getQueryBuilder();
-            $qb->delete($table)->where($qb->expr()->eq($column, $qb->createNamedParameter(self::LEARNER)))->executeStatement();
+            $qb->delete($table)->where($qb->expr()->in($column, $qb->createNamedParameter([self::LEARNER, self::TEACHER], IQueryBuilder::PARAM_STR_ARRAY)))->executeStatement();
         }
         $qb = $this->db->getQueryBuilder();
         $qb->delete('learning_courses')->where($qb->expr()->eq('instructor_id', $qb->createNamedParameter(self::TEACHER)))->executeStatement();

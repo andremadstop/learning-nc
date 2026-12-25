@@ -17,6 +17,10 @@ All notable changes to this project will be documented in this file.
 - **A certificate that the retention period has anonymised is not issued a second time** from the exams
   it covered. If no certificate is known for a learner, only exams within the retention period
   (`retention_years`, default 3) count, and after an expired certificate only those since it ran out.
+  Older attempts no longer use up the attempt limit either.
+- **Class register: the profile of a co-instructor set to private** shows only name and role to others.
+- **Exam: "End the exam now?" no longer stops the countdown.** It is a dialog in the page now, and the
+  exam is submitted at the deadline even while it is open.
 
 ### Removed
 - **The API route `POST /api/courses/{courseId}/enroll`.** The app has no self-enrolment and never

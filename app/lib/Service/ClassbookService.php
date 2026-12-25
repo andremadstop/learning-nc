@@ -105,6 +105,11 @@ class ClassbookService {
                 continue;
             }
 
+            // An instructor is always listed, but a private profile shows only name and role.
+            if ($uid !== $viewerId && $visibility === 'private') {
+                $telos = null;
+            }
+
             $user = $this->userManager->get($uid);
             $superpower = $this->resolveSuperpower($telos, $topPoolProgressMap[$uid] ?? null);
 

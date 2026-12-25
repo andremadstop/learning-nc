@@ -1731,7 +1731,8 @@ class PassCriteriaServiceTest extends TestCase {
         $summary = $this->summaryWithExams([], [1], $windows);
         $states = [self::USER => ['status' => 'assigned', 'due_date' => null, 'assigned_at' => self::PERIOD_OPENED_AT, 'reopen_reason' => 'attempts']];
         $this->assertSame(self::PERIOD_OPENED_AT, $this->cycleService(null, $states, $summary, $this->createMock(IssuanceService::class))->attemptCycleStart(self::USER, self::COURSE_ID));
-        $this->assertNull($this->cycleService(null, [], $summary, $this->createMock(IssuanceService::class))->attemptCycleStart(self::USER, self::COURSE_ID), 'no cycle yet: every attempt counts');
+        $service = $this->cycleService(null, [], $summary, $this->createMock(IssuanceService::class));
+        $this->assertEqualsWithDelta(strtotime('-3 years'), $service->attemptCycleStart(self::USER, self::COURSE_ID), 5, 'no cycle yet: every attempt of the retention period counts, older exams earn no certificate either');
     }
 
     /** GitHub #84: only a cycle opened after a revoke asks for the documents again in every course. */
