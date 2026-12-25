@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [5.26.0] - 2026-12-25 — Notice reports, fairer deadlines, a complete data export
+
 > **Administrators:** one migration, a new table `learning_notice_periods`.
 
 ### Added
