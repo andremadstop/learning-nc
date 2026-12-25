@@ -117,7 +117,7 @@ class NoteGeneratorService {
 
         // 6. Build prompt and call Gemini (NOTE-01)
         $systemPrompt = $this->buildSystemPrompt($poolName, $chapterTitle, $languageName);
-        $userPrompt = $this->buildUserPrompt($poolName, $errorRate, $wrongQuestions, $language);
+        $userPrompt = $this->buildUserPrompt($poolName, $errorRate, $wrongQuestions);
 
         // MED-09: file-intent note generation counts against the shared AI rate limit.
         $generatedContent = $this->geminiService->generateNote($systemPrompt, $userPrompt, $userId, $purpose, $session);
@@ -274,7 +274,7 @@ PROMPT;
      *
      * @param list<string> $wrongQuestions
      */
-    private function buildUserPrompt(string $poolName, float $errorRate, array $wrongQuestions, string $language): string {
+    private function buildUserPrompt(string $poolName, float $errorRate, array $wrongQuestions): string {
         $errorPct = number_format($errorRate, 1);
         $lines = ["Thema: {$poolName}", "Fehlerrate: {$errorPct}%"];
 

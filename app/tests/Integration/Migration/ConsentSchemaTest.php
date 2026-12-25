@@ -75,8 +75,8 @@ class ConsentSchemaTest extends TestCase {
         $this->assertSame(1_700_000_000, $read->getAiConsentAt());
         $this->assertSame(0, $read->getConsentEpoch());
 
-        $this->mapper->incrementConsentEpoch(self::UID);
-        $this->mapper->incrementConsentEpoch(self::UID);
+        $this->mapper->revokeAiConsent(self::UID, time());
+        $this->mapper->revokeAiConsent(self::UID, time());
 
         $this->assertSame(2, $this->mapper->findByUserId(self::UID)->getConsentEpoch());
     }

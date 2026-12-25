@@ -12,14 +12,6 @@ class LeagueResultMapper extends QBMapper {
         parent::__construct($db, 'learning_league_results', LeagueResult::class);
     }
 
-    public function findById(int $id): LeagueResult {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-            ->from($this->getTableName())
-            ->where($qb->expr()->eq('id', $qb->createNamedParameter($id)));
-        return $this->findEntity($qb);
-    }
-
     public function findBySeason(int $seasonId): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('*')

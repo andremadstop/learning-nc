@@ -591,7 +591,6 @@ class NoticePolicyTest extends TestCase {
             $pools,
             $this->createMock(PoolMapper::class),
             $this->createMock(CourseArchiveService::class),
-            $this->createMock(RoleService::class),
             new FakeDbConnection(),
             $this->createMock(LoggerInterface::class),
         );

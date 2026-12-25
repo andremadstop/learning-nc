@@ -255,7 +255,6 @@ class ConsentServiceTest extends TestCase {
         $c = $this->gemini();
         $this->storedConsent($this->current(), $c->recipientFingerprint());
         $this->mapper->expects($this->never())->method('update');
-        $this->mapper->expects($this->never())->method('incrementConsentEpoch');
         $this->mapper->expects($this->once())->method('revokeAiConsent')->with('alice', $this->isInt())
             ->willReturnCallback(function () {
                 $this->storedConsent(null, null, null);

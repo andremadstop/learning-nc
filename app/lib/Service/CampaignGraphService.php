@@ -213,7 +213,7 @@ class CampaignGraphService {
             }
             if (!isset($bag['bot_corrections'][$nodeId]) || !is_array($bag['bot_corrections'][$nodeId])) {
                 $bag['bot_corrections'][$nodeId] = [
-                    'scenario' => $this->dauBotService->buildBotCorrectionScenario($node, $bag),
+                    'scenario' => $this->dauBotService->buildBotCorrectionScenario($node),
                     'completed' => false,
                     'passed' => false,
                     'created_at' => $now,
@@ -283,7 +283,7 @@ class CampaignGraphService {
                 : [];
             $scenario = is_array($correctionState['scenario'] ?? null)
                 ? $correctionState['scenario']
-                : $this->dauBotService->buildBotCorrectionScenario($node, $bag);
+                : $this->dauBotService->buildBotCorrectionScenario($node);
 
             $submittedErrorId = trim((string)($interactionContext['bot_error_id'] ?? ''));
             $submittedFixId = trim((string)($interactionContext['bot_fix_id'] ?? ''));
@@ -424,7 +424,7 @@ class CampaignGraphService {
             : [];
         $scenario = is_array($correctionState['scenario'] ?? null)
             ? $correctionState['scenario']
-            : $this->dauBotService->buildBotCorrectionScenario($node, $stateBag);
+            : $this->dauBotService->buildBotCorrectionScenario($node);
 
         $publicScenario = $this->dauBotService->toPublicBotCorrectionScenario($scenario);
         $publicScenario['completed'] = (bool)($correctionState['completed'] ?? false);
@@ -647,7 +647,7 @@ class CampaignGraphService {
             ),
             'timer' => $this->buildTimerPayload($node, $stateBag),
             'simulator' => $this->buildSimulatorPayload($node, $stateBag),
-            'dau_bot' => $this->dauBotService->buildSceneSuggestion($node, $stateBag),
+            'dau_bot' => $this->dauBotService->buildSceneSuggestion($node),
             'bot_correction' => $this->buildBotCorrectionPayload($node, $stateBag),
             'full_graph' => [
                 'nodes' => array_map(static fn(array $n): array => [
@@ -673,7 +673,6 @@ class CampaignGraphService {
      * Traverse an edge: validate, apply effects, update DB, return new state.
      *
      * @param array{nodes: list<array<string, mixed>>, edges: list<array<string, mixed>>} $graph
-     * @param array<string, mixed> $campaignData
      * @return array{state: array<string, mixed>, node: array<string, mixed>, available_edges: list<array<string, mixed>>}
      * @throws \RuntimeException on invalid traversal
      */
@@ -682,7 +681,6 @@ class CampaignGraphService {
         string $campaignId,
         string $edgeId,
         array $graph,
-        array $campaignData,
         array $interactionContext = []
     ): array {
         $state = $this->stateMapper->findByUserAndCampaign($userId, $campaignId);

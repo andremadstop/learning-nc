@@ -5,7 +5,6 @@ namespace OCA\Learning\Service;
 use OCA\Learning\Db\PoolShare;
 use OCA\Learning\Db\PoolShareMapper;
 use OCA\Learning\Db\PoolMapper;
-use OCA\Learning\Service\BadgeService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\ICacheFactory;
 use OCP\IUserManager;
@@ -14,14 +13,12 @@ class ShareService {
     private PoolShareMapper $shareMapper;
     private PoolMapper $poolMapper;
     private IUserManager $userManager;
-    private BadgeService $badgeService;
     private ICacheFactory $cacheFactory;
 
-    public function __construct(PoolShareMapper $shareMapper, PoolMapper $poolMapper, IUserManager $userManager, BadgeService $badgeService, ICacheFactory $cacheFactory) {
+    public function __construct(PoolShareMapper $shareMapper, PoolMapper $poolMapper, IUserManager $userManager, ICacheFactory $cacheFactory) {
         $this->shareMapper = $shareMapper;
         $this->poolMapper = $poolMapper;
         $this->userManager = $userManager;
-        $this->badgeService = $badgeService;
         $this->cacheFactory = $cacheFactory;
     }
 
@@ -73,8 +70,6 @@ class ShareService {
         $share->setCreatedBy($userId);
         $result = $this->shareMapper->insert($share);
 
-        // Badge check for sharing + cache invalidation
-        $this->badgeService->checkAndAward($userId, 'share_created', []);
         $this->cacheFactory->createDistributed('learning')->remove('user_state_' . $userId);
 
         return $result;
@@ -98,10 +93,5 @@ class ShareService {
     public function unsharePool(int $poolId, string $sharedWith, string $userId): void {
         $this->poolMapper->find($poolId, $userId);
         $this->shareMapper->deleteByPoolAndUser($poolId, $sharedWith);
-    }
-
-    public function hasAccess(int $poolId, string $userId): bool {
-        $share = $this->shareMapper->findByPoolAndUser($poolId, $userId);
-        return $share !== null;
     }
 }

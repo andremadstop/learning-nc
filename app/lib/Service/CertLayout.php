@@ -168,11 +168,6 @@ final class CertLayout {
         return $layout;
     }
 
-    /** True for the standard layout, which is stored as NULL. */
-    public static function isDefault(array $layout): bool {
-        return self::encode($layout) === null;
-    }
-
     /**
      * The value to store: NULL for the standard layout, otherwise the normalized JSON.
      *

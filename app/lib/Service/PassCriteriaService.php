@@ -259,14 +259,6 @@ class PassCriteriaService {
     }
 
     /**
-     * GitHub #75: since when a read confirmation of a required document counts in a course that
-     * asks for it again in every certification cycle (one user; see confirmationCycleStarts()).
-     */
-    public function confirmationCycleStart(string $userId, int $courseId): ?int {
-        return $this->confirmationCycleStarts($this->courseMapper->findById($courseId), [$userId])[$userId] ?? null;
-    }
-
-    /**
      * GitHub #75: the start of each user's current certification cycle — the bound a read
      * confirmation must not be older than in a course that asks for it again in every cycle.
      *

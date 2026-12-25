@@ -181,7 +181,7 @@ class PassCriteriaServiceTest extends TestCase {
         $result = $service->evaluate(self::USER, self::COURSE_ID);
 
         $this->assertTrue($result->isPassed());
-        $this->assertSame(1690000000, $result->getPassedAt());
+        $this->assertSame(1690000000, $result->toArray()['passedAt']);
     }
 
     /** A revoked certificate stands for no pass: without the audit event there is no date. */
@@ -199,7 +199,7 @@ class PassCriteriaServiceTest extends TestCase {
             $this->createMock(AuditService::class), null, $certMapper
         );
 
-        $this->assertNull($service->evaluate(self::USER, self::COURSE_ID)->getPassedAt());
+        $this->assertNull($service->evaluate(self::USER, self::COURSE_ID)->toArray()['passedAt']);
     }
 
     // PASS-01: cert_enabled=false → PassResult::notApplicable() returned, no DB writes
@@ -211,7 +211,7 @@ class PassCriteriaServiceTest extends TestCase {
         $result = $service->evaluate(self::USER, self::COURSE_ID);
 
         $this->assertInstanceOf(PassResult::class, $result);
-        $this->assertFalse($result->isApplicable());
+        $this->assertFalse($result->toArray()['applicable']);
         $this->assertFalse($result->isPassed());
     }
 
@@ -229,8 +229,8 @@ class PassCriteriaServiceTest extends TestCase {
         $this->assertTrue($result->isPassed());
         $this->assertSame(80, $result->getScore());
         $this->assertSame(80, $result->getThreshold());
-        $this->assertTrue($result->isPoolsMastered());
-        $this->assertSame(1700000000, $result->getPassedAt());
+        $this->assertTrue($result->toArray()['poolsMastered']);
+        $this->assertSame(1700000000, $result->toArray()['passedAt']);
     }
 
     // PASS-02 + PASS-05: exam score < threshold → Gate 1 fails, passed=false, no audit event
@@ -244,7 +244,7 @@ class PassCriteriaServiceTest extends TestCase {
         $this->assertFalse($result->isPassed());
         $this->assertSame(79, $result->getScore());
         $this->assertSame(80, $result->getThreshold());
-        $this->assertNull($result->getPassedAt());
+        $this->assertNull($result->toArray()['passedAt']);
     }
 
     // PASS-03: required_pool_ids=[] → poolsMastered=true (trivially satisfied), qualifies
@@ -257,7 +257,7 @@ class PassCriteriaServiceTest extends TestCase {
         $result = $service->evaluate(self::USER, self::COURSE_ID);
 
         $this->assertTrue($result->isPassed());
-        $this->assertTrue($result->isPoolsMastered());
+        $this->assertTrue($result->toArray()['poolsMastered']);
         $this->assertSame(85, $result->getScore());
     }
 
@@ -282,7 +282,7 @@ class PassCriteriaServiceTest extends TestCase {
         $result = $service->evaluate(self::USER, self::COURSE_ID);
 
         $this->assertTrue($result->isPassed());
-        $this->assertTrue($result->isPoolsMastered());
+        $this->assertTrue($result->toArray()['poolsMastered']);
         $this->assertSame(81, $result->getScore(), 'the pass rests on the lowest best-per-pool score');
         $this->assertSame(PassResult::REQUIREMENT_REQUIRED_POOLS, $result->getRequirement());
         $this->assertSame([
@@ -344,10 +344,10 @@ class PassCriteriaServiceTest extends TestCase {
         $result = $service->evaluate(self::USER, self::COURSE_ID);
 
         $this->assertFalse($result->isPassed());
-        $this->assertFalse($result->isPoolsMastered());
+        $this->assertFalse($result->toArray()['poolsMastered']);
         $this->assertSame(79, $result->getScore());
         $this->assertFalse($result->getPools()[1]['passed']);
-        $this->assertNull($result->getPassedAt());
+        $this->assertNull($result->toArray()['passedAt']);
     }
 
     /**
@@ -551,7 +551,7 @@ class PassCriteriaServiceTest extends TestCase {
 
         $this->assertTrue($first->isPassed());
         $this->assertTrue($second->isPassed());
-        $this->assertSame(1700000000, $second->getPassedAt());
+        $this->assertSame(1700000000, $second->toArray()['passedAt']);
     }
 
     // PASS-04: cert_validity_days is stored but NOT evaluated in Phase 154 (expiry logic is Phase 155)
@@ -1352,15 +1352,17 @@ class PassCriteriaServiceTest extends TestCase {
         $summary = $this->createMock(CourseSummaryService::class);
         $audit = $this->createMock(AuditService::class);
         $issuance = $this->createMock(IssuanceService::class);
+        $course = $this->makeCourse(true, 75, json_encode([1]));
+        $course->setId(self::COURSE_ID);
 
         $closed = $this->slotCert($now - 300 * 86400, $now + 40 * 86400);
-        $this->assertNull($this->renewalService($closed, $summary, $audit, $issuance, [])->confirmationCycleStart(self::USER, self::COURSE_ID));
+        $this->assertNull($this->renewalService($closed, $summary, $audit, $issuance, [])->confirmationCycleStarts($course, [self::USER])[self::USER]);
 
         $expires = $now + 10 * 86400;
         $open = $this->slotCert($now - 355 * 86400, $expires);
         $this->assertSame(
             max($now - 355 * 86400 + 1, $this->windowStart($expires)),
-            $this->renewalService($open, $summary, $audit, $issuance, [])->confirmationCycleStart(self::USER, self::COURSE_ID)
+            $this->renewalService($open, $summary, $audit, $issuance, [])->confirmationCycleStarts($course, [self::USER])[self::USER]
         );
     }
 
@@ -1374,16 +1376,18 @@ class PassCriteriaServiceTest extends TestCase {
         $summary = $this->createMock(CourseSummaryService::class);
         $audit = $this->createMock(AuditService::class);
         $issuance = $this->createMock(IssuanceService::class);
+        $course = $this->makeCourse(true, 75, json_encode([1]));
+        $course->setId(self::COURSE_ID);
 
         $expires = $now + 10 * 86400;
         $before = $this->slotCert($now - 355 * 86400, $expires);
-        $boundBefore = $this->renewalService($before, $summary, $audit, $issuance, [])->confirmationCycleStart(self::USER, self::COURSE_ID);
+        $boundBefore = $this->renewalService($before, $summary, $audit, $issuance, [])->confirmationCycleStarts($course, [self::USER])[self::USER];
 
         // Renewed a day ago: the predecessor released its slot, the successor's window is far off.
         $previous = $this->slotCert($now - 355 * 86400, $expires, false, false);
         $previous->setId(40);
         $renewed = $this->slotCert($now - 86400, $expires + 365 * 86400);
-        $boundAfter = $this->renewalService($renewed, $summary, $audit, $issuance, [], $previous)->confirmationCycleStart(self::USER, self::COURSE_ID);
+        $boundAfter = $this->renewalService($renewed, $summary, $audit, $issuance, [], $previous)->confirmationCycleStarts($course, [self::USER])[self::USER];
 
         $this->assertNotNull($boundAfter, 'a renewal keeps a cycle bound');
         $this->assertSame($boundBefore, $boundAfter);
@@ -1396,6 +1400,8 @@ class PassCriteriaServiceTest extends TestCase {
         $summary = $this->createMock(CourseSummaryService::class);
         $audit = $this->createMock(AuditService::class);
         $issuance = $this->createMock(IssuanceService::class);
+        $course = $this->makeCourse(true, 75, json_encode([1]));
+        $course->setId(self::COURSE_ID);
         $previous = $this->slotCert($now - 400 * 86400, $now - 35 * 86400, false, false);
         $previous->setId(40);
         $recertified = $this->slotCert($now - 5 * 86400, $now + 360 * 86400);
@@ -1403,7 +1409,7 @@ class PassCriteriaServiceTest extends TestCase {
 
         $this->assertSame(
             $now - 20 * 86400,
-            $this->renewalService($recertified, $summary, $audit, $issuance, [], $previous, $state)->confirmationCycleStart(self::USER, self::COURSE_ID)
+            $this->renewalService($recertified, $summary, $audit, $issuance, [], $previous, $state)->confirmationCycleStarts($course, [self::USER])[self::USER]
         );
     }
 

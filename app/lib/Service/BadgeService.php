@@ -187,9 +187,6 @@ class BadgeService {
             case 'leitner_mastery':
                 $newBadges = array_merge($newBadges, $this->checkMasteryBadges($userId, $notify));
                 break;
-            case 'share_created':
-                $newBadges = array_merge($newBadges, $this->checkShareBadges($userId, $notify));
-                break;
             case 'streak_update':
                 $newBadges = array_merge($newBadges, $this->checkStreakBadges($userId, $data, $notify));
                 break;
@@ -300,10 +297,6 @@ class BadgeService {
         }
 
         return $newBadges;
-    }
-
-    private function checkShareBadges(string $userId, bool $notify = true): array {
-        return [];
     }
 
     private function checkStreakBadges(string $userId, array $data, bool $notify = true): array {

@@ -331,9 +331,9 @@ final class StoryCampaignAuditTest extends TestCase {
             ],
         ];
 
-        $service->traverseEdge('alice', 'g', 'e1', $graph, []);
+        $service->traverseEdge('alice', 'g', 'e1', $graph);
         $this->assertSame('in_progress', $state->getStatus(), 'a middle node does not finish the campaign');
-        $service->traverseEdge('alice', 'g', 'e2', $graph, []);
+        $service->traverseEdge('alice', 'g', 'e2', $graph);
         $this->assertSame('completed', $state->getStatus());
         $this->assertSame(['in_progress', 'completed'], $updated);
 

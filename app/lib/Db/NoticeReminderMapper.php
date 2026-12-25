@@ -26,18 +26,6 @@ class NoticeReminderMapper extends QBMapper {
     }
 
     /**
-     * @return list<NoticeReminder>
-     */
-    public function findByCourse(int $courseId): array {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-            ->from($this->getTableName())
-            ->where($qb->expr()->eq('course_id', $qb->createNamedParameter($courseId, IQueryBuilder::PARAM_INT)))
-            ->orderBy('id', 'ASC');
-        return array_values($this->findEntities($qb));
-    }
-
-    /**
      * Claims a slot of a round. true = this call inserted the row (the caller sends and then
      * calls markDelivered()), false = the slot was claimed before (delivered, or pending).
      */

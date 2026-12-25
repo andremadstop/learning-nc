@@ -709,10 +709,9 @@ class StoryEngineService {
      * Maps graph nodes + edges to the existing progress/scene response format.
      *
      * @param array{state: array<string, mixed>, node: array<string, mixed>, available_edges: list<array<string, mixed>>} $graphResult
-     * @param array<string, mixed> $campaign
      * @return array{progress: array<string, mixed>, scene: array<string, mixed>, state: array<string, mixed>, available_edges: list<array<string, mixed>>}
      */
-    private function transformGraphResponse(array $graphResult, array $campaign): array {
+    private function transformGraphResponse(array $graphResult): array {
         $node = $graphResult['node'];
         $edges = $graphResult['available_edges'] ?? [];
         $state = $graphResult['state'];
@@ -786,7 +785,7 @@ class StoryEngineService {
             $campaign['graph']
         );
 
-        return $this->transformGraphResponse($result, $campaign);
+        return $this->transformGraphResponse($result);
     }
 
     /**
@@ -803,7 +802,7 @@ class StoryEngineService {
 
         $result = $this->graphService->getGraphScene($userId, $campaignId, $campaign['graph'], $returning);
 
-        return $this->transformGraphResponse($result, $campaign);
+        return $this->transformGraphResponse($result);
     }
 
     /**
@@ -831,11 +830,10 @@ class StoryEngineService {
             $campaignId,
             $edgeId,
             $campaign['graph'],
-            $campaign,
             $interactionContext
         );
 
-        return $this->transformGraphResponse($result, $campaign);
+        return $this->transformGraphResponse($result);
     }
 
     /**
@@ -1733,7 +1731,6 @@ class StoryEngineService {
                     $scene['npc_dialog'],
                     $npcMeta,
                     $scene,
-                    $campaign,
                     $characterClass,
                     $lastChoiceId,
                     $userId
@@ -1885,7 +1882,7 @@ class StoryEngineService {
         $style = $campaign['narrator_style'] ?? 'neutral und informativ';
 
         // Role-based prompt fragment (NARR-04, NARR-05)
-        $roleFragment = $this->buildRolePromptFragment($campaign, $scene, $characterClass);
+        $roleFragment = $this->buildRolePromptFragment($campaign);
 
         $systemPrompt = "Du bist ein Game Master fuer ein IT-Lern-RPG. Erzaehlstil: {$style}. "
             . "Erzaehle die Szene basierend auf: {$scene['title']}. "
@@ -1972,7 +1969,7 @@ class StoryEngineService {
         $historyStr = implode('; ', $choicesSummary) ?: 'keine';
 
         // Role-based prompt fragment (NARR-04, NARR-05)
-        $roleFragment = $this->buildRolePromptFragment($campaign, $scene, $characterClass);
+        $roleFragment = $this->buildRolePromptFragment($campaign);
         $roleHint = '';
         $geminiRole = $campaign['gemini_role'] ?? null;
         if ($geminiRole === 'attacker') {
@@ -2070,7 +2067,6 @@ class StoryEngineService {
      * @param array  $npcDialog      npc_dialog from scene
      * @param array  $npcMeta        NPC definition from campaign['npcs']
      * @param array  $scene          Scene array
-     * @param array  $campaign       Full campaign array
      * @param string $characterClass Player's character class
      * @param string $lastChoiceId   The last choice taken by the player (context for NPC reaction)
      * @param string $userId         NC user ID
@@ -2080,7 +2076,6 @@ class StoryEngineService {
         array  $npcDialog,
         array  $npcMeta,
         array  $scene,
-        array  $campaign,
         string $characterClass,
         string $lastChoiceId,
         string $userId
@@ -2203,7 +2198,7 @@ class StoryEngineService {
         $nextScenesStr   = implode(', ', $validNextScenes);
 
         // Role-based prompt fragment for freetext evaluation (NARR-04, NARR-05)
-        $roleFragment = $this->buildRolePromptFragment($campaign, $scene, $progress->getCharacterClass());
+        $roleFragment = $this->buildRolePromptFragment($campaign);
         $roleEvalHint = '';
         $geminiRole = $campaign['gemini_role'] ?? null;
         if ($geminiRole === 'attacker') {
@@ -2345,7 +2340,7 @@ class StoryEngineService {
      *
      * @return string Role prompt addition (empty string if no role)
      */
-    private function buildRolePromptFragment(array $campaign, array $scene, string $characterClass): string {
+    private function buildRolePromptFragment(array $campaign): string {
         $role = $campaign['gemini_role'] ?? null;
 
         switch ($role) {

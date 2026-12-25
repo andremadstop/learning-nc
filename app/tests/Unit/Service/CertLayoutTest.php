@@ -24,7 +24,6 @@ class CertLayoutTest extends TestCase {
     public function testStandardLayoutIsStoredAsNull(): void {
         $this->assertNull(CertLayout::encode(CertLayout::defaults()));
         $this->assertNull(CertLayout::snapshot(null));
-        $this->assertTrue(CertLayout::isDefault(CertLayout::defaults()));
         // Saving the form untouched (empty text, everything on) must not create a layout.
         $applied = CertLayout::apply([
             'intro' => '   ',

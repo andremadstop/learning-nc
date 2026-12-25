@@ -56,19 +56,11 @@ final class PassResult {
     public function isPassed(): bool { return $this->passed; }
     public function getScore(): ?int { return $this->score; }
     public function getThreshold(): int { return $this->threshold; }
-    public function isPoolsMastered(): bool { return $this->poolsMastered; }
-    public function getPassedAt(): ?int { return $this->passedAt; }
-    public function isApplicable(): bool { return $this->applicable; }
     public function getRequirement(): string { return $this->requirement; }
     /** @return list<array{pool_id: int, title: string|null, best_score: int|null, passed: bool}> */
     public function getPools(): array { return $this->pools; }
     /** @return array{verification_id: string, issued_at: int, expires_at: int|null, expired: bool, revoked: bool}|null */
     public function getCertificate(): ?array { return $this->certificate; }
-    public function getIssuanceError(): ?string { return $this->issuanceError; }
-    public function getRenewalOpenSince(): ?int { return $this->renewalOpenSince; }
-    public function getRenewalOpensAt(): ?int { return $this->renewalOpensAt; }
-    /** @return array{reason: string, since: int}|null */
-    public function getReopenedCycle(): ?array { return $this->reopenedCycle; }
 
     /** A current certificate exists: issued, not revoked, not expired. */
     public function isCertificateIssued(): bool {

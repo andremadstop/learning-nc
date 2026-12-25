@@ -53,7 +53,6 @@ class CourseOccSystemActorTest extends TestCase {
             'items_skipped' => 0, 'snapshot_id' => null,
         ];
         $svc = $this->createMock(CourseMergeService::class);
-        $svc->expects($this->never())->method('mergeCourse');
         $svc->expects($this->once())->method('mergeCourseAsSystem')->with(3, 4, true)->willReturn($report);
 
         $tester = new CommandTester(new MergeCourseCommand($svc));

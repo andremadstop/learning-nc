@@ -432,7 +432,6 @@ class RequiredDocumentServiceTest extends TestCase {
         $courseMapper = $this->createMock(CourseMapper::class);
         $courseMapper->expects($this->never())->method('findById');
         $pass = $this->createMock(PassCriteriaService::class);
-        $pass->expects($this->never())->method('confirmationCycleStart');
         $pass->expects($this->once())->method('confirmationCycleStarts')
             ->with($course, ['anna', 'ben'])
             ->willReturn(['anna' => 3000, 'ben' => 4500]);

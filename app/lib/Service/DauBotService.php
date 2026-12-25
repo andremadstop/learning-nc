@@ -272,11 +272,10 @@ class DauBotService {
      * Build a DAU-Bot hint payload for a node.
      *
      * @param array<string, mixed> $node
-     * @param array<string, mixed> $stateBag
      * @return array<string, mixed>
      */
-    public function buildSceneSuggestion(array $node, array $stateBag): array {
-        $template = $this->resolveTemplate($node, $stateBag);
+    public function buildSceneSuggestion(array $node): array {
+        $template = $this->resolveTemplate($node);
 
         return [
             'mistake_id' => $template['mistake_id'],
@@ -294,16 +293,15 @@ class DauBotService {
      * Build a bot-correction challenge for a node.
      *
      * @param array<string, mixed> $node
-     * @param array<string, mixed> $stateBag
      * @return array<string, mixed>
      */
-    public function buildBotCorrectionScenario(array $node, array $stateBag): array {
+    public function buildBotCorrectionScenario(array $node): array {
         $customScenario = $this->buildCustomCorrectionScenario($node);
         if ($customScenario !== null) {
             return $customScenario;
         }
 
-        $template = $this->resolveTemplate($node, $stateBag);
+        $template = $this->resolveTemplate($node);
         $nodeId = (string)($node['id'] ?? 'graph-node');
 
         return [
@@ -404,10 +402,9 @@ class DauBotService {
 
     /**
      * @param array<string, mixed> $node
-     * @param array<string, mixed> $stateBag
      * @return array<string, mixed>
      */
-    private function resolveTemplate(array $node, array $stateBag): array {
+    private function resolveTemplate(array $node): array {
         $catalogKey = $this->resolveCatalogKey($node);
         $templates = self::TEMPLATE_CATALOG[$catalogKey] ?? self::TEMPLATE_CATALOG['default'];
         $seed = (string)($node['id'] ?? 'graph-node') . '|' . $catalogKey;

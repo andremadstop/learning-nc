@@ -26,16 +26,6 @@ class QuestionMapper extends QBMapper {
            ->addOrderBy('id', 'ASC');
     }
 
-    public function findByPool(int $poolId, string $userId): array {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-           ->from($this->getTableName())
-           ->where($qb->expr()->eq('pool_id', $qb->createNamedParameter($poolId, IQueryBuilder::PARAM_INT)))
-           ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
-        $this->applyBookQuestionOrder($qb);
-        return $this->findEntities($qb);
-    }
-
     public function findByPoolId(int $poolId): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('*')
@@ -125,15 +115,6 @@ class QuestionMapper extends QBMapper {
         $row = $result->fetch();
         $result->closeCursor();
         return (int)($row['cnt'] ?? 0);
-    }
-
-    public function find(int $id, string $userId): Question {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-           ->from($this->getTableName())
-           ->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
-           ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
-        return $this->findEntity($qb);
     }
 
     public function findById(int $id): Question {

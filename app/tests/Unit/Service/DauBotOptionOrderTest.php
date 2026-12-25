@@ -21,7 +21,7 @@ final class DauBotOptionOrderTest extends TestCase {
         $total = 0;
         foreach (self::SCENE_TYPES as $type) {
             for ($i = 0; $i < 20; $i++) {
-                $scenario = $service->buildBotCorrectionScenario(['id' => $type . '-node-' . $i, 'type' => $type], []);
+                $scenario = $service->buildBotCorrectionScenario(['id' => $type . '-node-' . $i, 'type' => $type]);
                 $total++;
                 $errorFirst += $scenario['error_options'][0]['id'] === $scenario['expected_error_id'] ? 1 : 0;
                 $fixFirst += $scenario['fix_options'][0]['id'] === $scenario['expected_fix_id'] ? 1 : 0;
@@ -39,8 +39,8 @@ final class DauBotOptionOrderTest extends TestCase {
         $service = new DauBotService();
         foreach (self::SCENE_TYPES as $type) {
             $node = ['id' => $type . '-resume', 'type' => $type];
-            $first = $service->buildBotCorrectionScenario($node, []);
-            $second = $service->buildBotCorrectionScenario($node, []);
+            $first = $service->buildBotCorrectionScenario($node);
+            $second = $service->buildBotCorrectionScenario($node);
 
             $this->assertSame($first['error_options'], $second['error_options']);
             $this->assertSame($first['fix_options'], $second['fix_options']);

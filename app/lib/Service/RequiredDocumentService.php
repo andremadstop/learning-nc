@@ -26,7 +26,7 @@ use OCP\IDBConnection;
  *
  * A confirmation counts when its newest row
  *   - is not older than validFrom(): the start of the current certification cycle (in a course
- *     with reconfirm_per_cycle, see PassCriteriaService::confirmationCycleStart(); in any course
+ *     with reconfirm_per_cycle, see PassCriteriaService::confirmationCycleStarts(); in any course
  *     after a revoke, from the new cycle the instructor opened, GitHub #84) and
  *     the instructor's last "Ask everyone to confirm again" (course_documents.confirm_after);
  *   - names the version of the file that is in the material folder now. A rename keeps the

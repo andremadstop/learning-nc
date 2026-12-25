@@ -33,19 +33,6 @@ final class ConfigDefaults {
     public const RECERT_GRACE_DAYS_DEFAULT = '14';
 
     /**
-     * Suggested cert validity in months for the admin UI (RECERT-02) — a FORM PREFILL, not a
-     * runtime fallback.
-     *
-     * ⚠ Post-impl review HIGH 4: IssuanceService::computeExpiry() deliberately has NO implicit
-     * months default. cert_validity_months = NULL means "unset" → the legacy cert_validity_days
-     * contract governs (0/NULL = no expiry). An automatic 12-month fallback would silently turn
-     * every legacy no-expiry course into an expiring one. Expiring validity is ALWAYS an
-     * explicit per-course (or per-assignment override) choice; this constant may only ever be
-     * used to prefill the months field in the course settings UI (164-07).
-     */
-    public const CERT_VALIDITY_MONTHS_DEFAULT = 12;
-
-    /**
      * Days-before-expiry thresholds at which reminder notifications are sent (RECERT-06).
      *
      * Reminder idempotency is backed by learning_recert_reminders UNIQUE(cert_id, threshold_days).

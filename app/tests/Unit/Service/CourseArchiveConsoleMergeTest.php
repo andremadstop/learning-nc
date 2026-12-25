@@ -129,11 +129,8 @@ final class CourseArchiveConsoleMergeTest extends TestCase {
 
         $archive = $this->createMock(CourseArchiveService::class);
         $archive->expects($this->never())->method('archiveCourse');
-        $archive->expects($this->once())->method('snapshotCourse')->with(1, 'teacher')->willReturn(9);
+        $archive->expects($this->once())->method('snapshotCourseFromConsole')->with(1, CourseArchiveService::SYSTEM_ACTOR)->willReturn(9);
         $archive->expects($this->never())->method('markArchived');
-
-        $roles = $this->createMock(RoleService::class);
-        $roles->method('isInstructor')->willReturn(true);
 
         $db = $this->createMock(IDBConnection::class);
         $db->expects($this->once())->method('beginTransaction');
@@ -146,13 +143,12 @@ final class CourseArchiveConsoleMergeTest extends TestCase {
             $pools,
             $this->createMock(PoolMapper::class),
             $archive,
-            $roles,
             $db,
             $this->createMock(LoggerInterface::class)
         );
 
         try {
-            $service->mergeCourse(1, 2, 'teacher');
+            $service->mergeCourseAsSystem(1, 2);
             $this->fail('the merge must fail');
         } catch (\RuntimeException $e) {
             $this->assertSame('unique violation', $e->getMessage());
@@ -174,15 +170,13 @@ final class CourseArchiveConsoleMergeTest extends TestCase {
 
         $calls = [];
         $archive = $this->createMock(CourseArchiveService::class);
-        $archive->method('snapshotCourse')->willReturnCallback(function () use (&$calls) {
+        $archive->method('snapshotCourseFromConsole')->with(1, CourseArchiveService::SYSTEM_ACTOR)->willReturnCallback(function () use (&$calls) {
             $calls[] = 'snapshot';
             return 9;
         });
         $archive->method('markArchived')->willReturnCallback(function () use (&$calls) {
             $calls[] = 'archived';
         });
-        $roles = $this->createMock(RoleService::class);
-        $roles->method('isInstructor')->willReturn(true);
         $db = $this->createMock(IDBConnection::class);
         $db->method('beginTransaction')->willReturnCallback(function () use (&$calls) {
             $calls[] = 'begin';
@@ -197,10 +191,9 @@ final class CourseArchiveConsoleMergeTest extends TestCase {
             $pools,
             $this->createMock(PoolMapper::class),
             $archive,
-            $roles,
             $db,
             $this->createMock(LoggerInterface::class)
-        ))->mergeCourse(1, 2, 'teacher');
+        ))->mergeCourseAsSystem(1, 2);
 
         $this->assertSame(['snapshot', 'begin', 'archived', 'commit'], $calls);
         $this->assertSame(9, $report['snapshot_id']);
@@ -233,8 +226,6 @@ final class CourseArchiveConsoleMergeTest extends TestCase {
         $archive->method('markArchived')->willReturnCallback(function () use (&$calls) {
             $calls[] = 'archived';
         });
-        $roles = $this->createMock(RoleService::class);
-        $roles->expects($this->never())->method('isInstructor');
         $db = $this->createMock(IDBConnection::class);
         $db->method('beginTransaction')->willReturnCallback(function () use (&$calls) {
             $calls[] = 'begin';
@@ -249,7 +240,6 @@ final class CourseArchiveConsoleMergeTest extends TestCase {
             $pools,
             $this->createMock(PoolMapper::class),
             $archive,
-            $roles,
             $db,
             $this->createMock(LoggerInterface::class)
         ))->mergeCourseAsSystem(1, 2);

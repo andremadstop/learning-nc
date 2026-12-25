@@ -98,14 +98,6 @@ class UserTelos extends Entity {
     }
 
     /**
-     * Encode array into telos_json.
-     * @param array<string, mixed> $data
-     */
-    public function setTelosData(array $data): void {
-        $this->setTelosJson(json_encode($data, JSON_UNESCAPED_UNICODE));
-    }
-
-    /**
      * @return string[]
      */
     public function getHelpOfferList(): array {

@@ -70,7 +70,7 @@ class FeedService {
 
         /** @var FeedItem $inserted */
         $inserted = $this->feedItemMapper->insert($item);
-        $this->publishActivity($courseId, $type, $title, $actorId, $meta ?? []);
+        $this->publishActivity($courseId, $type, $actorId, $meta ?? []);
         return $inserted;
     }
 
@@ -83,7 +83,7 @@ class FeedService {
      *
      * @param array<array-key, mixed> $meta
      */
-    private function publishActivity(int $courseId, string $type, string $title, ?string $actorId, array $meta): void {
+    private function publishActivity(int $courseId, string $type, ?string $actorId, array $meta): void {
         if ($type === 'pool_added') {
             $this->activityPublisher->toCourseMembers(ActivityPublisher::SUBJECT_FEED_POOL_ADDED, $courseId, $actorId, [
                 'pool_id' => (int)($meta['pool_id'] ?? 0),

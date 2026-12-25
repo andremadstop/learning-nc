@@ -7,7 +7,6 @@ use OCA\Learning\Db\Pool;
 use OCA\Learning\Db\PoolMapper;
 use OCA\Learning\Db\PoolShare;
 use OCA\Learning\Db\PoolShareMapper;
-use OCA\Learning\Service\BadgeService;
 use OCA\Learning\Service\ShareService;
 use OCP\ICacheFactory;
 use OCP\IUser;
@@ -53,7 +52,7 @@ class ShareServiceTest extends TestCase {
             }
         });
 
-        return new ShareService($shares, $pools, $users, $this->createMock(BadgeService::class), $cacheFactory);
+        return new ShareService($shares, $pools, $users, $cacheFactory);
     }
 
     public function testShareIsStoredUnderTheCanonicalUid(): void {

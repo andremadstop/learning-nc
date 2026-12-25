@@ -46,15 +46,6 @@ class SupportTicketMapper extends QBMapper {
         return $this->findEntities($qb);
     }
 
-    public function findRecent(int $limit = 100): array {
-        $qb = $this->db->getQueryBuilder();
-        $qb->select('*')
-            ->from($this->getTableName())
-            ->orderBy('updated_at', 'DESC')
-            ->setMaxResults($limit);
-        return $this->findEntities($qb);
-    }
-
     /**
      * GitHub #59: $archived = false lists the inbox (archived tickets left out), true only the archive.
      */
