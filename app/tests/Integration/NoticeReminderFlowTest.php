@@ -128,6 +128,28 @@ final class NoticeReminderFlowTest extends TestCase {
         $this->assertSame(['auto:0 delivered', 'auto:3 delivered'], $slots, 'both thresholds had passed: both claimed, one reminder');
     }
 
+    /** The whole deadline in fast motion, hour by hour as cron runs it, from the publication on. */
+    public function testFromThePublicationToTheDayAfterTheDueDate(): void {
+        $due = $this->learnerDue();
+        Server::get(IUserManager::class)->get(self::DISABLED)?->setEnabled(false);
+        $service = Server::get(NoticeReminderService::class);
+        $dueAt = (int)$due->getDueAt();
+        $timezone = new \DateTimeZone((string)$due->getTimezone());
+
+        $sent = [];
+        for ($now = (int)$due->getStartsAt(); $now < $dueAt + 3 * 86400; $now += 3600) {
+            if ($service->sendDue($now) > 0) {
+                $sent[] = (new \DateTimeImmutable('@' . $now))->setTimezone($timezone)->format('Y-m-d H');
+            }
+        }
+
+        $dueDay = (new \DateTimeImmutable('@' . $dueAt))->setTimezone($timezone);
+        $this->assertSame([
+            $dueDay->modify('-3 days')->format('Y-m-d') . ' 09',
+            $dueDay->format('Y-m-d') . ' 09',
+        ], $sent, 'three days before and on the due day, in the hour after 09:00, and never again');
+    }
+
     public function testTheManualReminderIgnoresTheOptOutAndHasACooldown(): void {
         Server::get(IConfig::class)->setUserValue(self::LEARNER, 'learning', 'notifications_enabled', 'no');
         Server::get(IUserManager::class)->get(self::DISABLED)?->setEnabled(false);
