@@ -713,7 +713,6 @@ export default {
 			characters: buildAdventureCharacters(),
 			selectedCampaign: null,
 			selectedCharacter: null,
-			forceNewCampaign: false,
 			// The saved solo state may be replaced: confirmed with "Neu beginnen" or played to the end
 			replaceConfirmed: false,
 			resuming: false,
@@ -731,7 +730,6 @@ export default {
 			currentSkillCheck: null,
 			currentSkillQuestion: null,
 			skillCheckQuestions: [],
-			skillChecksPassedThisRound: 0,
 			skillAnswersBatch: [],
 			skillCheckIndex: 0,
 			skillCheckTotal: 0,
@@ -1568,8 +1566,6 @@ export default {
 			this.selectedAnswer = null
 			this.skillCheckIndex = 0
 			this.skillCheckTotal = choice.skill_check?.question_count || 1
-			// Reset per-check pass counter (not session-wide)
-			this.skillChecksPassedThisRound = 0
 			// A new check never carries answers of an aborted one: the server refuses questions the
 			// scene did not offer and duplicates, so leftovers would fail every later check.
 			this.skillAnswersBatch = []
@@ -1672,7 +1668,6 @@ export default {
 			const passed = !!skillResult?.correct
 			const correctCount = Number(skillResult?.correct_count) || 0
 			this.sessionStats.skillChecksPassed += correctCount
-			this.skillChecksPassedThisRound = correctCount
 			this.lastAnswerCorrect = passed
 			this.skillResultShown = true
 			this.skillCheckNpcState = passed ? 'celebrate' : 'alert'
@@ -2031,15 +2026,6 @@ export default {
 			this.applyGraphResponse(pendingResponse, { computeDeltas: false })
 		},
 
-		/**
-		 * Retry the current simulator challenge by changing nodeId key.
-		 */
-		retrySimulator() {
-			if (this.currentGraphNode) {
-				this.currentGraphNode = { ...this.currentGraphNode, _retryKey: Date.now() }
-			}
-		},
-
 		// ===== EPILOG =====
 
 		showEpilog(outcome) {
@@ -2056,7 +2042,6 @@ export default {
 
 		restartCampaign() {
 			this.sessionStats = { scenesCompleted: 0, skillChecksPassed: 0, skillChecksTotal: 0, xpEarned: 0 }
-			this.forceNewCampaign = true
 			// Played again after the solo epilogue; a coop session says nothing about the solo state
 			this.replaceConfirmed = !this.coopMode
 			this.resetGraphUiState()
@@ -2612,17 +2597,8 @@ export default {
 			return 'idle'
 		},
 
-		npcPortrait(speaker) {
-			return (NPC_PORTRAITS[speaker] || { portrait: '👤' }).portrait
-		},
-
 		npcName(speaker) {
 			return (NPC_PORTRAITS[speaker] || { name: speaker }).name
-		},
-
-		characterPortrait(charId) {
-			const char = this.characters.find(c => c.id === charId)
-			return char ? char.portrait : '👤'
 		},
 
 		clearTimers() {
@@ -3089,64 +3065,6 @@ export default {
   text-decoration: underline;
 }
 
-/* ===== NPC DIALOG ===== */
-.ab-npc-dialog {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-}
-
-.ab-npc-portrait {
-  font-size: 2.5rem;
-  line-height: 1;
-  flex-shrink: 0;
-  background: var(--lnc-panel);
-  border: 1px solid var(--lnc-border);
-  border-radius: 50%;
-  width: 56px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.ab-speech-bubble {
-  background: var(--lnc-panel);
-  border: 1px solid var(--lnc-border);
-  border-radius: var(--lnc-radius-sm);
-  padding: 12px 16px;
-  flex: 1;
-  position: relative;
-}
-.ab-speech-bubble::before {
-  content: '';
-  position: absolute;
-  left: -8px;
-  top: 18px;
-  width: 0;
-  height: 0;
-  border-top: 6px solid transparent;
-  border-bottom: 6px solid transparent;
-  border-right: 8px solid var(--lnc-border);
-}
-
-.ab-npc-name {
-  display: block;
-  font-size: 0.75rem;
-  color: var(--lnc-cyan);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 4px;
-}
-
-.ab-npc-text {
-  margin: 0;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  color: var(--lnc-text);
-}
-
 /* ===== CHOICES ===== */
 .ab-choices {
   margin-top: 8px;
@@ -3452,108 +3370,6 @@ export default {
   gap: 10px;
   flex-wrap: wrap;
   justify-content: center;
-}
-
-/* ===== COOP LOBBY ===== */
-.ab-lobby-code-box {
-  background: var(--lnc-panel);
-  border: 1px solid var(--lnc-border);
-  border-radius: var(--lnc-radius-sm);
-  padding: 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.ab-lobby-code-label {
-  font-size: 0.8rem;
-  color: var(--lnc-text-secondary);
-}
-
-.ab-lobby-code {
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--lnc-cyan);
-  flex: 1;
-  text-align: center;
-}
-
-.ab-lobby-players {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.ab-lobby-player {
-  background: var(--lnc-panel);
-  border: 1px solid var(--lnc-border);
-  border-radius: var(--lnc-radius-sm);
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.ab-player-ready {
-  border-color: var(--lnc-green);
-}
-.ab-player-name { flex: 1; }
-.ab-player-char { font-size: 1.2rem; }
-.ab-player-status { color: var(--lnc-text-secondary); font-size: 0.9rem; }
-
-.ab-lobby-actions {
-  display: flex;
-  gap: 10px;
-}
-
-/* ===== COOP VOTING OVERLAY ===== */
-.ab-coop-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 500;
-}
-
-.ab-coop-dialog {
-  background: var(--lnc-panel);
-  border: 1px solid var(--lnc-border);
-  border-radius: 12px;
-  padding: 28px;
-  max-width: 360px;
-  width: 90%;
-  text-align: center;
-}
-.ab-coop-dialog h3 {
-  margin: 0 0 8px;
-}
-.ab-coop-dialog p {
-  color: var(--lnc-text-secondary);
-  font-size: 0.9rem;
-  margin: 0 0 16px;
-}
-
-.ab-coop-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.ab-coop-vote-row {
-  display: flex;
-  justify-content: space-between;
-  background: var(--lnc-bg);
-  border-radius: var(--lnc-radius-sm);
-  padding: 8px 12px;
-  font-size: 0.85rem;
-}
-.ab-coop-vote-count {
-  color: var(--lnc-cyan);
-  font-weight: 600;
 }
 
 /* ===== ABORT DIALOG ===== */

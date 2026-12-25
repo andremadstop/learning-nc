@@ -116,8 +116,7 @@
 }
 
 /* Glass panels */
-[data-lnc-skin="paper-circuits"] .ab-scene-inner,
-[data-lnc-skin="paper-circuits"] .ab-npc-dialog {
+[data-lnc-skin="paper-circuits"] .ab-scene-inner {
   background: var(--lnc-panel);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -127,8 +126,7 @@
 }
 
 /* Narrative typography */
-[data-lnc-skin="paper-circuits"] .ab-narrative-text,
-[data-lnc-skin="paper-circuits"] .ab-npc-text {
+[data-lnc-skin="paper-circuits"] .ab-narrative-text {
   font-family: var(--lnc-font-narrative);
   font-size: 1.05rem;
   line-height: 1.7;

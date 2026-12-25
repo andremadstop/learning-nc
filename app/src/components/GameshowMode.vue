@@ -564,7 +564,6 @@ export default {
       recentlyEliminatedPlayers: [],
       finishedCelebrated: false,
       history: [],
-      historyLoading: false,
       consecutivePollErrors: 0,
       disconnectDetected: false,
 
@@ -1311,14 +1310,11 @@ export default {
     },
 
     async fetchHistory() {
-      this.historyLoading = true;
       try {
         const r = await axios.get(generateUrl('/apps/learning/api/gameshow/history'));
         this.history = r.data || [];
       } catch (e) {
         this.history = [];
-      } finally {
-        this.historyLoading = false;
       }
     },
 

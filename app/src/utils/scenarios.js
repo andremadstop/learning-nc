@@ -524,5 +524,3 @@ export const SCENARIO_SPECS = [
 ]
 
 export const SCENARIOS = SCENARIO_SPECS.map(createScenario)
-
-export default SCENARIOS

@@ -154,7 +154,7 @@ export default {
     // marks it briefly and, where the pool may be edited, opens the editor. Then 'focus-done'.
     focusQuestionId: { type: Number, default: null }
   },
-  emits: ['back', 'focus-done'],
+  emits: ['focus-done'],
   data() {
     return { questions: [], loading: false, loadError: null, showDialog: false, showTranslationDialog: false, translationQuestion: null, showImportDialog: false, showAIGenerator: false, aiAvailable: false, editingQuestion: null, currentPage: 0, pageSize: 50, totalQuestions: 0, showDeleteConfirm: false, questionToDelete: null, searchTerm: '', searchResults: [], searchLoading: false, searchDone: false, searchTimer: null, savingQuestion: false, focusedId: null, focusTimer: null, exporting: false, exportNotice: '', a11y: useOptionalA11yStore() };
   },

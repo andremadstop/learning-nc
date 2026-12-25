@@ -221,196 +221,6 @@
         </div>
       </template>
 
-      <!-- ── Legacy telos-form (full form fallback) ────── -->
-      <template v-else-if="step.kind === 'telos-form'">
-        <p v-if="step.title" class="bubble-title">{{ step.title }}</p>
-        <p v-if="step.text" class="bubble-text">{{ step.text }}</p>
-
-        <div class="telos-form">
-          <div class="telos-grid">
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-role">{{ vt('Current role / background') }}</label>
-              <input
-                id="telos-role"
-                class="ticket-input"
-                type="text"
-                :value="telosForm.telos?.role || ''"
-                :placeholder="vt('e.g. career changer, trainee, admin')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.role', value: $event.target.value })">
-            </div>
-
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-experience">{{ vt('Experience level') }}</label>
-              <select
-                id="telos-experience"
-                class="ticket-select"
-                :value="telosForm.telos?.experience_level || 'beginner'"
-                @change="$emit('action', { type: 'update-telos-field', field: 'telos.experience_level', value: $event.target.value })">
-                <option value="beginner">{{ vt('Beginner') }}</option>
-                <option value="intermediate">{{ vt('Intermediate') }}</option>
-                <option value="advanced">{{ vt('Advanced') }}</option>
-              </select>
-            </div>
-
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-target-cert">{{ vt('Target certification') }}</label>
-              <input
-                id="telos-target-cert"
-                class="ticket-input"
-                type="text"
-                :value="telosForm.telos?.target_cert || ''"
-                :placeholder="vt('z. B. CCNA, AWS Cloud Practitioner')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.target_cert', value: $event.target.value })">
-            </div>
-
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-target-date">{{ vt('Target date') }}</label>
-              <input
-                id="telos-target-date"
-                class="ticket-input"
-                type="date"
-                :value="telosForm.telos?.target_date || ''"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.target_date', value: $event.target.value })">
-            </div>
-
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-hours">{{ vt('Hours per week') }}</label>
-              <input
-                id="telos-hours"
-                class="ticket-input"
-                type="number"
-                min="0"
-                step="0.5"
-                :value="telosForm.telos?.hours_per_week || ''"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.hours_per_week', value: $event.target.value })">
-            </div>
-
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-learning-style">{{ vt('Learning style') }}</label>
-              <select
-                id="telos-learning-style"
-                class="ticket-select"
-                :value="telosForm.telos?.learning_style || 'solo'"
-                @change="$emit('action', { type: 'update-telos-field', field: 'telos.learning_style', value: $event.target.value })">
-                <option value="solo">{{ vt('Solo') }}</option>
-                <option value="group">{{ vt('Group') }}</option>
-                <option value="mixed">{{ vt('Mixed') }}</option>
-              </select>
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-strengths">{{ vt('Strengths') }}</label>
-              <textarea
-                id="telos-strengths"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.telos?.strengths || ''"
-                :placeholder="vt('Comma-separated topics you already know well')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.strengths', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-weaknesses">{{ vt('Weaknesses') }}</label>
-              <textarea
-                id="telos-weaknesses"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.telos?.weaknesses || ''"
-                :placeholder="vt('Comma-separated topics you still struggle with')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.weaknesses', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-motivation">{{ vt('Motivation') }}</label>
-              <textarea
-                id="telos-motivation"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.telos?.motivation || ''"
-                :placeholder="vt('Why are you learning this right now?')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.motivation', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-notes">{{ vt('Notes') }}</label>
-              <textarea
-                id="telos-notes"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.telos?.notes || ''"
-                :placeholder="vt('Anything else that matters for your learning plan')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'telos.notes', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-bio">{{ vt('Short bio') }}</label>
-              <textarea
-                id="telos-bio"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.bio || ''"
-                :placeholder="vt('Optional short introduction for peers and instructors')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'bio', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-help-offer">{{ vt('I can help with...') }}</label>
-              <textarea
-                id="telos-help-offer"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.help_offer || ''"
-                :placeholder="vt('Comma-separated topics you can explain to others')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'help_offer', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field telos-field--full">
-              <label class="ticket-label" for="telos-help-wanted">{{ vt('I need help with...') }}</label>
-              <textarea
-                id="telos-help-wanted"
-                class="ticket-textarea"
-                rows="2"
-                :value="telosForm.help_wanted || ''"
-                :placeholder="vt('Comma-separated topics you want support with')"
-                @input="$emit('action', { type: 'update-telos-field', field: 'help_wanted', value: $event.target.value })" />
-            </div>
-
-            <div class="telos-field">
-              <label class="ticket-label" for="telos-visibility">{{ vt('Visibility') }}</label>
-              <select
-                id="telos-visibility"
-                class="ticket-select"
-                :value="telosForm.visibility || 'private'"
-                @change="$emit('action', { type: 'update-telos-field', field: 'visibility', value: $event.target.value })">
-                <option value="private">{{ vt('Private') }}</option>
-                <option value="course">{{ vt('Course') }}</option>
-                <option value="public">{{ vt('Public') }}</option>
-              </select>
-            </div>
-          </div>
-
-          <p v-if="telosError" class="ticket-error">{{ telosError }}</p>
-          <p v-if="telosSaved" class="ticket-success">{{ vt('Learning profile saved.') }}</p>
-        </div>
-
-        <div class="bubble-actions stacked">
-          <NcButton
-            variant="primary"
-            size="small"
-            :disabled="telosSaving"
-            @click="$emit('action', { type: 'submit-telos-form' })">
-            {{ telosSaving ? vt('Saving...') : vt('Save learning profile') }}
-          </NcButton>
-          <NcButton
-            variant="secondary"
-            size="small"
-            :disabled="telosSaving"
-            @click="$emit('action', { type: 'postpone-telos-onboarding' })">
-            {{ vt('Later') }}
-          </NcButton>
-        </div>
-      </template>
-
       <!-- ── AI-first layout (aiEnabled=true) ──────────────────── -->
       <template v-else-if="aiEnabled">
         <div v-if="step.showIntroInline && (step.title || step.text)" class="chat-step-intro">
@@ -957,10 +767,6 @@ export default {
       type: String,
       default: '',
     },
-    telosSaved: {
-      type: Boolean,
-      default: false,
-    },
     ttsEnabled: {
       type: Boolean,
       default: false,
@@ -1290,36 +1096,15 @@ export default {
 
 .ticket-form,
 .ticket-list,
-.invite-list,
-.telos-form {
+.invite-list {
   display: grid;
   gap: 8px;
   margin-bottom: 12px;
 }
 
-.telos-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
 .telos-field {
   display: grid;
   gap: 4px;
-}
-
-.telos-field--full {
-  grid-column: 1 / -1;
-}
-
-@media (max-width: 520px) {
-  .telos-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .telos-field--full {
-    grid-column: auto;
-  }
 }
 
 /* Preset cards */

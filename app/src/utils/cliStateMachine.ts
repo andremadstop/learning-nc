@@ -17,14 +17,6 @@ export interface CliContext {
 	interface?: string
 }
 
-export interface PbqCliConfig {
-	domain?: CliDomain
-	host?: string
-	mode?: string
-	context?: CliContext
-	command_outputs?: Record<string, string>
-}
-
 interface StaticTransition {
 	toMode: string
 }

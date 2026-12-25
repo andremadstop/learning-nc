@@ -4,14 +4,10 @@ export const useCourseStore = defineStore('course', {
   state: () => ({
     currentCourseId: null,
     currentTab: null,
-    currentSubTab: null,
   }),
   actions: {
     setTab(tabId) {
       this.currentTab = tabId
-    },
-    setSubTab(subTabId) {
-      this.currentSubTab = subTabId
     },
     setCourse(courseId) {
       this.currentCourseId = courseId

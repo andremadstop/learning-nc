@@ -65,7 +65,6 @@
           :telos-form="telosForm"
           :telos-saving="telosSaving"
           :telos-error="telosError"
-          :telos-saved="telosSaved"
           :tts-enabled="ttsEnabled"
           :stt-enabled="sttEnabled"
           :voice-lang="voiceLang"
@@ -378,9 +377,6 @@ export default {
     panelTitle() {
       if (this.currentBubbleStep?.title) {
         return this.currentBubbleStep.title
-      }
-      if (this.currentBubbleStep?.kind === 'telos-form') {
-        return this.vt('Learning profile')
       }
       if (this.isHelpOpen) {
         return this.vt('Help & navigation')
@@ -773,14 +769,6 @@ export default {
         this.currentAnimation = 'talk'
       }
     },
-    openTelosForm() {
-      this.telosOnboardingActive = true
-      this.helpView = 'telos-form'
-      this.chatMessages = []
-      this.visible = true
-      this.isMinimized = false
-      this.currentAnimation = 'talk'
-    },
     updateTelosField(field, value) {
       if (!field) {
         return
@@ -1096,10 +1084,6 @@ export default {
         await this.submitTelosForm()
         return
       }
-      if (action?.type === 'postpone-telos-onboarding') {
-        this.declineOnboarding()
-        return
-      }
       if (action?.type === 'start-journey') {
         this.startJourney()
         return
@@ -1122,10 +1106,6 @@ export default {
       }
       if (action?.type === 'journey-back') {
         this.journeyBack()
-        return
-      }
-      if (action?.type === 'open-telos-form') {
-        this.openTelosForm()
         return
       }
       // TRIG-02: Generate a weakness note for the current pool context
@@ -1396,9 +1376,6 @@ export default {
       if (this.helpView === 'telos-journey') {
         return this.buildTelosJourneyStep()
       }
-      if (this.helpView === 'telos-form') {
-        return this.buildTelosFormStep()
-      }
       if (this.helpView === 'telos-complete') {
         return this.buildTelosCompleteStep()
       }
@@ -1482,13 +1459,6 @@ export default {
         renderActionsInline: true,
         disableSuggestions: true,
         actions,
-      }
-    },
-    buildTelosFormStep() {
-      return {
-        title: this.vt('Learning profile'),
-        text: this.vt('Fill in the most important learning goals and self-assessment fields. This helps VirtuProf and gives instructors only aggregated class-level insight.'),
-        kind: 'telos-form',
       }
     },
     formatTelosSummaryValue(value, fallback) {

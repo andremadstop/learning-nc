@@ -10,8 +10,8 @@
  * Vimeo SDK never has to look the video up via oEmbed.
  */
 
-export const YOUTUBE_API_URL = 'https://www.youtube.com/iframe_api'
-export const VIMEO_API_URL = 'https://player.vimeo.com/api/player.js'
+const YOUTUBE_API_URL = 'https://www.youtube.com/iframe_api'
+const VIMEO_API_URL = 'https://player.vimeo.com/api/player.js'
 
 // The YouTube API has no time event; its position is read this often while playing.
 const YOUTUBE_POLL_MS = 500
@@ -43,7 +43,7 @@ function withTimeout(promise, label) {
 /**
  * @return {Promise<object>} window.YT once the IFrame Player API is ready
  */
-export function loadYouTubeApi() {
+function loadYouTubeApi() {
 	if (window.YT && typeof window.YT.Player === 'function') {
 		return Promise.resolve(window.YT)
 	}
@@ -69,7 +69,7 @@ export function loadYouTubeApi() {
 /**
  * @return {Promise<object>} window.Vimeo once the Player SDK is loaded
  */
-export function loadVimeoApi() {
+function loadVimeoApi() {
 	if (window.Vimeo && typeof window.Vimeo.Player === 'function') {
 		return Promise.resolve(window.Vimeo)
 	}

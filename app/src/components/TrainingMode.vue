@@ -293,7 +293,6 @@ export default {
     courseId: { type: Number, default: null },
     totalQuestions: { type: Number, required: true },
     contentLanguage: { type: String, default: '' },
-    initialQuestionType: { type: String, default: null },
     // True when the viewer may add questions to this pool (instructor view, not read-only).
     canManage: { type: Boolean, default: false },
     // GitHub #46: the pool (with the course's filters) holds interactive simulations; only then
@@ -304,7 +303,7 @@ export default {
   data() {
     return {
       session: null, questions: [], currentIndex: 0, answered: false, submitting: false,
-      isCorrect: false, correctAnswerText: '', correctAnswerTexts: [], correctAnswerIds: [],
+      isCorrect: false, correctAnswerTexts: [], correctAnswerIds: [],
       pbqPoints: 0, pbqMaxPoints: 1,
       selectedAnswerId: null,
       selectedAnswerIds: [],
@@ -326,9 +325,8 @@ export default {
       summaryConsentRequired: false,
       explainPollTimer: null,
       questionLanguage: this.contentLanguage || '',
-      activeQuestionType: this.initialQuestionType || null,
+      activeQuestionType: null,
       // TRIG-02 / TRIG-04: wrong answer tracking + summary generation
-      wrongAnswersOnPool: 0,
       summaryGenerating: false,
       summaryPath: null,
       summaryError: null,
@@ -738,7 +736,6 @@ export default {
         this.rememberFeedback();
         // TRIG-02: Check if 5+ wrong answers on this pool → offer summary
         if (!this.isCorrect && response.data.wrong_answers_on_pool >= 5) {
-          this.wrongAnswersOnPool = response.data.wrong_answers_on_pool;
           this.emitVirtuProf('suggest-summary', { poolId: this.poolId });
         }
       } catch (error) { showError(t('learning', 'Failed to submit answer')); }
@@ -859,7 +856,6 @@ export default {
       this.summaryPath = null;
       this.summaryError = null;
       this.summaryGenerating = false;
-      this.wrongAnswersOnPool = 0;
       this.startTraining();
     },
     // TRIG-04: Manual "Zusammenfassung erstellen" — calls POST /api/notes/generate

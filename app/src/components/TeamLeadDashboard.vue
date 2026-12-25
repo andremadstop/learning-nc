@@ -129,7 +129,6 @@ export default {
 			scopes: [],
 			selectedScopeIndex: 0,
 			reportRows: [],
-			scopesLoading: false,
 			reportLoading: false,
 			reminderStates: {},
 			reminderError: null,
@@ -176,7 +175,6 @@ export default {
 		},
 
 		async fetchScopes() {
-			this.scopesLoading = true
 			try {
 				const url = generateUrl('/apps/learning/api/my-team-lead-scopes')
 				const response = await axios.get(url)
@@ -187,8 +185,6 @@ export default {
 			} catch (err) {
 				console.error('TeamLeadDashboard: failed to fetch scopes', err)
 				this.scopes = []
-			} finally {
-				this.scopesLoading = false
 			}
 		},
 

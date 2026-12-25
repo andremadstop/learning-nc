@@ -285,11 +285,6 @@
                   :mode="'elimination'"
                   @back="arenaSubMode = null"
                 />
-                <AbenteuerMode
-                  v-else-if="arenaSubMode === 'abenteuer'"
-                  :contentLanguage="contentLanguage"
-                  @back="arenaSubMode = null"
-                />
               </template>
 
               <AnalyticsDashboard
@@ -309,7 +304,6 @@
                 :readonly="poolPermission === 'read'"
                 :focusQuestionId="poolFocusQuestionId"
                 @focus-done="poolFocusQuestionId = null"
-                @back="leavePool"
               />
             </div>
           </template>

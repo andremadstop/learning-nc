@@ -20,9 +20,9 @@ import { addSegment, coveredFraction, shouldFlushHeartbeat } from './utils/video
 // The server drops a ping that arrives less than 5 s (integer server seconds) after the last
 // accepted one, without moving its baseline. The client only sends when it is sure the ping is
 // accepted, with a margin for latency; anything newer stays pending for the next ping.
-export const MIN_ACCEPTED_PING_GAP_MS = 6000
+const MIN_ACCEPTED_PING_GAP_MS = 6000
 // Upper bound for the pending chunks drained before asking the server to complete.
-export const MAX_DRAIN_PINGS = 20
+const MAX_DRAIN_PINGS = 20
 
 export default {
 	data() {

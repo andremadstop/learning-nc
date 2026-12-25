@@ -61,15 +61,6 @@
 				<dd class="training-privacy__emphasis">{{ t('learning', 'Wiedergabemuster (welche Sekunden, wie oft) werden NICHT dauerhaft gespeichert.') }}</dd>
 			</div>
 		</dl>
-
-		<div v-if="showAcknowledge" class="training-privacy__actions">
-			<button
-				type="button"
-				class="training-privacy__ack"
-				@click="acknowledge">
-				{{ acknowledgeLabel || t('learning', 'Verstanden') }}
-			</button>
-		</div>
 	</section>
 </template>
 
@@ -129,15 +120,6 @@ export default {
 			type: Boolean,
 			default: false,
 		},
-		// When true, render a "Verstanden" button emitting `acknowledged`.
-		showAcknowledge: {
-			type: Boolean,
-			default: false,
-		},
-		acknowledgeLabel: {
-			type: String,
-			default: '',
-		},
 		// GitHub #86: the course records when a learner opens a required document
 		documentOpens: {
 			type: Boolean,
@@ -150,8 +132,6 @@ export default {
 			default: false,
 		},
 	},
-
-	emits: ['acknowledged'],
 
 	data() {
 		const seen = this.collapsible && readSeen(this.documentOpens, this.notice)
@@ -205,11 +185,6 @@ export default {
 		toggle() {
 			this.expanded = !this.expanded
 			this.markSeen()
-		},
-
-		acknowledge() {
-			this.markSeen()
-			this.$emit('acknowledged')
 		},
 	},
 }
@@ -296,32 +271,5 @@ export default {
 
 .training-privacy__emphasis {
 	font-weight: 600;
-}
-
-.training-privacy__actions {
-	margin-top: 4px;
-}
-
-.training-privacy__ack {
-	min-height: 44px;
-	padding: 0 18px;
-	border: 1px solid var(--color-border-dark);
-	border-radius: 8px;
-	background: var(--color-primary-element);
-	color: var(--color-primary-element-text);
-	font-weight: 600;
-	cursor: pointer;
-}
-
-/* GitHub #76: Nextcloud core gives every plain button a light primary background on :hover/:focus
-   at (0,2,1), which beats the scoped rule above (0,2,0): white text on light blue. */
-.training-privacy__ack:hover,
-.training-privacy__ack:focus {
-	background: var(--color-primary-element-hover);
-}
-
-.training-privacy__ack:focus-visible {
-	outline: 3px solid var(--color-primary-element);
-	outline-offset: 2px;
 }
 </style>

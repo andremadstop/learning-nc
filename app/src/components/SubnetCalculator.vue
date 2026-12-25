@@ -730,10 +730,6 @@ export default {
 			]
 		},
 
-		calculatorRows() {
-			return this.allCalculatorRows.filter((row, index) => this.visibleRows[ROW_KEYS[index]])
-		},
-
 		calculatorRowsWithKeys() {
 			if (!this.calculatorResult) return []
 			return this.allCalculatorRows
