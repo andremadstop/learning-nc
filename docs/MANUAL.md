@@ -1,6 +1,6 @@
 # Learning — User & Administrator Manual
 
-For **Learning 5.10.0** on Nextcloud 33–35.
+For **Learning 5.26.0** on Nextcloud 33–35.
 
 This manual walks through the complete workflow, in the order you will actually use it:
 
@@ -131,7 +131,7 @@ These settings apply to all users of Learning:
 - **Daily Challenge enabled** / **Gamification enabled** — switch off the game elements
   (XP, levels, badges, streaks) if they do not fit your company culture. Worth considering
   for mandatory compliance training.
-- **Assistant VirtuProf** — on by default. Off hides the assistant for everyone, also for
+- **VirtuProf assistant** — on by default. Off hides the assistant for everyone, also for
   people who switched it on themselves, and the server refuses its chat. With it go the AI
   chat (ExplainBot), "Explain via VirtuProf" after a wrong answer, direct duel challenges
   (duel codes still work) and reporting technical problems with their answers. Questions to
@@ -144,7 +144,13 @@ These settings apply to all users of Learning:
   courses and the AI consent untouched. The tour follows the role Learning knows for the
   person (learner, instructor, administrator); there is no role question in it.
 - **Max import file size (MB)** — raise this before importing large question sets.
-- **Audit-Trail — Liveness** and **Support tickets** — operational settings.
+- **Exam attempts per 24h (per user, pool and course)** and **Exam cooldown (minutes)** — the
+  retake rules for every course (default 5 attempts, 10 minutes). A course can add a limit of
+  its own per certification cycle ([3.10](#310-completion-and-certificate)).
+- **Certificate logos** and **Certificate backgrounds** — two libraries of PNG, JPEG or WebP
+  pictures that instructors choose from per course. SVG is refused. Three backgrounds ship with
+  the app. Issued certificates keep the picture they were issued with.
+- **Audit trail — liveness** and **Support tickets** — operational settings.
 - **Operator details (imprint and privacy notice)** — name, postal address and contact
   email, optionally a register entry and the person responsible for content. Shown on
   Learning's public imprint and privacy pages. Until name, address and email are entered,
@@ -697,7 +703,10 @@ automatically.
 > [2.3](#23-letting-teachers-create-courses-and-pools).
 
 A course carries a title, a description, and optionally an exam date used for the
-student countdown.
+student countdown. Under **Course profile** you choose a starting point: **Mandatory training
+with certificate** switches certification on and the game modes, Leitner and the simulators
+off. It is a preset; every switch can be changed later. **Notice** is a type of its own for
+documents to read and confirm ([4.1](#41-notices-documents-to-read-and-confirm)).
 
 The optional field **Enrol all current members of this group** takes a Nextcloud group ID.
 When you set or change it and save, everyone who is in that group right now is enrolled as a
@@ -707,11 +716,13 @@ by the sharing settings and have at most 1,000 members; otherwise the course is 
 
 ### 3.4 Attach pools to the course
 
-In the course, open the **Administration** tab.
+In the course, open **Learning space → Pools**, click **+ Add Pool** and tick the pools you
+created in 3.1. **Rules** on a pool sets how many questions its exam has in this course and how
+long it lasts.
 
-Attach the pools you created in 3.1. For each attached pool you decide whether it is
-**required**. In a course with certification, each required pool needs its own passed exam
-(see [3.10](#310-completion-and-certificate)); optional pools are practice material.
+Which pools are needed for the certificate is decided in one place only: **Required pools**
+under **Administration → Course rules → Certification**. Each required pool needs its own
+passed exam (see [3.10](#310-completion-and-certificate)); the others are practice material.
 
 This required/optional distinction is what turns a pile of questions into a defined
 training programme. Set it deliberately.
@@ -746,6 +757,14 @@ tutor (VirtuProf) can use it as course context; learners do not need it to read 
 The extracted text and the extraction status are shown to the course's instructors only.
 With AI off, the extraction controls are hidden. If the server lacks `pdftotext`, the page and
 the admin settings say so, and PDFs cannot be extracted (Markdown still can).
+
+**Required content.** Tick a document in the **Required** column and every learner has to confirm
+it with **Confirm I have read this**; required videos count once they were watched. Three
+switches below the list tighten this: **Exam only after all required content is completed**,
+**Confirm required documents again at every renewal** and **Confirm required documents only
+after opening them**. A confirmation belongs to the file version it was given for: after a change
+the learner is asked again. The guide
+[Annual mandatory training](guides/annual-mandatory-training.md) shows it step by step.
 
 ### 3.6 Enrol students
 
@@ -821,8 +840,9 @@ A student opens **Learning**, sees their course, and picks a mode.
 
 In **Exam mode** the student picks a pool and sees up to two cards:
 
-- **Exam** — up to 90 questions from the pool (all of them if the pool is smaller),
-  1.5 minutes per question, at most 120 minutes. In a course with certification enabled,
+- **Exam** — the number of questions and the time limit set in the pool's **Rules** or in the
+  course's **Exam scope (default for all pools)**. Without either: up to 90 questions from the
+  pool (all of them if the pool is smaller), 1.5 minutes per question, at most 120 minutes. In a course with certification enabled,
   it is judged by the course's **Minimum score (%)** and counts towards the certificate
   when the pool is one of the **Required pools** (or none are set). In a course without
   certification, the result is shown on the 720/900 scale.
@@ -898,7 +918,16 @@ Course → **Administration** tab → **Certification**.
   certificate from an earlier exam. The coverage list counts **Required pools passed by the
   current rule** the same way, so that number can drop while the certificate stays valid
 - **Required pools** — the pools in which a passed exam is needed
-- **Validity duration (days, 0 = no expiry)** — for recurring training
+- **Validity period (0 = unlimited)** — in years, months or days, for recurring training. Years
+  and months follow the calendar
+- **Exam attempts per pool and certification cycle** — empty means unlimited. When a learner has
+  used them up, the instructors are notified and can open a new cycle (below)
+- **Show learners the digital credential (JSON)** — on by default; off hides the
+  **Technical details** section on the learners' certificate
+
+**Certificate design**, further down in the course rules, sets logo, organisation name,
+background, introduction text, stamp and signature for this course, with a preview. Changes
+apply to certificates issued afterwards.
 
 **The pass rule.** With required pools, each of them needs its own exam at or above the
 **Minimum score (%)**, started from the **Exam** card in this course's exam mode; the best
@@ -908,10 +937,10 @@ The course's **Exam** learning mode must be on (3.7); the certificate settings w
 is off, because then nobody can be certified.
 
 Once enabled, a learner who meets the rule is issued a cryptographically signed (Ed25519)
-certificate **right after the exam**; the result screen says so and links to it. It can be
-printed as A4 and carries a QR code and a certificate ID. Learners find their certificate
-and what is still missing in **Participants → Completion & certificate**, which is always
-shown in a certifying course. **Instructors of a course (owner and co-instructors) never
+certificate **right after the exam**; the result screen says so and links to it. It carries a QR
+code and a certificate ID, and can be saved with **Download as PDF** or printed on A4 with
+**Print**. Learners find their certificate and what is still missing in the course's
+**Completion & certificate** tab, which is always shown in a certifying course. **Instructors of a course (owner and co-instructors) never
 receive a certificate in it**, also not through the student view. Under
 **Participants → Completion & certificate** you see who passed without receiving a
 certificate, and whether certificates can be signed at all.
@@ -937,7 +966,10 @@ verification checks, in order: signature → issuer key status → claim binding
 exposed on the verification page.
 
 Certificates can be revoked by the course's instructors; a revoked certificate verifies as
-withdrawn rather than valid.
+withdrawn rather than valid. To let the person earn a new one, use **Open a new certification
+cycle** in the course's member list. Earlier exams then stop counting, the attempts start again
+and required documents have to be confirmed again. For someone who has only used up
+their exam attempts, the same button starts the attempts again. Earlier exams, confirmations and certificates are kept as evidence.
 
 **A course with valid certificates cannot be deleted**, because nobody in the course could
 revoke them any more. The dialog says how many are valid and offers to archive the course.
@@ -956,28 +988,36 @@ The revocation is written to the audit trail like any other, with `occ` as the a
 
 For a manufacturing company this is likely the part you actually need.
 
-Learning can mark a course as **mandatory** for a set of people, track certificate expiry,
-and send recertification reminders automatically. Combined with **Validity duration** from
-3.10, this gives you the annual-safety-briefing loop:
+Learning tracks when certificates expire and sends the reminders on its own. Create the course
+with the profile **Mandatory training with certificate** and set a **Validity period** (3.10);
+that gives you the annual-safety-briefing loop:
 
-1. Employee completes the course, receives a certificate valid for e.g. 365 days
-2. Before expiry, an automated reminder goes out
-3. When the certificate has expired and the grace period (default 14 days) is over, a new
-   recertification period opens. The employee retakes the exams; only exams taken in this new
-   period count, and a new certificate is issued once they meet the pass mark
-4. Every issuance, revocation and completion is written to a tamper-proof audit trail
+1. The employee completes the course and receives a certificate valid for, say, one year
+2. 30 days before it expires the first reminder goes out, and with it the renewal opens. A
+   second reminder follows 7 days before the expiry
+3. The employee retakes the exam of every required pool; only exams from this window count. The
+   new certificate continues from the old expiry date, so renewing early costs no validity
+4. Someone who has not renewed 14 days after the expiry gets a new period: the next passed exam
+   issues a fresh certificate, valid from that day
+5. Every issuance, revocation and completion is written to a tamper-proof audit trail
 
-**Compliance reports** give an organisation-wide completion overview for audits — who has
-completed what, and what has expired.
+The reminder days and the grace period are app settings (`recert_reminder_thresholds`, default
+`30,7`, and `recert_grace_days`, default `14`). Everything here needs working Nextcloud
+background jobs.
+
+The **Compliance report** of a course lists every issued certificate. **Coverage: all enrolled
+learners** below it also shows who has none, with a filter by status and a CSV export.
+
+A complete walk-through with screenshots is in the guide
+[Annual mandatory training with certificates](guides/annual-mandatory-training.md).
 
 To keep copies for an audit, each row of the report in **Participants → Completion &
-certificate** has **View** (the learner's certificate; **Print** saves it as PDF) and
+certificate** has **View** (the learner's certificate, with **Download as PDF** and **Print**) and
 **Download (JSON)** (the learner's signed certificate file, Open Badges JSON-LD, which a
 verifier can check by machine). **Download all as JSON (ZIP)** packs the signed files of every
 certificate in the filtered list; expired ones carry `_expired` in the file name. The ZIP holds
-no PDFs: the PDF is the learner's own certificate page printed by the browser, and Learning
-has no second, server-side PDF renderer that could drift from it. For a PDF copy, use
-**View → Print** per certificate. Only instructors of the course (its creator and
+no PDFs: a PDF is made in the browser from the certificate on screen, one at a time, with
+**View → Download as PDF**. Only instructors of the course (its creator and
 co-instructors) get these copies, the same people who see the report, and each access is
 logged.
 
@@ -1026,6 +1066,8 @@ certificate and no game modes, and it cannot be turned into a normal course late
    latest version counts.
 6. **Report:** per person and document *on time*, *late* (with days late), *open*, *overdue*,
    and *left* for people no longer assigned (with the reason and what they had reached).
+   **Status** is a list of checkboxes, so you can tick several at once or hide, for example,
+   disabled accounts and everyone who confirmed on time.
    Someone assigned whose Nextcloud account is disabled stays assigned, but is counted apart
    ("with a disabled account") and listed last, because they cannot confirm now. This also
    applies to someone who had already confirmed; their row keeps the confirmation. Once the account
@@ -1206,14 +1248,11 @@ question you type in Ukrainian is stored and displayed as-is — no restriction 
 
 ### 7.2 A note on untranslated strings
 
-Until recently a number of interface strings were missing from the translation catalogue
-entirely. Those fell back to the German source text and appeared **in German in every
-language**, including English — the course materials tab, parts of the course
-administration tab and the answer-type selector in the question form were all affected.
-
-Those strings have now been added to the catalogue and translated into all seven languages.
-If you still find German text in a non-German interface, that is a bug worth reporting:
-name the screen and the text you see.
+A string that is missing from the translation catalogue falls back to the German source text
+and appears **in German in every language**. An automatic check keeps the catalogue complete.
+If you still find German text in a non-German interface, that is a bug worth reporting: name
+the screen and the text you see. The stories of the Adventure campaigns are the exception; they
+exist in German only.
 
 ### 7.3 How to add or fix a translation
 
@@ -1328,9 +1367,9 @@ rules (3.7). Instructors see modes that students do not.
 issuer key was never generated (`learning:cert:init-issuer`); certification is not enabled
 for the course; a *required* pool has no passed exam yet (each needs its own, see 3.10);
 the attempt was a practice exam or practice run, or was started outside this course; the
-course's **Exam** mode is off; the learner is an instructor of the course; or the learner's
-certificate expired and the recertification period has not opened yet (it opens after the
-grace period, and only exams taken from then on count, see section 4).
+course's **Exam** mode is off; the learner is an instructor of the course; the learner still has
+a valid certificate and the renewal has not opened yet (30 days before the expiry by default, see
+section 4); or their certificate was revoked and no new certification cycle was opened (3.10).
 
 **Documents do not appear in the course.** The folder is linked but not scanned — click
 **Scan folder** after uploading (3.5).
@@ -1338,7 +1377,7 @@ grace period, and only exams taken from then on count, see section 4).
 **AI features are invisible.** Expected, unless AI is enabled globally *and* the
 individual user has given consent (section 6).
 
-**The interface is partly German.** Known gap, see 7.2.
+**The interface is partly German.** Please report it, see 7.2.
 
 **Changes to PHP files have no effect.** PHP opcache — restart the web server after
 manual file changes.
@@ -1348,6 +1387,7 @@ manual file changes.
 ## Getting help
 
 - Issues and feature requests: <https://github.com/andremadstop/learning-nc/issues>
+- Annual mandatory training, step by step: [`docs/guides/annual-mandatory-training.md`](guides/annual-mandatory-training.md)
 - Question import workflow: [`docs/import-pool-workflow.md`](import-pool-workflow.md)
 
 The project is actively looking for pilot partners. Reports from a real deployment —

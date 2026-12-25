@@ -2,7 +2,7 @@
 
 This guide covers one setup: a small organisation where everyone studies the material on their own, takes an exam, and gets a certificate that is valid for one year. Each person renews when their own certificate is about to expire. The certificates are your audit evidence. There is no AI, no gamification and no spaced repetition (Leitner).
 
-It describes Learning 5.14.0. A few things are not in the app yet. They are marked **(coming)**. Unfamiliar terms are explained in the [glossary](#glossary) at the end. The screenshots come from a test instance with made-up people and an invented organisation, "Northwind Safety Ltd"; `scripts/screenshots/run.sh` in the repository takes them again.
+It describes Learning 5.26.0. Unfamiliar terms are explained in the [glossary](#glossary) at the end. The screenshots come from a test instance with made-up people and an invented organisation, "Northwind Safety Ltd"; `scripts/screenshots/run.sh` in the repository takes them again.
 
 You need two kinds of account:
 - a **Nextcloud administrator** for step 1;
@@ -33,7 +33,7 @@ Open **Administration settings → Learning**.
    ```
    When it worked, the page says "Signing key generated. Certificates are now active."
 2. **Gamification enabled:** switch it **off**, and do it **before you create the course**. A course created while gamification is off starts with Duel, Gameshow, League and Adventure switched off. Courses that already exist are not changed. With gamification off, learners see no XP, levels, streaks or badges, and the whole competition area (leaderboard, League, Arena, Adventure) is hidden for everyone, instructors included.
-3. **AI provider:** choose **Disabled**. This hides the AI chat (the "ExplainBot" tab), the "Knowledge" tab, the "Extract" buttons and "Generate questions". In the personal settings the voice and character options and the AI consent section are left out too; a consent someone gave earlier can still be revoked there.
+3. **AI provider:** choose **Disabled**. This hides the AI chat (the "ExplainBot" tab), the "Knowledge" tab, the "Extract" buttons and "Generate questions". In the personal settings the voice and character options and the AI consent section are left out too; a consent someone gave earlier can still be revoked there. If you don't want the animated helper at all, also switch off **VirtuProf assistant**; **Introduction on first start** is the switch for the tour on the first visit.
 4. **Daily Challenge enabled:** switch it off if you don't want it.
 5. **Instructors (groups and people):** if the person who runs the training is not a Nextcloud administrator, add that person, or a group they belong to. You can pick several groups and individual people. They can then create courses and question pools. Nextcloud administrators always count as instructors. If nothing is selected, the group `learning-instructors` applies. Leave **Allow course-based instructor fallback** switched off (the page recommends this).
 6. **Exam attempts per 24h (per user, pool and course)** (default 5) and **Exam cooldown (minutes)** (default 10): change these if you want a stricter or looser retake rule. Learners see these numbers.
@@ -47,7 +47,7 @@ Outside the Learning page:
 
 - **Organisation name and logo on the certificate.** The certificate shows an organisation name and a logo at the top, on screen, when printed and on the verification page. The name is, in this order: the course's **Organisation name on the certificate** (Certificate design), the legal name from the operator details (Administration → Learning), the name from Nextcloud's **Theming** settings. A switch **Show organisation name** hides the name next to the logo, for a logo that already spells it out; the signed certificate and the verification page keep the name. The logo is Theming's, unless the course picks one from the **certificate logos** an administrator uploaded under Administration → Learning (PNG, JPEG or WebP, no SVG). The name is written into the signed certificate when it is issued, and the logo is copied with the certificate (the library logo, or Theming's logo as it is at that moment), so later changes in the course, in the library or in Theming do not change existing certificates. Two exceptions show the current Theming logo instead: certificates issued before 5.14.0, and certificates issued while the Theming logo is an SVG without a PNG version (Learning keeps only PNG, JPEG and WebP; upload the Theming logo as PNG, or put a PNG of it into the library). The signed certificate file itself (Open Badges, for wallets) names the Theming logo by its web address, so a wallet shows the current Theming logo. Set name and logo before the first real certificate is issued.
 - **Background jobs (Cron) must run.** Expiry reminders, the renewal window and the closing of expired periods all run as Nextcloud background jobs. Check under **Administration settings → Basic settings** that background jobs use Cron and ran recently.
-- **E-mail.** Learning does not send e-mail itself. It sends Nextcloud notifications (the bell icon): "You were enrolled in the course …", "Certificate issued: …", and the expiry reminders. These reach people by e-mail only if Nextcloud is set up to send notification e-mails: an e-mail server under Basic settings, an e-mail address on each account, and e-mail reminders switched on in the Notifications settings.
+- **E-mail.** Learning has no mail server of its own. Enrolment, certificates (issued, expiring, expired, revoked) and reminders appear as notifications (the bell icon) and as Nextcloud activities, and Nextcloud sends those activities by e-mail. E-mail is on by default for these three; each person can change it under **Personal settings → Notifications**. It needs an e-mail server under Basic settings, an e-mail address on each account and Nextcloud's Activity app.
 - **How long evidence is kept.** By default, certificate and audit data are anonymised **3 years after the certificate's issue date**. After that, the certificate can no longer be verified. If your regulation asks for a longer period, change it before you go live, for example:
   ```
   occ config:app:set learning retention_years --value=<years your regulation requires>
@@ -88,6 +88,7 @@ Below the list, under **Required content**:
 | Switch | Recommended | What it does |
 |---|---|---|
 | **Exam only after all required content is completed** | on | Locks only the exam that counts for the certificate until every required document is confirmed (and every required video watched). Training and practice exams stay open. |
+| **Confirm required documents only after opening them** | on if you need it as evidence | "Confirm I have read this" stays disabled until the person has opened the current version. The last opening is stored while the switch is on. |
 | **Confirm required documents again at every renewal** | on for a yearly instruction | When the renewal window of a certificate opens (step 9), the required documents count as not confirmed again. Earlier confirmations stay in the audit log. |
 
 Two more things make a confirmation count no longer:
@@ -129,8 +130,9 @@ Go to **Administration → Course rules** and scroll to **Certification**.
 3. **Required pools**: tick every pool a person must pass. Each required pool needs its **own** passed exam at the pass mark. If you tick none, any passed exam in the course is enough.
 4. **Validity period (0 = unlimited)**: `1` and **Years** for a yearly training. You can also choose months or days. Months and years follow the calendar: a certificate issued on 16 March is valid until 16 March of the next year, and 29 February becomes 28 February. (A value in days, such as 365, drifts by one day in a leap year.)
 5. **Offer learners "Add to LinkedIn"**: leave it off for an internal training (the profile switches it off). It is saved as soon as you click it.
-6. Optional: **Exam scope (default for all pools)**, see below.
-7. Click **Save** in this section. Each section on this page has its own Save button.
+6. Optional: **Exam attempts per pool and certification cycle**. Empty means unlimited (the limit per 24 hours from step 1 still applies). When someone has used them up, you are notified and can open a new cycle for them (step 10).
+7. Optional: **Exam scope (default for all pools)**, see below.
+8. Click **Save** in this section. Each section on this page has its own Save button.
 
 ![The Certification section: Enable certification on, minimum score 75 %, two required pools ticked, validity 1 year, "Add to LinkedIn" off](../../screenshots/15-course-rules-certification.png)
 
@@ -147,6 +149,7 @@ The questions are drawn at random from the pool on every attempt, so each attemp
 - **Issuing organisation → Logo:** Nextcloud's logo (Theming), or one of the certificate logos an administrator uploaded (step 1).
 - **Organisation name on the certificate:** leave it empty to use the legal name from the operator details, or else the name of this Nextcloud. **Show organisation name** hides the name next to the logo, for a logo that already spells it out; the signed certificate and the verification page keep the name.
 - **Elements on the certificate:** switches for logo, result, minimum score, course elements and validity date. The QR code and the verification link are always printed.
+- **Background:** none, one of three built-in patterns or a picture an administrator uploaded, with its strength. The text always sits on a light area and stays readable.
 - An **Introduction text** with placeholders, and a **stamp and signature** as PNG files from your Nextcloud Files (at most 1 MB and 3000 × 3000 pixels), with the signer's name and position. A preview shows the result.
 
 Certificates already issued keep their design; changes apply to certificates issued after you save.
@@ -179,6 +182,7 @@ If you switch off **Exam** by mistake, the certification section warns you: "The
 Further down on the same page:
 - **Course rules — tools:** untick **Show simulator tools in this course**, then click **Save tools**. The simulators are IT practice tools (subnetting, DNS and so on) and are on in a new course.
 - **Exam date:** leave it empty. It only drives a countdown and does not open or close the exam. People take the exam whenever they are ready.
+- **Review after the exam:** what learners see after an exam that counts: everything, only which questions were wrong, or only the score. If you reuse the questions next year, one of the two stricter levels keeps the solutions closed. They still show in Training, so use separate pools if that matters.
 - **Practice exam:** optional. If you switch on **Offer a practice exam**, learners get a practice run that never counts.
 
 ---
@@ -213,7 +217,7 @@ A learner opens **Courses** and then your course. They see **Learning space**, *
    ![The exam screen inside the course: "This exam counts towards your certificate. Pass mark: 75%. No feedback until the end." and the Start Exam button with questions and time limit](img/mandatory-training-exam-start.png)
 
 4. After the exam, the result screen says **Passed** or **Not passed**. If the last required pool was just passed, it shows **Certificate issued** and **Open certificate**. If pools are still missing, it says "Pool passed — still required: …". Learners also see the retake rules (attempts per pool in this course in 24 hours, minimum gap between two attempts).
-5. **Completion & certificate:** shows Passed, the validity and when renewal opens, **View certificate**, and "What you need for the certificate" with every required pool and its best result. Click **View certificate**, then **Print**, to save it as a PDF (the print fills the page, A4 landscape by default).
+5. **Completion & certificate:** shows Passed, the validity and when renewal opens, **View certificate**, and "What you need for the certificate" with every required pool and its best result. Click **View certificate**, then **Download as PDF** to save it or **Print** for paper (A4 landscape by default).
 
    ![Completion & certificate after passing: Passed, Certificate issued, valid until 23 Dec 2027, renewal opens on 23 Nov 2027, View certificate](img/mandatory-training-completion.png)
 
@@ -252,22 +256,24 @@ occ config:app:set learning recert_reminder_thresholds --value=60,14
 
 Go to **Participants → Completion & certificate**. The **Compliance report** is there.
 
-![The compliance report with the filters and one issued certificate (View, Download (JSON), Revoke), and below it the coverage of all enrolled learners: Current, Never passed, required pools passed and required content confirmed](../../screenshots/18-compliance-coverage.png)
+![The compliance report with the filters and one issued certificate (View, Download (JSON), Revoke), and below it the coverage of all enrolled learners: Current, No certificate, required pools passed and required content confirmed](../../screenshots/18-compliance-coverage.png)
 
 - **The table** lists every issued certificate: Name, Passed on, Score (%), Valid until (with "Expired" where it applies), Verification ID.
   "The report shows issued certificates, not historical pass events."
 - **Filters:** **Passed from**, **Passed until**, **Expiring within (days)**, then **Apply filter**. For example, enter 60 in "Expiring within (days)" to see who must renew soon.
 - **Export CSV:** the list the table shows, with the filter applied. Column names and statuses are in the language of the person exporting, and the file is UTF-8 (with a byte-order mark, so spreadsheet programs show umlauts and accents correctly).
 - **Copies of the certificates:**
-  - **View** opens a person's certificate. Use **Print** there to file it as a PDF.
+  - **View** opens a person's certificate. Use **Download as PDF** there to file it.
   - **Download (JSON)** gives the signed, machine-verifiable certificate file (Open Badges).
   - **Download all as JSON (ZIP)** packs the certificates of the list currently shown.
 
   Every view and download is written to the audit log.
-- **Revoke** withdraws a certificate, after a confirmation. **This cannot be undone.** After that, its verification page shows "Certificate withdrawn".
+- **Revoke** withdraws a certificate, after a confirmation. **This cannot be undone.** After that, its verification page shows "Certificate withdrawn". If the person should earn a new one, click **Open a new certification cycle** next to their name under **Participants → Members**: earlier exams stop counting, the attempts start again and the required documents have to be confirmed again. The old records stay as evidence.
 - If someone passed but has no certificate (for example, the signing key is missing), a warning names them.
 
-**Coverage: all enrolled learners** is below the report. It lists everyone enrolled as a learner, also those who never passed, with their status (Current, Renewal open, Expired in grace period, Overdue, Never passed), the last certificate, valid until, the required pools passed and, if the course has required content, how many items they have confirmed for the current period. Filter by status; **Coverage of all learners as CSV** downloads the list shown.
+**Coverage: all enrolled learners** is below the report. It lists everyone enrolled as a learner, also those without a certificate, with their status (Current, Renewal open, Expired in grace period, Overdue, No certificate), the last certificate, valid until, the required pools passed and, if the course has required content, how many items they have confirmed for the current period. Filter by status; **Coverage of all learners as CSV** downloads the list shown. People whose Nextcloud account is disabled are listed last and marked; they are not in the figures and get no reminders.
+
+The course card on the **Courses** page shows the short version: **Valid certificate: 3 of 12**.
 
 **Checking a certificate.** Anyone can scan the QR code or open the verification link on the certificate. The public page shows the issuer, the address of the Nextcloud whose key signed the certificate ("Signed by"; the organisation name is set per course, the address is what the signature vouches for), the course, the course elements, the issue and expiry dates, and whether the certificate is valid, expired or withdrawn. For data protection, it does not show the holder's name. The verifier compares the Certificate ID on the document with the one on the page.
 
@@ -275,13 +281,13 @@ Go to **Participants → Completion & certificate**. The **Compliance report** i
 
 **For an external auditor.** The administrator creates a Nextcloud group named `learning-auditors`, which does not exist by default, and adds the auditor to it. To use another group, run `occ config:app:set learning auditor_group --value=<group id>`. Members of that group can open `/apps/learning/audit/export` on your Nextcloud. There they download a signed, tamper-evident event log (JSONL plus a .sig file) or open a printable report. The app has no menu link to this page, so send them the address.
 
-**Team leads.** The app has a **Team Lead Dashboard**: missing or overdue members, upcoming expirations and a **Send reminder** button for one group. It appears on the Courses page for people assigned as team lead. Assigning a team lead in the app is **(coming)**. Until then, use **Export CSV** and send the file to the team leads. Don't add a team lead to the course as **Instructor** to work around this. An Instructor can change the whole course and never gets a certificate in it, so a team lead who has to do the training themselves could not be certified.
+**Team leads.** The app has a **Team Lead Dashboard**: missing or overdue members, upcoming expirations and a **Send reminder** button for one group. It appears on the Courses page for people assigned as team lead. There is no way to assign a team lead in the app yet. Until there is, use **Export CSV** and send the file to the team leads. Don't add a team lead to the course as **Instructor** to work around this. An Instructor can change the whole course and never gets a certificate in it, so a team lead who has to do the training themselves could not be certified.
 
 ---
 
 ## Glossary
 
-Terms you will meet in the app that this setup does not need, as of 5.14.0.
+Terms you will meet in the app that this setup does not need, as of 5.26.0.
 
 **Pool** — A set of questions. A pool belongs to the person who created it, not to a course, and can be added to several courses. Each course decides for itself what a pool counts for (Required pools, pool rules). Opened from the top **Pools** menu, a pool is a practice area of its own, and an exam there never counts for a certificate.
 
