@@ -205,8 +205,7 @@ class PassCriteriaService {
      * current certification cycle. The later of the open renewal window (as in issuanceWindow())
      * and the assigned_at of the active period, whatever its status: an instructor's new cycle
      * (AssignmentService::reopenPeriod()) and a period the recertification job opened both start
-     * the count again. Without a certificate the count goes back no further than the retention period.
-     * null = no limit, every attempt counts.
+     * the count again. null = no cycle yet, every attempt counts.
      *
      * Read-only, never issues. Unlike issuanceWindow() it reads the period also for a learner
      * without any certificate: resetting the attempts of someone who never passed is what the
@@ -234,12 +233,6 @@ class PassCriteriaService {
         }
         if ($state !== null) {
             $starts[] = (int)$state['assigned_at'];
-        }
-        // No certificate known: exams from before the retention cutoff earn none (issuanceWindow()
-        // Branch A), so they use up no attempt either.
-        $cutoff = $certificate === null ? $this->retentionCutoff() : null;
-        if ($cutoff !== null) {
-            $starts[] = $cutoff;
         }
         return $starts === [] ? null : max($starts);
     }
@@ -689,7 +682,8 @@ class PassCriteriaService {
         // ever issued. An exam from before the cutoff may have earned such a certificate already
         // and does not earn a second one.
         if ($newestCertificate === null) {
-            $cutoff = $this->retentionCutoff();
+            $years = (int)$this->config->getAppValue('learning', 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT);
+            $cutoff = RetentionService::cutoffAt(time(), $years);
             // The period the system opened when a certificate ran out says so even without the
             // name on that certificate: exams from before it belong to the old one.
             $followUp = $this->assignmentService->followUpPeriodStart($courseId, $userId);
@@ -715,11 +709,6 @@ class PassCriteriaService {
             'since' => (int)($state['assigned_at'] ?? 0),
         ] : null;
         return ['may_issue' => true, 'completed_after' => (int)($state['assigned_at'] ?? 0), 'renewing' => null, 'reopened' => $reopened];
-    }
-
-    /** From when on retention keeps names; null: retention is switched off. */
-    private function retentionCutoff(): ?int {
-        return RetentionService::cutoffAt(time(), (int)$this->config->getAppValue('learning', 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT));
     }
 
     /**

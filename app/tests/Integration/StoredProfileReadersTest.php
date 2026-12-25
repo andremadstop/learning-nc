@@ -80,6 +80,7 @@ final class StoredProfileReadersTest extends TestCase {
             'role' => $qb->createNamedParameter('instructor'),
             'enrolled_at' => $qb->createNamedParameter(time()),
         ])->executeStatement();
+        Server::get(IUserManager::class)->get(self::TEACHER)?->updateLastLoginTimestamp();
         $extra = ['bio' => 'Nur für mich', 'help_offer' => ['Netzwerke'], 'help_wanted' => ['Linux']];
         $row = function (string $viewer): array {
             return array_column(Server::get(ClassbookService::class)->getClassbook($this->courseId, $viewer)['profiles'], null, 'user_id')[self::TEACHER];
@@ -89,10 +90,15 @@ final class StoredProfileReadersTest extends TestCase {
         $seen = $row(self::LEARNER);
         $this->assertSame('instructor', $seen['role'], 'still listed');
         $this->assertSame([null, [], [], null], [$seen['bio'], $seen['help_offer'], $seen['help_wanted'], $seen['superpower']]);
+        $this->assertFalse($seen['is_online']);
+        $this->assertArrayNotHasKey('level', $seen);
+        $this->assertArrayNotHasKey('xp', $seen);
         $this->assertSame('Nur für mich', $row(self::TEACHER)['bio'], 'the owner sees it');
 
         Server::get(TelosService::class)->saveTelos(self::TEACHER, self::GOALS, $extra + ['visibility' => 'course']);
-        $this->assertSame('Nur für mich', $row(self::LEARNER)['bio']);
+        $seen = $row(self::LEARNER);
+        $this->assertSame('Nur für mich', $seen['bio']);
+        $this->assertTrue($seen['is_online'], 'a shared profile keeps the rest');
     }
 
     public function testTheVcardCarriesTheBio(): void {

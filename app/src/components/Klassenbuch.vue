@@ -69,7 +69,7 @@
 							<strong>{{ profile.display_name }}</strong>
 							<span class="role-pill" :class="profile.role">{{ roleLabel(profile.role) }}</span>
 						</div>
-						<div v-if="gamificationEnabled" class="squad-level">
+						<div v-if="gamificationEnabled && profile.level" class="squad-level">
 							{{ t('learning', 'Level {level}', { level: profile.level || 1 }) }}
 						</div>
 					</div>
