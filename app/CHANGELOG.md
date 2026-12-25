@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [5.26.1] - 2026-12-25 — Skipped exam questions, readable profiles
+
 ### Fixed
 - **Exam: a skipped question comes back.** Once every question had been seen, skipping the last one or
   answering it submitted the exam at once, with the skipped questions unanswered. Now the exam goes

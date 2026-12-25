@@ -2,7 +2,7 @@
 
 This guide covers one setup: a small organisation where everyone studies the material on their own, takes an exam, and gets a certificate that is valid for one year. Each person renews when their own certificate is about to expire. The certificates are your audit evidence. There is no AI, no gamification and no spaced repetition (Leitner).
 
-It describes Learning 5.26.0. Unfamiliar terms are explained in the [glossary](#glossary) at the end. The screenshots come from a test instance with made-up people and an invented organisation, "Northwind Safety Ltd"; `scripts/screenshots/run.sh` in the repository takes them again.
+It describes Learning 5.26.1. Unfamiliar terms are explained in the [glossary](#glossary) at the end. The screenshots come from a test instance with made-up people and an invented organisation, "Northwind Safety Ltd"; `scripts/screenshots/run.sh` in the repository takes them again.
 
 You need two kinds of account:
 - a **Nextcloud administrator** for step 1;
@@ -287,7 +287,7 @@ The course card on the **Courses** page shows the short version: **Valid certifi
 
 ## Glossary
 
-Terms you will meet in the app that this setup does not need, as of 5.26.0.
+Terms you will meet in the app that this setup does not need, as of 5.26.1.
 
 **Pool** — A set of questions. A pool belongs to the person who created it, not to a course, and can be added to several courses. Each course decides for itself what a pool counts for (Required pools, pool rules). Opened from the top **Pools** menu, a pool is a practice area of its own, and an exam there never counts for a certificate.
 
