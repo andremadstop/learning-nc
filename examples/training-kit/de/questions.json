@@ -1,0 +1,515 @@
+{
+  "_meta": {
+    "source": "Learning training kit, CC BY 4.0, André Stiebitz",
+    "default_difficulty": "easy"
+  },
+  "pools": [
+    {
+      "name": "Datenschutz-Grundlagen",
+      "description": "Beispielpool aus dem Baukasten. Vor dem Einsatz an das eigene Unternehmen anpassen und fachlich prüfen lassen.",
+      "exam_key_prefix": "kit-privacy-de",
+      "questions": [
+        {
+          "original_number": 1,
+          "text": "Welche Angaben sind personenbezogene Daten?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "Personenbezogen ist alles, was sich auf einen bestimmten oder bestimmbaren Menschen bezieht, auch über einen Umweg wie eine Nummer (Art. 4 DSGVO).",
+          "answers": [
+            {
+              "text": "Eine dienstliche E-Mail-Adresse mit Vor- und Nachname",
+              "is_correct": true
+            },
+            {
+              "text": "Das Autokennzeichen einer Privatkundin",
+              "is_correct": true
+            },
+            {
+              "text": "Die Zahl aller Bestellungen im letzten Jahr",
+              "is_correct": false
+            },
+            {
+              "text": "Eine Personalnummer",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 2,
+          "text": "Für welche dieser Angaben gelten besonders strenge Regeln?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Gesundheitsdaten gehören zu den besonderen Kategorien (Art. 9 DSGVO), ebenso etwa Angaben zu Religion oder Gewerkschaftszugehörigkeit.",
+          "answers": [
+            {
+              "text": "Die Durchwahl einer Kollegin",
+              "is_correct": false
+            },
+            {
+              "text": "Die Lieferadresse eines Kunden",
+              "is_correct": false
+            },
+            {
+              "text": "Der Grund einer Krankmeldung",
+              "is_correct": true
+            },
+            {
+              "text": "Der Name einer Abteilung",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 3,
+          "text": "Eine Kollegin möchte Adressen aus Lieferaufträgen für einen Newsletter nutzen. Was ist richtig?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Daten werden für einen bestimmten Zweck erhoben und dürfen nicht einfach für einen anderen genutzt werden (Zweckbindung, Art. 5 DSGVO).",
+          "answers": [
+            {
+              "text": "Das geht, weil wir die Adressen ja schon im System gespeichert haben",
+              "is_correct": false
+            },
+            {
+              "text": "Erst mit [[DATENSCHUTZ-KONTAKT]] klären, ob das erlaubt ist",
+              "is_correct": true
+            },
+            {
+              "text": "Das geht, wenn der Newsletter kostenlos ist",
+              "is_correct": false
+            },
+            {
+              "text": "Das geht, solange höchstens 100 Adressen genutzt werden",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 4,
+          "text": "Für eine Veranstaltung vor Ort und online entsteht ein Anmeldeformular, die Bestätigung kommt per E-Mail. Welches Feld gehört in der Regel nicht hinein?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Es werden nur Daten abgefragt, die für den Zweck nötig sind (Datenminimierung, Art. 5 DSGVO).",
+          "answers": [
+            {
+              "text": "Name",
+              "is_correct": false
+            },
+            {
+              "text": "E-Mail-Adresse",
+              "is_correct": false
+            },
+            {
+              "text": "Teilnahme vor Ort oder online",
+              "is_correct": false
+            },
+            {
+              "text": "Geburtsdatum",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 5,
+          "text": "Du kannst im System die Akte deines Nachbarn öffnen. Wann darfst du das?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Ein technischer Zugang ist keine Erlaubnis. Entscheidend ist, ob du zuständig bist und die Daten für deine Aufgabe brauchst.",
+          "answers": [
+            {
+              "text": "Nur, wenn ich zuständig bin und es für die Aufgabe brauche",
+              "is_correct": true
+            },
+            {
+              "text": "Immer, denn ich habe ja die Berechtigung",
+              "is_correct": false
+            },
+            {
+              "text": "Wenn ich niemandem davon erzähle",
+              "is_correct": false
+            },
+            {
+              "text": "Wenn der Nachbar nichts dagegen hätte",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 6,
+          "text": "Du schreibst eine E-Mail an 40 Kundinnen und Kunden, die sich nicht kennen. Wohin gehören die Adressen?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "In „An“ und „Cc“ sehen alle die Adressen der anderen. Ohne Rechtsgrundlage dürfen wir sie nicht offenlegen.",
+          "answers": [
+            {
+              "text": "In das Feld „An“",
+              "is_correct": false
+            },
+            {
+              "text": "In das Feld „Cc“",
+              "is_correct": false
+            },
+            {
+              "text": "In das Feld „Bcc“",
+              "is_correct": true
+            },
+            {
+              "text": "In den Text der E-Mail",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 7,
+          "text": "Du hast eine Liste mit Kundendaten an die falsche Adresse geschickt. Was tust du zuerst?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Das Unternehmen muss eine meldepflichtige Panne unverzüglich bei der Aufsichtsbehörde melden, möglichst binnen 72 Stunden, nachdem sie bekannt wurde (Art. 33 DSGVO). Deshalb zählt jede Stunde, auch wenn der Fehler unangenehm ist.",
+          "answers": [
+            {
+              "text": "Abwarten, ob sich jemand beschwert",
+              "is_correct": false
+            },
+            {
+              "text": "Sofort [[DATENSCHUTZ-KONTAKT]] Bescheid geben",
+              "is_correct": true
+            },
+            {
+              "text": "Die gesendete E-Mail löschen und weiterarbeiten",
+              "is_correct": false
+            },
+            {
+              "text": "Es in der nächsten Teamrunde ansprechen",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 8,
+          "text": "Was davon ist eine Datenpanne, die du meldest?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "Eine Panne liegt vor, wenn personenbezogene Daten verloren gehen, verändert werden, in falsche Hände geraten oder nicht mehr verfügbar sind. Ob die Behörde informiert werden muss, entscheidest nicht du.",
+          "answers": [
+            {
+              "text": "Ein Diensthandy mit Kundenkontakten ist verschwunden",
+              "is_correct": true
+            },
+            {
+              "text": "Eine allgemeine Preisliste ohne Kundendaten liegt im Flur",
+              "is_correct": false
+            },
+            {
+              "text": "Eine Gehaltsabrechnung ging an die falsche Person",
+              "is_correct": true
+            },
+            {
+              "text": "Schadsoftware hat die Kundendatei verschlüsselt",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 9,
+          "text": "Ein Kunde möchte am Telefon wissen, welche Daten wir über ihn gespeichert haben. Was tust du?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Jeder hat ein Recht auf Auskunft, eine bestimmte Form ist nicht nötig (Art. 15 DSGVO). Die Antwort muss unverzüglich kommen, grundsätzlich spätestens nach einem Monat (Art. 12). Wer fragt, wird bei Zweifeln vorher geprüft.",
+          "answers": [
+            {
+              "text": "Ihm alles vorlesen, was im System steht",
+              "is_correct": false
+            },
+            {
+              "text": "Ihm sagen, dass er dafür zuerst das Formular auf unserer Webseite ausfüllen muss",
+              "is_correct": false
+            },
+            {
+              "text": "Ihm sagen, dass wir das nicht herausgeben",
+              "is_correct": false
+            },
+            {
+              "text": "Die Anfrage aufnehmen und sofort an [[DATENSCHUTZ-KONTAKT]] weitergeben",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 10,
+          "text": "Jemand ruft an, stellt sich als Partner einer Kollegin vor und braucht dringend ihre private Nummer. Was tust du?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Die Behauptung belegt weder, wer anruft, noch dass die Nummer herausgegeben werden darf. Druck und Eile sind außerdem ein typischer Trick.",
+          "answers": [
+            {
+              "text": "Eine Nachricht aufnehmen und sie der Kollegin weitergeben",
+              "is_correct": true
+            },
+            {
+              "text": "Die Nummer nennen, weil es dringend ist",
+              "is_correct": false
+            },
+            {
+              "text": "Die Nummer nennen, wenn er ihr Geburtsdatum weiß",
+              "is_correct": false
+            },
+            {
+              "text": "Die Nummer per E-Mail schicken",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 11,
+          "text": "Du gehst für fünf Minuten in die Küche. Was machst du mit deinem Rechner?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Eine Sperre mit erneuter Anmeldung verhindert, dass jemand mitliest oder in deinem Namen handelt.",
+          "answers": [
+            {
+              "text": "Den Bildschirm ausschalten",
+              "is_correct": false
+            },
+            {
+              "text": "Nichts, es sind nur fünf Minuten",
+              "is_correct": false
+            },
+            {
+              "text": "Den Bildschirm sperren",
+              "is_correct": true
+            },
+            {
+              "text": "Das Fenster verkleinern",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 12,
+          "text": "Eine Kollegin soll dich im Urlaub vertreten und bittet um dein Passwort. Was ist richtig?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Passwörter gibt man nie weiter. Sonst ist nicht mehr nachvollziehbar, wer was getan hat.",
+          "answers": [
+            {
+              "text": "Das Passwort auf einem Zettel hinterlegen",
+              "is_correct": false
+            },
+            {
+              "text": "Eine Vertretung oder Freigabe einrichten lassen",
+              "is_correct": true
+            },
+            {
+              "text": "Das Passwort geben und danach ändern",
+              "is_correct": false
+            },
+            {
+              "text": "Das Passwort nur mündlich weitergeben",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 13,
+          "text": "Woran erkennst du eine mögliche Phishing-Mail?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "Zeitdruck, abweichende Links und unerwartete Anhänge sind Warnzeichen. Dein Name allein sagt nichts aus, den kennen auch Angreifer.",
+          "answers": [
+            {
+              "text": "Sie setzt dich unter Zeitdruck",
+              "is_correct": true
+            },
+            {
+              "text": "Der Link führt zu einer anderen Adresse als angezeigt",
+              "is_correct": true
+            },
+            {
+              "text": "Sie enthält einen unerwarteten Anhang",
+              "is_correct": true
+            },
+            {
+              "text": "Sie spricht dich mit deinem Namen an",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 14,
+          "text": "Du willst eine Kundenbeschwerde von einem KI-Chatbot zusammenfassen lassen. Was gilt?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Je nach Werkzeug gehen deine Eingaben an einen fremden Anbieter. Freigegebene Werkzeuge: [[FREIGEGEBENE-KI-WERKZEUGE]].",
+          "answers": [
+            {
+              "text": "Das geht immer, die KI ist kein Mensch",
+              "is_correct": false
+            },
+            {
+              "text": "Das geht, wenn der Chatbot kostenlos ist",
+              "is_correct": false
+            },
+            {
+              "text": "Das geht, wenn ich den Chatverlauf danach vollständig wieder lösche",
+              "is_correct": false
+            },
+            {
+              "text": "Nur mit einem KI-Werkzeug, das bei uns dafür freigegeben ist",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 15,
+          "text": "Dein Team möchte ein kostenloses Online-Werkzeug nutzen und Kundendaten hochladen. Was kommt zuerst?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Verarbeitet ein Dienstleister Daten für uns, braucht es vorher eine Prüfung und in der Regel einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO).",
+          "answers": [
+            {
+              "text": "Das Werkzeug prüfen und freigeben lassen",
+              "is_correct": true
+            },
+            {
+              "text": "Mit wenigen Datensätzen anfangen",
+              "is_correct": false
+            },
+            {
+              "text": "Ein gemeinsames Konto für alle anlegen",
+              "is_correct": false
+            },
+            {
+              "text": "Die Nutzungsbedingungen akzeptieren",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 16,
+          "text": "Was gilt, wenn du zu Hause oder unterwegs arbeitest?",
+          "question_type": "multi",
+          "difficulty": "easy",
+          "explanation": "Außerhalb des Büros gelten dieselben Regeln. Private Postfächer liegen außerhalb unserer Kontrolle.",
+          "answers": [
+            {
+              "text": "Andere können nicht auf den Bildschirm sehen",
+              "is_correct": true
+            },
+            {
+              "text": "Vertrauliche Gespräche führe ich, wo niemand mithört",
+              "is_correct": true
+            },
+            {
+              "text": "Dateien schicke ich mir an meine private E-Mail-Adresse",
+              "is_correct": false
+            },
+            {
+              "text": "Papierunterlagen lasse ich nicht offen liegen",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 17,
+          "text": "Ein Ausdruck mit Namen und Adressen wird nicht mehr gebraucht. Wohin damit?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Papier mit personenbezogenen Daten muss so vernichtet werden, dass niemand es wieder lesen kann.",
+          "answers": [
+            {
+              "text": "In das Altpapier",
+              "is_correct": false
+            },
+            {
+              "text": "In den Aktenvernichter oder die Datenschutztonne",
+              "is_correct": true
+            },
+            {
+              "text": "Als Schmierpapier in die Ablage",
+              "is_correct": false
+            },
+            {
+              "text": "Zerrissen in den Papierkorb",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 18,
+          "text": "Eine Stelle ist besetzt. Es gibt keinen Streit, und niemand hat einer längeren Speicherung zugestimmt. Was passiert mit den Unterlagen der Abgelehnten?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Daten werden nur so lange gespeichert, wie sie nötig sind (Art. 5 DSGVO). Unsere Frist für Bewerbungen: [[LÖSCHFRIST-BEWERBUNGEN]]. Länger geht es nur mit einem eigenen Grund, etwa einer Einwilligung oder einem Rechtsstreit.",
+          "answers": [
+            {
+              "text": "Sie bleiben für spätere Stellen gespeichert",
+              "is_correct": false
+            },
+            {
+              "text": "Sie gehen an andere Firmen in der Region",
+              "is_correct": false
+            },
+            {
+              "text": "Sie werden nach Ablauf unserer Löschfrist gelöscht",
+              "is_correct": true
+            },
+            {
+              "text": "Jede Führungskraft entscheidet das selbst",
+              "is_correct": false
+            }
+          ]
+        },
+        {
+          "original_number": 19,
+          "text": "Du möchtest ein Foto vom Sommerfest auf die Firmenwebseite stellen, Kolleginnen und Kollegen sind gut zu erkennen. Was gilt?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Ein Foto mit erkennbaren Menschen ist personenbezogen. Eine Einwilligung ist freiwillig und kann widerrufen werden.",
+          "answers": [
+            {
+              "text": "Das geht, es war eine Firmenfeier",
+              "is_correct": false
+            },
+            {
+              "text": "Das geht, solange unter dem Foto keine Namen der Abgebildeten stehen",
+              "is_correct": false
+            },
+            {
+              "text": "Das geht, wenn die Führungskraft auch drauf ist",
+              "is_correct": false
+            },
+            {
+              "text": "Erst klären, ob alle Abgebildeten der Veröffentlichung im Netz zugestimmt haben",
+              "is_correct": true
+            }
+          ]
+        },
+        {
+          "original_number": 20,
+          "text": "Wer ist bei uns für den Datenschutz verantwortlich?",
+          "question_type": "single",
+          "difficulty": "easy",
+          "explanation": "Verantwortlich ist das Unternehmen (Art. 4 und 24 DSGVO). Damit es seine Pflichten erfüllen kann, müssen alle mitmachen. Fragen beantwortet [[DATENSCHUTZ-KONTAKT]].",
+          "answers": [
+            {
+              "text": "Das Unternehmen, und alle halten sich im Alltag an die Regeln",
+              "is_correct": true
+            },
+            {
+              "text": "Allein die Datenschutzbeauftragten, denn dafür sind sie ja benannt",
+              "is_correct": false
+            },
+            {
+              "text": "Allein die IT-Abteilung",
+              "is_correct": false
+            },
+            {
+              "text": "Allein die Kundinnen und Kunden",
+              "is_correct": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
