@@ -420,8 +420,15 @@ class ExamAttemptLimitService {
             }
             $recipients = array_values(array_unique(array_filter($recipients, static fn(string $r): bool => $r !== '' && $r !== $userId)));
             $objectId = self::objectId($courseId, $poolId, $userId, $since);
-            if ($this->config->getUserValue($userId, 'learning', self::markerKey($objectId), '') !== '') {
-                return; // told once for this pool and cycle, also if they dismissed it since
+            $toldAt = $this->config->getUserValue($userId, 'learning', self::markerKey($objectId), '');
+            if ($toldAt !== '') {
+                if ((int)$toldAt >= (int)$this->oldestCounted(null)) {
+                    return; // told once for this pool and cycle, also if they dismissed it since
+                }
+                // The attempts they were told about have aged out; these are new ones.
+                $old = $this->notificationManager->createNotification();
+                $old->setApp('learning')->setObject(self::NOTIFICATION_OBJECT, $objectId);
+                $this->notificationManager->markProcessed($old);
             }
             $poolTitle = $this->courseSummary->getPoolTitles([$poolId])[$poolId] ?? '';
             // The member row, never the uid (Notifier resolves the name): the row goes with the

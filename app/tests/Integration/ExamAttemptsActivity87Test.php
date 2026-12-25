@@ -201,6 +201,7 @@ final class ExamAttemptsActivity87Test extends TestCase {
 
     /** Exams past the retention period earn no certificate, so they block nobody either. */
     public function testAttemptsOlderThanTheRetentionPeriodDoNotCount(): void {
+        Server::get(IAppManager::class)->loadApp('activity');
         $service = Server::get(ExamAttemptLimitService::class);
         $course = Server::get(CourseMapper::class)->findById($this->courseId);
         $learner = [$this->uid('learner') => ['certificate' => null, 'state' => null]];
@@ -222,7 +223,19 @@ final class ExamAttemptsActivity87Test extends TestCase {
                 usleep(1100000);
             }
         }
-        $this->assertCount(1, $this->notifiedMarkers($this->uid('learner')));
+        $markers = $this->notifiedMarkers($this->uid('learner'));
+        $this->assertCount(1, $markers);
+        $told = fn (): int => count($this->rows('activity', 'affecteduser', [$this->uid('owner')]));
+        $this->assertSame(1, $told());
+
+        // Told more than a retention period ago, about attempts that no longer count: told again.
+        Server::get(IConfig::class)->setUserValue($this->uid('learner'), 'learning', $markers[0], (string)(strtotime('-3 years') - 86400));
+        try {
+            $service->assertCanStart($this->uid('learner'), $this->courseId, $this->poolId);
+            $this->fail('still used up');
+        } catch (ExamAttemptLimitException) {
+        }
+        $this->assertSame(2, $told());
     }
 
     private function insertFailedExam(int $at): void {

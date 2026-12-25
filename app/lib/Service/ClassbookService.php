@@ -105,14 +105,15 @@ class ClassbookService {
                 continue;
             }
 
-            // An instructor is always listed, but a private profile shows others only name and role.
-            $nameOnly = $uid !== $viewerId && $visibility === 'private';
-            if ($nameOnly) {
+            // An instructor is always listed, but others see nothing of a private profile, nor the
+            // figures from their learning. Kudos stay: members give them in the register.
+            $isPrivate = $uid !== $viewerId && $visibility === 'private';
+            if ($isPrivate) {
                 $telos = null;
             }
 
             $user = $this->userManager->get($uid);
-            $superpower = $this->resolveSuperpower($telos, $nameOnly ? null : $topPoolProgressMap[$uid] ?? null);
+            $superpower = $this->resolveSuperpower($telos, $isPrivate ? null : $topPoolProgressMap[$uid] ?? null);
 
             $profile = [
                 'user_id' => $uid,
@@ -126,11 +127,11 @@ class ClassbookService {
                 'superpower' => $superpower['label'],
                 'superpower_source' => $superpower['source'],
                 'visibility' => $visibility,
-                'is_online' => !$nameOnly && $this->isOnline($user, $statsMap[$uid]['last_activity_date'] ?? null),
-                'kudos_received_count' => $nameOnly ? 0 : (int)($kudosCounts[$uid] ?? 0),
+                'is_online' => !$isPrivate && $this->isOnline($user, $statsMap[$uid]['last_activity_date'] ?? null),
+                'kudos_received_count' => (int)($kudosCounts[$uid] ?? 0),
                 'is_self' => $uid === $viewerId,
             ];
-            if (!$gamificationEnabled || $nameOnly) {
+            if (!$gamificationEnabled || $isPrivate) {
                 unset($profile['level'], $profile['xp']);
             }
             $profiles[] = $profile;
