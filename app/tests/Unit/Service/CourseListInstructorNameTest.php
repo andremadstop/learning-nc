@@ -16,7 +16,6 @@ use OCA\Learning\Service\RoleService;
 use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
-use OCP\IGroupManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -64,7 +63,6 @@ class CourseListInstructorNameTest extends TestCase {
             $members,
             $this->createMock(RoleService::class),
             new FakeDbConnection(),
-            $this->createMock(IGroupManager::class),
             $users,
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

@@ -62,7 +62,7 @@ class ClassbookVisibilityToggleTest extends TestCase {
         $kudos->method('countGivenSince')->willReturn(0);
 
         $db = new FakeDbConnection([new FakeQueryBuilder(new FakeResult([], []))]);
-        return new ClassbookService($courseService, $memberMapper, $pools, $telosMapper, $kudos, $db, $this->createMock(IUserManager::class));
+        return new ClassbookService($courseService, $memberMapper, $pools, $telosMapper, $kudos, $db, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class));
     }
 
     public function testTheCourseOwnerWithoutAMemberRowGetsNoSwitch(): void {
@@ -95,7 +95,7 @@ class ClassbookVisibilityToggleTest extends TestCase {
         $telosMapper->expects($this->never())->method('update');
 
         $controller = new ClassbookController('learning', $this->createMock(IRequest::class), 'owner',
-            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class));
+            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class));
 
         $this->assertSame(Http::STATUS_FORBIDDEN, $controller->toggleVisibility(7)->getStatus());
     }
@@ -111,7 +111,7 @@ class ClassbookVisibilityToggleTest extends TestCase {
         $telosMapper->expects($this->once())->method('update')->willReturnArgument(0);
 
         $controller = new ClassbookController('learning', $this->createMock(IRequest::class), 'learner',
-            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class));
+            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class));
 
         $response = $controller->toggleVisibility(7);
         $this->assertSame(Http::STATUS_OK, $response->getStatus());
@@ -133,7 +133,7 @@ class ClassbookVisibilityToggleTest extends TestCase {
         $telosMapper->expects($this->never())->method('update');
 
         $controller = new ClassbookController('learning', $this->createMock(IRequest::class), 'learner',
-            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class));
+            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class));
 
         $response = $controller->toggleVisibility(7, 'course');
         $this->assertSame(['visibility' => 'course'], $response->getData());
@@ -147,7 +147,7 @@ class ClassbookVisibilityToggleTest extends TestCase {
         $telosMapper->expects($this->never())->method('update');
 
         $controller = new ClassbookController('learning', $this->createMock(IRequest::class), 'learner',
-            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class));
+            $this->createMock(CourseService::class), $classbook, $telosMapper, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class));
 
         $this->assertSame(Http::STATUS_BAD_REQUEST, $controller->toggleVisibility(7, 'public')->getStatus());
     }

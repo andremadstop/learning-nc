@@ -21,7 +21,6 @@ use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\IDBConnection;
-use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -57,7 +56,6 @@ class CourseModeConfigToolsTest extends TestCase {
             $members,
             $this->createMock(RoleService::class),
             $this->createMock(IDBConnection::class),
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

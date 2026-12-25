@@ -22,7 +22,6 @@ use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCP\Files\Folder;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -60,7 +59,6 @@ class CourseServiceNoticeTest extends TestCase {
             $this->memberMapper,
             $roles,
             $this->db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

@@ -35,6 +35,7 @@ class ClassbookService {
         KudosMapper $kudosMapper,
         IDBConnection $db,
         IUserManager $userManager,
+        private EncryptionService $encryptionService,
         ?XpService $xpService = null
     ) {
         $this->courseService = $courseService;
@@ -104,8 +105,15 @@ class ClassbookService {
                 continue;
             }
 
+            // An instructor is always listed, but others see nothing of a private profile, nor the
+            // figures from their learning. Kudos stay: members give them in the register.
+            $isPrivate = $uid !== $viewerId && $visibility === 'private';
+            if ($isPrivate) {
+                $telos = null;
+            }
+
             $user = $this->userManager->get($uid);
-            $superpower = $this->resolveSuperpower($telos, $topPoolProgressMap[$uid] ?? null);
+            $superpower = $this->resolveSuperpower($telos, $isPrivate ? null : $topPoolProgressMap[$uid] ?? null);
 
             $profile = [
                 'user_id' => $uid,
@@ -113,17 +121,17 @@ class ClassbookService {
                 'role' => $role,
                 'level' => (int)($statsMap[$uid]['current_level'] ?? 1),
                 'xp' => (int)($statsMap[$uid]['total_xp'] ?? 0),
-                'bio' => $telos ? $telos->getBio() : null,
+                'bio' => $telos ? $this->encryptionService->decrypt($telos->getBio()) : null,
                 'help_offer' => $telos ? $telos->getHelpOfferList() : [],
                 'help_wanted' => $telos ? $telos->getHelpWantedList() : [],
                 'superpower' => $superpower['label'],
                 'superpower_source' => $superpower['source'],
                 'visibility' => $visibility,
-                'is_online' => $this->isOnline($user, $statsMap[$uid]['last_activity_date'] ?? null),
+                'is_online' => !$isPrivate && $this->isOnline($user, $statsMap[$uid]['last_activity_date'] ?? null),
                 'kudos_received_count' => (int)($kudosCounts[$uid] ?? 0),
                 'is_self' => $uid === $viewerId,
             ];
-            if (!$gamificationEnabled) {
+            if (!$gamificationEnabled || $isPrivate) {
                 unset($profile['level'], $profile['xp']);
             }
             $profiles[] = $profile;

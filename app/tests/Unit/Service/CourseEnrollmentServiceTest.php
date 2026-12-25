@@ -218,7 +218,6 @@ class CourseEnrollmentServiceTest extends TestCase {
             $this->memberMapper,
             $this->createMock(RoleService::class),
             $this->createMock(IDBConnection::class),
-            $groupManager,
             $userManager,
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

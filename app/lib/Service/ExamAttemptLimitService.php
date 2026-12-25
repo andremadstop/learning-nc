@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\Learning\Service;
 
+use OCA\Learning\AppInfo\ConfigDefaults;
 use OCA\Learning\Activity\ActivityPublisher;
 use OCA\Learning\Db\Certificate;
 use OCA\Learning\Db\Course;
@@ -105,7 +106,20 @@ class ExamAttemptLimitService {
     }
 
     /**
-     * Counting exam starts per pool of this course since $since (null = all).
+     * The earliest attempt that can still count: an exam from before the retention cutoff earns no
+     * certificate (PassCriteriaService::issuanceWindow()), so it uses up no attempt either. Moves
+     * with the clock, so it only bounds the queries and never goes into countStart(): that value
+     * identifies the instructors' notification.
+     */
+    private function oldestCounted(?int $since): ?int {
+        $years = (int)$this->config->getAppValue('learning', 'retention_years', ConfigDefaults::RETENTION_YEARS_DEFAULT);
+        $cutoff = RetentionService::cutoffAt($this->timeFactory->getTime(), $years);
+        return $since === null || $cutoff === null ? $since ?? $cutoff : max($since, $cutoff);
+    }
+
+    /**
+     * Counting exam starts per pool of this course since $since (null = all) within the
+     * retention period.
      *
      * @return array<int, int> pool id => attempts
      */
@@ -119,6 +133,7 @@ class ExamAttemptLimitService {
             ->andWhere($qb->expr()->eq('mode', $qb->createNamedParameter('exam')))
             ->andWhere($qb->expr()->isNull('exam_kind'))
             ->groupBy('pool_id');
+        $since = $this->oldestCounted($since);
         if ($since !== null) {
             $qb->andWhere($qb->expr()->gte('started_at', $qb->createNamedParameter($since, IQueryBuilder::PARAM_INT)));
         }
@@ -266,6 +281,7 @@ class ExamAttemptLimitService {
      * @return array<string, array<int, int>> uid => pool id => attempts
      */
     private function usedByPoolForUsers(int $courseId, array $since): array {
+        $since = array_map($this->oldestCounted(...), $since);
         $bounds = array_filter($since, static fn(?int $s): bool => $s !== null);
         $lowest = count($bounds) === count($since) && $bounds !== [] ? min($bounds) : null;
         $out = [];
@@ -404,8 +420,15 @@ class ExamAttemptLimitService {
             }
             $recipients = array_values(array_unique(array_filter($recipients, static fn(string $r): bool => $r !== '' && $r !== $userId)));
             $objectId = self::objectId($courseId, $poolId, $userId, $since);
-            if ($this->config->getUserValue($userId, 'learning', self::markerKey($objectId), '') !== '') {
-                return; // told once for this pool and cycle, also if they dismissed it since
+            $toldAt = $this->config->getUserValue($userId, 'learning', self::markerKey($objectId), '');
+            if ($toldAt !== '') {
+                if ((int)$toldAt >= (int)$this->oldestCounted(null)) {
+                    return; // told once for this pool and cycle, also if they dismissed it since
+                }
+                // The attempts they were told about have aged out; these are new ones.
+                $old = $this->notificationManager->createNotification();
+                $old->setApp('learning')->setObject(self::NOTIFICATION_OBJECT, $objectId);
+                $this->notificationManager->markProcessed($old);
             }
             $poolTitle = $this->courseSummary->getPoolTitles([$poolId])[$poolId] ?? '';
             // The member row, never the uid (Notifier resolves the name): the row goes with the

@@ -764,8 +764,11 @@ class VirtuProfController extends Controller {
         if ($poolId !== null || $courseId !== null || $lastWrongQuestionId !== null) {
             // MED-10: during an active exam on the pool, withhold answer-bearing RAG context so
             // VirtuProf cannot be turned into an exam oracle (mirrors AiController::explain).
-            $suppressAnswers = $poolId !== null
-                && $this->questionService->isExamActiveOnPool($poolId, $this->userId);
+            // The last wrong question is checked by its own pool: poolId may be missing or name another.
+            $suppressAnswers = ($poolId !== null
+                    && $this->questionService->isExamActiveOnPool($poolId, $this->userId))
+                || ($lastWrongQuestionId !== null
+                    && $this->questionService->isExamActiveForQuestion($lastWrongQuestionId, (string)$this->userId));
             $ragContext = $this->ragContextService->buildContext(
                 $this->userId,
                 $poolId,

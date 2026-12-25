@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [5.26.1] - 2026-12-25 — Skipped exam questions, readable profiles
+
+### Fixed
+- **Exam: a skipped question comes back.** Once every question had been seen, skipping the last one or
+  answering it submitted the exam at once, with the skipped questions unanswered. Now the exam goes
+  back to them. If only one is left and it is skipped again, the learner is asked whether to end the
+  exam. An exam without open questions is still submitted by itself.
+- **Class register, vCard and own-data export show the short bio and the learning profile as readable
+  text** instead of the encrypted form.
+- **VirtuProf:** while an exam is running, the chat context treats the last wrong question like the
+  other questions of that exam.
+- **Duel and gameshow:** translated questions carry the same fields as untranslated ones.
+- **A certificate that the retention period has anonymised is not issued a second time** from the exams
+  it covered. If no certificate is known for a learner, only exams within the retention period
+  (`retention_years`, default 3) count, and after an expired certificate only those since it ran out.
+  Older attempts no longer use up the attempt limit either.
+- **Class register: a co-instructor with a private profile** is listed with name, role and kudos only.
+  Bio, help offers, superpower, level and online status stay hidden from others.
+- **Exam: "End the exam now?" no longer stops the countdown.** It is a dialog in the page now, and the
+  exam is submitted at the deadline even while it is open.
+
+### Removed
+- **The API route `POST /api/courses/{courseId}/enroll`.** The app has no self-enrolment and never
+  called it; instructors enrol people, as before.
+
 ## [5.26.0] - 2026-12-25 — Notice reports, fairer deadlines, a complete data export
 
 > **Administrators:** one migration, a new table `learning_notice_periods`.

@@ -9,6 +9,7 @@ use OCA\Learning\Activity\Provider;
 use OCA\Learning\Db\CourseMapper;
 use OCA\Learning\Db\CourseMemberMapper;
 use OCA\Learning\Db\CoursePoolMapper;
+use OCA\Learning\Service\ExamAttemptLimitException;
 use OCA\Learning\Service\ExamAttemptLimitService;
 use OCP\Activity\IManager as IActivityManager;
 use OCP\App\IAppManager;
@@ -196,6 +197,45 @@ final class ExamAttemptsActivity87Test extends TestCase {
             ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($co)))
             ->executeStatement();
         $this->assertSame(['<strong>Eine lernende Person</strong> hat alle Prüfungsversuche für „<strong>Löschmittel</strong>“ im Kurs <strong>Brandschutz 2026</strong> aufgebraucht'], $this->digestItems($co));
+    }
+
+    /** Exams past the retention period earn no certificate, so they block nobody either. */
+    public function testAttemptsOlderThanTheRetentionPeriodDoNotCount(): void {
+        Server::get(IAppManager::class)->loadApp('activity');
+        $service = Server::get(ExamAttemptLimitService::class);
+        $course = Server::get(CourseMapper::class)->findById($this->courseId);
+        $learner = [$this->uid('learner') => ['certificate' => null, 'state' => null]];
+        foreach ([1, 2] as $years) {
+            $this->insertFailedExam(strtotime('-3 years') - $years * 86400);
+        }
+        $service->assertCanStart($this->uid('learner'), $this->courseId, $this->poolId);
+        $this->assertSame([], $service->exhaustedPoolsForLearners($course, $learner));
+
+        $this->insertFailedExam(strtotime('-2 years'));
+        $this->insertFailedExam(strtotime('-1 year'));
+        $this->assertSame([$this->poolId], $service->exhaustedPoolsForLearners($course, $learner)[$this->uid('learner')] ?? null);
+        // Refused twice, more than a second apart: the instructors hear of it once.
+        for ($i = 0; $i < 2; $i++) {
+            try {
+                $service->assertCanStart($this->uid('learner'), $this->courseId, $this->poolId);
+                $this->fail('two attempts of two are used up');
+            } catch (ExamAttemptLimitException) {
+                usleep(1100000);
+            }
+        }
+        $markers = $this->notifiedMarkers($this->uid('learner'));
+        $this->assertCount(1, $markers);
+        $told = fn (): int => count($this->rows('activity', 'affecteduser', [$this->uid('owner')]));
+        $this->assertSame(1, $told());
+
+        // Told more than a retention period ago, about attempts that no longer count: told again.
+        Server::get(IConfig::class)->setUserValue($this->uid('learner'), 'learning', $markers[0], (string)(strtotime('-3 years') - 86400));
+        try {
+            $service->assertCanStart($this->uid('learner'), $this->courseId, $this->poolId);
+            $this->fail('still used up');
+        } catch (ExamAttemptLimitException) {
+        }
+        $this->assertSame(2, $told());
     }
 
     private function insertFailedExam(int $at): void {

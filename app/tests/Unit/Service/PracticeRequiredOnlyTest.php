@@ -18,7 +18,6 @@ use OCA\Learning\Service\XpService;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
 use OCP\IDBConnection;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -50,7 +49,6 @@ class PracticeRequiredOnlyTest extends TestCase {
             $this->createMock(CourseMemberMapper::class),
             $this->createMock(RoleService::class),
             $db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),

@@ -261,7 +261,7 @@ class CourseEnrollmentService {
      * Pre-flight for the course form, run BEFORE the course is saved: throws unless the caller may
      * enrol this group (it exists, the rules let them use it) and it is small enough to be
      * enrolled in one step. Returns the group's canonical id, which is what gets stored: group
-     * backends may match ids case-insensitively, the self-enrolment check compares exactly.
+     * backends may match ids case-insensitively.
      *
      * @throws GroupUnavailableException
      * @throws \InvalidArgumentException 'too_many': more members than one enrolment may add

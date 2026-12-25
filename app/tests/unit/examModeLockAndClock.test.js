@@ -81,6 +81,7 @@ describe('ExamMode — read-only second tab (audit #36)', () => {
 		await vm.finishExam()
 
 		expect(confirm).not.toHaveBeenCalled()
+		expect(vm.endConfirmOpen).toBe(false)
 		expect(axios.post).not.toHaveBeenCalled()
 		expect(vm.screen).toBe('exam')
 	})

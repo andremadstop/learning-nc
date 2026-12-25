@@ -21,7 +21,6 @@ use OCA\Learning\Service\XpService;
 use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -72,7 +71,6 @@ class LeitnerOffProgress68Test extends TestCase {
             $members,
             $this->createMock(RoleService::class),
             $db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $xp,
             $this->createMock(BadgeService::class),

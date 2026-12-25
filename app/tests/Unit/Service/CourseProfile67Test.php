@@ -29,7 +29,6 @@ use OCA\Learning\Tests\Support\FakeDbConnection;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Utility\ITimeFactory;
-use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -58,7 +57,6 @@ class CourseProfile67Test extends TestCase {
             $this->createMock(CourseMemberMapper::class),
             $roles,
             new FakeDbConnection(),
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $xp,
             $this->createMock(BadgeService::class),

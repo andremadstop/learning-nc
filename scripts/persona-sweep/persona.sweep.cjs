@@ -570,7 +570,8 @@ async function takeExam(page, { wrong = false } = {}) {
 			const progress = (await page.locator('[data-test="exam-answered"]').count()) ? await page.locator('[data-test="exam-answered"]').textContent() : ''
 			const m = progress.match(/(\d+)\s*\/\s*(\d+)/)
 			if (m && m[1] === m[2]) {
-				await page.locator('.end-exam-btn').click() // confirm() is accepted
+				await page.locator('.end-exam-btn').click()
+				await page.locator('[data-test="exam-end-confirm"]').click()
 				break
 			}
 			const now = (await q.isVisible().catch(() => false)) ? (await q.textContent()).trim() : ''

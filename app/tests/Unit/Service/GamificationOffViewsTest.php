@@ -34,7 +34,6 @@ use OCA\Learning\Tests\Support\FakeQueryBuilder;
 use OCA\Learning\Tests\Support\FakeResult;
 use OCP\IConfig;
 use OCP\IDBConnection;
-use OCP\IGroupManager;
 use OCP\IRequest;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -68,7 +67,6 @@ class GamificationOffViewsTest extends TestCase {
             $members,
             $this->createMock(RoleService::class),
             $db,
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->xp($gamification),
             $badges ?? $this->createMock(BadgeService::class),
@@ -287,7 +285,7 @@ class GamificationOffViewsTest extends TestCase {
         $kudos = $this->createMock(KudosMapper::class);
         $kudos->method('countReceivedByCourseAndUsers')->willReturn([]);
 
-        $service = new ClassbookService($courseService, $members, $this->noPools(), $telos, $kudos, $db, $this->createMock(IUserManager::class), $xp);
+        $service = new ClassbookService($courseService, $members, $this->noPools(), $telos, $kudos, $db, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class), $xp);
         return $service->getClassbook(7, 'teacher')['profiles'][0];
     }
 
@@ -323,7 +321,7 @@ class GamificationOffViewsTest extends TestCase {
         $pools = $this->createMock(CoursePoolMapper::class);
         $pools->method('findByCourse')->willReturn([$pool]);
 
-        $service = new ClassbookService($courseService, $members, $pools, $telos, $kudos, $db, $this->createMock(IUserManager::class), $this->xp(true));
+        $service = new ClassbookService($courseService, $members, $pools, $telos, $kudos, $db, $this->createMock(IUserManager::class), $this->createMock(\OCA\Learning\Service\EncryptionService::class), $this->xp(true));
         $profile = $service->getClassbook(7, 'teacher')['profiles'][0];
         $this->assertArrayHasKey('superpower', $profile);
         return array_map(static fn (FakeQueryBuilder $qb): ?string => $qb->from['table'] ?? null, $db->issuedBuilders);
@@ -363,7 +361,6 @@ class GamificationOffViewsTest extends TestCase {
             $this->createMock(CourseMemberMapper::class),
             $roles,
             new FakeDbConnection(),
-            $this->createMock(IGroupManager::class),
             $this->createMock(IUserManager::class),
             $this->xp($gamification),
             $this->createMock(BadgeService::class),

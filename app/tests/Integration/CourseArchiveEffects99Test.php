@@ -4,11 +4,14 @@ declare(strict_types=1);
 namespace OCA\Learning\Tests\Integration;
 
 use OCA\Learning\Db\CourseMapper;
+use OCA\Learning\Db\CourseMemberMapper;
+use OCA\Learning\Service\CourseEnrollmentService;
 use OCA\Learning\Service\CourseService;
 use OCA\Learning\Service\IcsService;
 use OCA\Learning\Service\ReminderService;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 use OCP\Server;
 use PHPUnit\Framework\TestCase;
 
@@ -73,8 +76,11 @@ final class CourseArchiveEffects99Test extends TestCase {
     public function testEnrolmentEditingAndReactivationStillWork(): void {
         $this->courses->update($this->courseId, null, null, 'archived', self::OWNER);
 
-        $member = $this->courses->enroll($this->courseId, self::LATECOMER);
-        $this->assertSame('student', $member->getRole(), 'enrolling into an archived course still works');
+        foreach ([self::OWNER, self::LATECOMER] as $uid) {
+            Server::get(IUserManager::class)->createUser($uid, 'Archive-' . bin2hex(random_bytes(8)) . '!Aa');
+        }
+        Server::get(CourseEnrollmentService::class)->addMember($this->courseId, self::LATECOMER, 'student', self::OWNER);
+        $this->assertSame('student', Server::get(CourseMemberMapper::class)->findByCourseAndUser($this->courseId, self::LATECOMER)->getRole(), 'enrolling into an archived course still works');
 
         $edited = $this->courses->update($this->courseId, self::TITLE, 'neu beschrieben', null, self::CO);
         $this->assertSame('archived', $edited->getStatus(), 'a co-instructor edits an archived course, it stays archived');
@@ -164,6 +170,9 @@ final class CourseArchiveEffects99Test extends TestCase {
     }
 
     private function cleanUp(): void {
+        foreach ([self::OWNER, self::LATECOMER] as $uid) {
+            Server::get(IUserManager::class)->get($uid)?->delete();
+        }
         $ids = $this->db->getQueryBuilder();
         $ids->select('id')->from('learning_courses')
             ->where($ids->expr()->eq('title', $ids->createNamedParameter(self::TITLE)));

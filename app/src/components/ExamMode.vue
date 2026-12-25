@@ -92,7 +92,7 @@
           :disabled="screen !== 'exam' || lockDenied"
           @change="(ans) => { pbqAnswers[currentQuestion.id] = ans }"
           @submit="(ans) => { pbqAnswers[currentQuestion.id] = ans; userAnswers[currentQuestion.id] = 'pbq_submitted'; advanceToNext() }"
-          @skip="advanceToNext()"
+          @skip="skipQuestion"
         />
         <div v-else-if="isCurrentOpen" class="open-answer-area">
           <textarea
@@ -156,6 +156,18 @@
           {{ t('learning', 'Abort') }}
         </NcButton>
       </div>
+
+      <!-- Not window.confirm(): that stops the countdown, and an exam left there past its deadline
+           would be closed without the answers. -->
+      <NcModal v-if="endConfirmOpen" size="small" :name="t('learning', 'End Exam')" @close="endConfirmOpen = false" @closing="endConfirmOpen = false">
+        <div class="end-exam-confirm">
+          <p>{{ t('learning', '{answered} of {total} questions answered. End the exam now?', { answered: answeredCount, total: questions.length }) }}</p>
+          <div class="end-exam-confirm__actions">
+            <NcButton variant="tertiary" data-test="exam-end-cancel" @click="endConfirmOpen = false">{{ t('learning', 'Cancel') }}</NcButton>
+            <NcButton variant="error" data-test="exam-end-confirm" :disabled="lockDenied" @click="finishExam()">{{ t('learning', 'End Exam') }}</NcButton>
+          </div>
+        </div>
+      </NcModal>
     </div>
 
     <!-- Results Screen -->
@@ -568,6 +580,8 @@ export default {
       submitForceTimedOut: false,
       newBadges: [],
       certificateModalOpen: false,
+      // The question "End the exam now?" is on screen; the countdown goes on behind it.
+      endConfirmOpen: false,
       questionLanguage: this.contentLanguage || '',
       // The running attempt is a pool practice run (exam_kind 'practice'), not a counting exam.
       practiceRun: false,
@@ -1061,6 +1075,7 @@ export default {
     screen: {
       flush: 'post',
       handler(screen) {
+        this.endConfirmOpen = false
         if (screen === 'exam') this.$refs.examScreen?.scrollIntoView?.({ block: 'start' })
       },
     },
@@ -1224,7 +1239,7 @@ export default {
     },
     handleExamHotkeys(event) {
       if (event && event.key === 'Tab') this.focusFromPointer = false;
-      if (this.screen !== 'exam' || !this.currentQuestion || this.isLoading) return;
+      if (this.screen !== 'exam' || !this.currentQuestion || this.isLoading || this.endConfirmOpen) return;
       if (this.isEditableTarget(event)) return;
 
       const key = String(event.key || '');
@@ -1740,7 +1755,20 @@ export default {
           return;
         }
       }
-      // All questions touched — check if all answered
+      // Every question was seen. Skipped ones come round again; only an exam without open
+      // questions is submitted by itself.
+      for (let i = 1; i <= this.questions.length; i++) {
+        const idx = (this.currentQuestionIndex + i) % this.questions.length;
+        if (this.userAnswers[this.questions[idx].id] === null) {
+          if (idx === this.currentQuestionIndex) {
+            // The last open question was skipped again: the learner decides whether to stop here.
+            this.confirmEndExam();
+          } else {
+            this.currentQuestionIndex = idx;
+          }
+          return;
+        }
+      }
       if (Object.keys(this.userAnswers).length >= this.questions.length) {
         this.finishExam();
       }
@@ -1754,15 +1782,7 @@ export default {
       if (this.isLoading || this.lockDenied) {
         return;
       }
-      const shouldEnd = window.confirm(
-        t('learning', '{answered} of {total} questions answered. End the exam now?', {
-          answered: this.answeredCount,
-          total: this.questions.length,
-        })
-      );
-      if (shouldEnd) {
-        this.finishExam();
-      }
+      this.endConfirmOpen = true;
     },
 
     confirmAbortExam() {
@@ -2381,6 +2401,8 @@ export default {
 .certification-result__retake { color: var(--color-text-maxcontrast); }
 .certification-result__action { margin-top: 6px; }
 .certificate-modal-body { padding: 24px; }
+.end-exam-confirm { padding: 24px; }
+.end-exam-confirm__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
 .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; width: 100%; max-width: 500px; margin-top: 12px; }
 .stat-item {

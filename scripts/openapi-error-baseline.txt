@@ -70,7 +70,6 @@ Error: course#createAnnouncement: Missing @return annotation
 Error: course#dashboard: Missing @return annotation
 Error: course#deleteAnnouncement: Missing @return annotation
 Error: course#deleteSchedule: Missing @return annotation
-Error: course#enroll: Missing @return annotation
 Error: course#exportAtRiskCsv: Missing @return annotation
 Error: course#getAnnouncements: Missing @return annotation
 Error: course#getCurriculumScope: Missing @return annotation

@@ -98,6 +98,7 @@ class DataExportServiceTest extends TestCase {
             $certMapper,
             $consent,
             $chatMemory,
+            $this->createMock(\OCA\Learning\Service\EncryptionService::class),
         );
     }
 

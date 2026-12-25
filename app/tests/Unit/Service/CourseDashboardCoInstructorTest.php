@@ -17,7 +17,6 @@ use OCA\Learning\Service\RoleService;
 use OCA\Learning\Service\StreakService;
 use OCA\Learning\Service\XpService;
 use OCP\IDBConnection;
-use OCP\IGroupManager;
 use OCP\IUserManager;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
@@ -77,7 +76,6 @@ class CourseDashboardCoInstructorTest extends TestCase {
             $this->courseMemberMapper,
             $roleService,
             $this->createMock(IDBConnection::class),
-            $this->createMock(IGroupManager::class),
             $users,
             $this->createMock(XpService::class),
             $this->createMock(BadgeService::class),
