@@ -18,8 +18,8 @@ an admin connects a recipient and each learner has consented.
 ![Nextcloud](https://img.shields.io/badge/Nextcloud-33--35-blue)
 ![PHP](https://img.shields.io/badge/PHP-8.2%2B-purple)
 ![License](https://img.shields.io/badge/License-AGPL--3.0-green)
-![Tests](https://img.shields.io/badge/Tests-6818%20passed-brightgreen)
-![Version](https://img.shields.io/badge/Version-5.19.0-blue)
+![Tests](https://img.shields.io/badge/Tests-more%20than%208%2C000-brightgreen)
+[![Version](https://img.shields.io/github/v/release/andremadstop/learning-nc?label=Version&color=blue)](https://github.com/andremadstop/learning-nc/releases/latest)
 
 ![A certificate with the organisation's name and logo, the course elements, result, validity, QR code and certificate ID](screenshots/16-certificate.png)
 
