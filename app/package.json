@@ -48,7 +48,7 @@
     "axe-core": "4.14.0",
     "eslint": "^10.15.0",
     "eslint-plugin-vue": "^10.12.1",
-    "fast-check": "4.10.2",
+    "fast-check": "5.0.1",
     "globals": "^17.14.0",
     "happy-dom": "^21.0.4",
     "jsdom": "31.0.1",
